@@ -78,7 +78,7 @@ export function buildActivityGrid(activityDays: ActivityDay[], today = new Date(
   );
 }
 
-export function recommendLessonForKey(key: string, lessons: Array<{ id: string; title: string; text: string; group: string }>) {
+export function recommendLessonForKey<T extends { id: string; title: string; text: string; group: string }>(key: string, lessons: T[]) {
   const target = /^[a-z]$/i.test(key) ? key.toLowerCase() : key;
   const directMatch = lessons.find((lesson) => lesson.group !== 'Stage 6: Real Typing'
     && [...lesson.text.toLowerCase()].includes(target));
