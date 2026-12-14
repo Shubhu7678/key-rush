@@ -1,0 +1,64 @@
+import type { UserStats } from './api';
+
+export const XP_PER_LEVEL = 250;
+const LEVEL_TITLES: Array<[number, string]> = [
+  [1, 'Newcomer'], [2, 'Key Finder'], [3, 'Steady Hands'], [4, 'Quick Fingers'], [5, 'Rhythm Keeper'],
+  [7, 'Speed Seeker'], [10, 'Flow Typist'], [15, 'Keyboard Pro'], [20, 'Lightning'], [30, 'Legend'],
+];
+
+export function levelInfo(totalXp: number) {
+  const xp = Math.max(0, Math.floor(totalXp));
+  const level = Math.floor(xp / XP_PER_LEVEL) + 1;
+  const intoLevel = xp % XP_PER_LEVEL;
+  const title = [...LEVEL_TITLES].reverse().find(([from]) => level >= from)?.[1] ?? 'Newcomer';
+  return { level, title, intoLevel, toNext: XP_PER_LEVEL - intoLevel, fraction: intoLevel / XP_PER_LEVEL };
+}
+
+const SPEED_MILESTONES = [20, 30, 40, 50, 60, 70, 80, 90, 100, 120, 150, 200];
+export function nextSpeedMilestone(bestWpm: number) {
+  return SPEED_MILESTONES.find((target) => target > bestWpm) ?? Math.ceil((bestWpm + 1) / 50) * 50;
+}
+
+const STREAK_MILESTONES = [2, 3, 7, 14, 30, 60, 100, 365];
+export function nextStreakMilestone(streak: number) {
+  return STREAK_MILESTONES.find((target) => target > streak) ?? streak + 100;
+}
+
+export type AchievementIcon = 'first' | 'speed' | 'runs' | 'streak' | 'lessons' | 'race';
+export interface Achievement {
+  id: string;
+  title: string;
+  description: string;
+  icon: AchievementIcon;
+  progress: number;
+  target: number;
+  unlocked: boolean;
+}
+
+export function buildAchievements(stats: UserStats | null): Achievement[] {
+  const games = stats?.gamesPlayed ?? 0;
+  const best = Math.round(stats?.bestWpm ?? 0);
+  const streak = stats?.longestStreak ?? 0;
+  const lessonsDone = stats?.lessonsCompleted ?? 0;
+  const wins = stats?.raceStats?.wins ?? 0;
+  const races = stats?.raceStats?.races ?? 0;
+  const list: Array<Omit<Achievement, 'unlocked' | 'progress'> & { value: number }> = [
+    { id: 'first-run', title: 'First steps', description: 'Finish your first run', icon: 'first', value: games, target: 1 },
+    { id: 'wpm-30', title: '30 WPM club', description: 'Reach 30 WPM in any run', icon: 'speed', value: best, target: 30 },
+    { id: 'wpm-50', title: '50 WPM club', description: 'Reach 50 WPM in any run', icon: 'speed', value: best, target: 50 },
+    { id: 'wpm-70', title: '70 WPM club', description: 'Faster than most typists', icon: 'speed', value: best, target: 70 },
+    { id: 'wpm-100', title: 'Century', description: 'Reach 100 WPM', icon: 'speed', value: best, target: 100 },
+    { id: 'runs-50', title: 'Dedicated', description: 'Finish 50 runs', icon: 'runs', value: games, target: 50 },
+    { id: 'streak-3', title: 'On a roll', description: 'Practice 3 days in a row', icon: 'streak', value: streak, target: 3 },
+    { id: 'streak-7', title: 'Unstoppable', description: 'Practice 7 days in a row', icon: 'streak', value: streak, target: 7 },
+    { id: 'lessons-5', title: 'Home row hero', description: 'Finish 5 lessons', icon: 'lessons', value: lessonsDone, target: 5 },
+    { id: 'lessons-25', title: 'Graduate', description: 'Finish all 25 lessons', icon: 'lessons', value: lessonsDone, target: 25 },
+    { id: 'race-first', title: 'Off the line', description: 'Finish your first online race', icon: 'race', value: races, target: 1 },
+    { id: 'race-win', title: 'First victory', description: 'Win an online race', icon: 'race', value: wins, target: 1 },
+  ];
+  return list.map(({ value, ...achievement }) => ({
+    ...achievement,
+    progress: Math.min(value, achievement.target),
+    unlocked: value >= achievement.target,
+  }));
+}

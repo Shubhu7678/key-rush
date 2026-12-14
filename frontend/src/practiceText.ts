@@ -1,11 +1,11 @@
 import type { Difficulty } from './timedText';
-import { sentenceBank } from './sentences';
 
 export type TypingMode = 'time' | 'words' | 'quote';
 export type QuoteLength = 'short' | 'medium' | 'long';
 
 export interface PracticeTextOptions {
-  lessonText: string;
+  /** Sentences in the order they should appear. */
+  sentences: string[];
   difficulty: Difficulty;
   mode: TypingMode;
   timeLimitSeconds: 10 | 15 | 30 | 60 | 120;
@@ -41,41 +41,35 @@ function formatText(text: string, includePunctuation: boolean, includeNumbers: b
   return decorated.join(' ');
 }
 
+const QUOTE_SENTENCES: Record<QuoteLength, number> = { short: 3, medium: 3, long: 3 };
+const TIMED_WORDS = 1000;
+
 export function buildPracticeText(options: PracticeTextOptions) {
-  const sourceText = options.includeNumbers ? options.lessonText : options.lessonText.replace(/\d/g, '');
-  const sourceWords = sourceText.trim().split(/\s+/).filter(Boolean);
-  if (options.mode !== 'quote' && sourceWords.length === 0) sourceWords.push('practice', 'the', 'keys');
-  if (!sourceWords.length) return '';
+  const { sentences, difficulty, includePunctuation, includeNumbers } = options;
 
   if (options.mode === 'quote') {
-    return formatText(options.lessonText, options.includePunctuation, options.includeNumbers);
+    return sentences
+      .slice(0, QUOTE_SENTENCES[options.quoteLength])
+      .map((sentence) => formatText(sentence, includePunctuation, includeNumbers))
+      .join(' ');
+  }
+
+  const pool = sentences
+    .map((sentence) => (includeNumbers ? sentence : sentence.replace(/\d/g, '')).trim().split(/\s+/).filter(Boolean))
+    .filter((words) => words.length);
+  if (!pool.length) pool.push(['practice', 'the', 'keys']);
+
+  const targetWords = options.mode === 'words' ? Math.max(1, Math.min(500, Math.floor(options.wordCount))) : TIMED_WORDS;
+  const chunks: string[][] = [];
+  let count = 0;
+  for (let cycle = 0; count < targetWords; cycle += 1) {
+    const words = reorderWords(pool[cycle % pool.length], difficulty, cycle);
+    chunks.push(words);
+    count += words.length;
   }
 
   if (options.mode === 'words') {
-    const targetWords = Math.max(1, Math.min(500, Math.floor(options.wordCount)));
-    const words: string[] = [];
-    let cycle = 0;
-    while (words.length < targetWords) {
-      const ordered = reorderWords(sourceWords, options.difficulty, cycle);
-      const available = targetWords - words.length;
-      words.push(...ordered.slice(0, available));
-      cycle += 1;
-    }
-    return decorateWords(words, options.includePunctuation, options.includeNumbers).join(' ');
+    return decorateWords(chunks.flat().slice(0, targetWords), includePunctuation, includeNumbers).join(' ');
   }
-
-  const sentencePool = Object.values(sentenceBank).flat().filter((sentence) => sentence !== options.lessonText);
-  const sentenceChunks = [options.lessonText];
-  let generatedWordCount = sourceWords.length;
-  let cycle = 0;
-  while (generatedWordCount < 1000) {
-    const sentence = sentencePool[cycle % sentencePool.length];
-    const words = sentence.trim().split(/\s+/).filter(Boolean);
-    sentenceChunks.push(reorderWords(words, options.difficulty, cycle).join(' '));
-    generatedWordCount += words.length;
-    cycle += 1;
-  }
-  return sentenceChunks
-    .map((sentence) => formatText(sentence, options.includePunctuation, options.includeNumbers))
-    .join(' ');
+  return chunks.map((words) => formatText(words.join(' '), includePunctuation, includeNumbers)).join(' ');
 }

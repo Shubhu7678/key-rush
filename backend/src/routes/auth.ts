@@ -5,6 +5,9 @@ import jwt from 'jsonwebtoken';
 import { z } from 'zod';
 import { authenticate, type AuthRequest } from '../middleware/authenticate.js';
 import { User } from '../models/User.js';
+import { isAdmin } from '../lib/admin.js';
+import { logActivity } from '../lib/activity.js';
+import { ensureUsername, isAllowedUsername } from '../lib/username.js';
 
 const router = Router();
 const signupSchema = z.object({
@@ -20,11 +23,20 @@ const googleSchema = z.object({
   credential: z.string().min(1).max(8192),
 });
 const googleClient = new OAuth2Client();
+const profileSchema = z.object({
+  country: z.string().trim().regex(/^[A-Za-z]{2}$/).optional(),
+  username: z.string().trim().toLowerCase().optional(),
+}).refine((value) => value.country || value.username, { message: 'Nothing to update.' });
 
-function issueToken(userId: string) {
+async function toAccount(user: { _id: unknown; id?: string; name: string; email: string; username?: string | null; country?: string | null; createdAt?: Date | null }, provider?: string) {
+  const username = await ensureUsername(user);
+  return { id: String(user.id), name: user.name, email: user.email, username, country: user.country ?? null, joinedAt: user.createdAt ?? null, isAdmin: isAdmin(user.email, provider) };
+}
+
+function issueToken(userId: string, via: 'password' | 'google' = 'password') {
   const secret = process.env.JWT_SECRET;
   if (!secret) throw new Error('JWT_SECRET is not configured');
-  return jwt.sign({}, secret, { subject: userId, expiresIn: '7d' });
+  return jwt.sign({ via }, secret, { subject: userId, expiresIn: '7d' });
 }
 
 router.post('/signup', async (request, response) => {
@@ -36,9 +48,10 @@ router.post('/signup', async (request, response) => {
     if (await User.exists({ email })) return response.status(409).json({ message: 'An account already exists for this email.' });
     const passwordHash = await bcrypt.hash(parsed.data.password, 12);
     const user = await User.create({ name: parsed.data.name, email, passwordHash });
+    void logActivity('signup', `${user.name} signed up with email`, user._id);
     return response.status(201).json({
       token: issueToken(user.id),
-      user: { id: user.id, name: user.name, email: user.email },
+      user: await toAccount(user),
     });
   } catch (error) {
     if ((error as { code?: number }).code === 11000) return response.status(409).json({ message: 'An account already exists for this email.' });
@@ -57,8 +70,8 @@ router.post('/login', async (request, response) => {
       return response.status(401).json({ message: 'Email or password is incorrect.' });
     }
     return response.json({
-      token: issueToken(user.id),
-      user: { id: user.id, name: user.name, email: user.email },
+      token: (void logActivity('login', `${user.name} signed in`, user._id), issueToken(user.id)),
+      user: await toAccount(user),
     });
   } catch (error) {
     console.error('Login failed:', error);
@@ -89,6 +102,7 @@ router.post('/google', async (request, response) => {
   }
 
   try {
+    let isNew = false;
     let user = await User.findOne({ googleId: claims.sub });
     if (!user) {
       const email = claims.email.toLowerCase();
@@ -105,12 +119,14 @@ router.post('/google', async (request, response) => {
           email,
           googleId: claims.sub,
         });
+        isNew = true;
       }
     }
 
+    void logActivity(isNew ? 'signup' : 'login', isNew ? `${user.name} signed up with Google` : `${user.name} signed in with Google`, user._id);
     return response.json({
-      token: issueToken(user.id),
-      user: { id: user.id, name: user.name, email: user.email },
+      token: issueToken(user.id, 'google'),
+      user: await toAccount(user, 'google'),
     });
   } catch (error) {
     if ((error as { code?: number }).code === 11000) {
@@ -122,9 +138,28 @@ router.post('/google', async (request, response) => {
 });
 
 router.get('/me', authenticate, async (request: AuthRequest, response) => {
-  const user = await User.findById(request.userId).select('name email');
+  const user = await User.findById(request.userId).select('name email username country createdAt');
   if (!user) return response.status(404).json({ message: 'Account not found.' });
-  return response.json({ user: { id: user.id, name: user.name, email: user.email } });
+  return response.json({ user: await toAccount(user, request.authProvider) });
+});
+
+router.patch('/me', authenticate, async (request: AuthRequest, response) => {
+  const parsed = profileSchema.safeParse(request.body);
+  if (!parsed.success) return response.status(400).json({ message: 'Nothing valid to update.' });
+  const { country, username } = parsed.data;
+  if (username !== undefined && !isAllowedUsername(username)) {
+    return response.status(400).json({ message: 'Use 3–20 lowercase letters, numbers or underscores.' });
+  }
+  if (username && await User.exists({ username, _id: { $ne: request.userId } })) {
+    return response.status(409).json({ message: 'That username is taken.' });
+  }
+  const user = await User.findByIdAndUpdate(
+    request.userId,
+    { ...(country ? { country: country.toUpperCase() } : {}), ...(username ? { username } : {}) },
+    { new: true },
+  ).select('name email username country createdAt');
+  if (!user) return response.status(404).json({ message: 'Account not found.' });
+  return response.json({ user: await toAccount(user, request.authProvider) });
 });
 
 export default router;

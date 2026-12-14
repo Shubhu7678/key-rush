@@ -3,6 +3,8 @@ import jwt from 'jsonwebtoken';
 
 export interface AuthRequest extends Request {
   userId?: string;
+  /** 'google' when this session was started with Google sign-in. */
+  authProvider?: string;
 }
 
 export function authenticate(request: AuthRequest, response: Response, next: NextFunction) {
@@ -15,8 +17,24 @@ export function authenticate(request: AuthRequest, response: Response, next: Nex
     const payload = jwt.verify(token, secret) as jwt.JwtPayload;
     if (typeof payload.sub !== 'string') throw new Error('Invalid token subject');
     request.userId = payload.sub;
+    request.authProvider = typeof payload.via === 'string' ? payload.via : undefined;
     return next();
   } catch {
     return response.status(401).json({ message: 'Your session has expired. Please sign in again.' });
   }
+}
+
+/** Like authenticate, but lets guests through: sets userId only when a valid token is sent. */
+export function optionalAuth(request: AuthRequest, _response: Response, next: NextFunction) {
+  const token = request.headers.authorization?.replace(/^Bearer\s+/i, '');
+  const secret = process.env.JWT_SECRET;
+  if (token && secret) {
+    try {
+      const payload = jwt.verify(token, secret) as jwt.JwtPayload;
+      if (typeof payload.sub === 'string') request.userId = payload.sub;
+    } catch {
+      // An expired token just means "guest" here.
+    }
+  }
+  return next();
 }

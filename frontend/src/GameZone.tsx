@@ -1,19 +1,28 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
-import { ArrowLeft, ArrowRight, CircleHelp, Clock3, Crown, Flag, Flame, Keyboard, LoaderCircle, Medal, RotateCcw, Users, Zap } from 'lucide-react';
-import { getRace, joinRace, saveSession, updateRaceProgress, type RaceState } from './api';
+import { ArrowLeft, ArrowRight, CircleHelp, Clock3, Eye, Flag, LoaderCircle, RotateCcw, Swords, Trophy, Zap } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { createChallenge, getRace, joinRace, saveSession, updateRaceProgress, type RaceState, type RaceStats } from './api';
 import { calculateMetrics } from './metrics';
 import { calculateKeyStats } from './keyStats';
+import RaceCar from './RaceCar';
+import { MatchList, ordinal, PlaceBadge, winRate } from './RaceRecord';
+import { addSample, buildChallengeRun, type Sample } from './recording';
+import ShareDialog from './ShareDialog';
 
 interface GameZoneProps {
   playerName: string;
   token: string;
+  country: string | null;
+  raceStats: RaceStats | null;
   onExit: () => void;
   onRaceSaved: () => void;
 }
 
 type LobbyState = 'idle' | 'searching' | 'error';
 
-export default function GameZone({ playerName, token, onExit, onRaceSaved }: GameZoneProps) {
+const RIVAL_COLORS = ['#c8a26a', '#f0713a', '#5b8def'];
+
+export default function GameZone({ playerName, token, country, raceStats, onExit, onRaceSaved }: GameZoneProps) {
   const [lobbyState, setLobbyState] = useState<LobbyState>('idle');
   const [race, setRace] = useState<RaceState | null>(null);
   const [playerId, setPlayerId] = useState('');
@@ -23,6 +32,10 @@ export default function GameZone({ playerName, token, onExit, onRaceSaved }: Gam
   const [saveNotice, setSaveNotice] = useState('');
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const savedRaceId = useRef('');
+  // Local clock, not the server's: the recording only needs time since this player could start typing.
+  const raceStartLocal = useRef(0);
+  const raceSamples = useRef<Sample[]>([]);
+  const [sharing, setSharing] = useState(false);
   const ownRacer = race?.racers.find((racer) => racer.id === playerId);
   const isRunning = race?.status === 'racing';
   const isFinished = race?.status === 'finished';
@@ -32,11 +45,42 @@ export default function GameZone({ playerName, token, onExit, onRaceSaved }: Gam
     [race?.sentence, typedText, elapsedSeconds],
   );
   const standings = [...(race?.racers ?? [])].sort((left, right) => {
-    if (left.finishedAt && !right.finishedAt) return -1;
-    if (right.finishedAt && !left.finishedAt) return 1;
+    if (left.finishedAt && right.finishedAt) return left.finishedAt - right.finishedAt || right.wpm - left.wpm;
+    if (left.finishedAt) return -1;
+    if (right.finishedAt) return 1;
     return right.progress - left.progress || right.wpm - left.wpm;
   });
-  const place = standings.findIndex((racer) => racer.id === playerId) + 1;
+  const placeOf = (racerId: string) => standings.findIndex((racer) => racer.id === racerId) + 1;
+  // You stay in the top lane; rivals keep their lanes for the whole race.
+  const lanes = ownRacer ? [ownRacer, ...(race?.racers ?? []).filter((racer) => racer.id !== playerId)] : race?.racers ?? [];
+  const hasFinished = Boolean(ownRacer?.finishedAt);
+  const isCountdown = race?.status === 'countdown';
+  const wordStart = race ? race.sentence.lastIndexOf(' ', typedText.length - 1) + 1 : 0;
+  const nextSpace = race?.sentence.indexOf(' ', wordStart) ?? -1;
+  const wordEnd = nextSpace === -1 ? race?.sentence.length ?? 0 : nextSpace;
+
+  const ownPlace = hasFinished ? placeOf(playerId) : 0;
+  const canStartWithEnter = (!race && lobbyState !== 'searching') || hasFinished;
+
+  useEffect(() => {
+    if (!canStartWithEnter) return;
+    function startOnEnter(event: globalThis.KeyboardEvent) {
+      if (event.key === 'Enter' && (event.target === document.body || event.target === inputRef.current)) void findRace();
+    }
+    window.addEventListener('keydown', startOnEnter);
+    return () => window.removeEventListener('keydown', startOnEnter);
+  });
+
+  useEffect(() => {
+    if (isRunning) {
+      raceStartLocal.current = Date.now();
+      raceSamples.current = [];
+    }
+  }, [isRunning, race?.id]);
+
+  useEffect(() => {
+    if (isRunning) inputRef.current?.focus({ preventScroll: true });
+  }, [isRunning]);
 
   useEffect(() => {
     if (!race || race.status === 'finished') return;
@@ -67,7 +111,7 @@ export default function GameZone({ playerName, token, onExit, onRaceSaved }: Gam
   }, [typedText, race?.id, race?.status, playerId]);
 
   useEffect(() => {
-    if (!race || race.status !== 'finished' || !ownRacer?.finishedAt || !token || savedRaceId.current === race.id) return;
+    if (!race || !ownRacer?.finishedAt || !token || savedRaceId.current === race.id) return;
     savedRaceId.current = race.id;
     saveSession(token, {
       lessonId: 'game-zone',
@@ -84,6 +128,8 @@ export default function GameZone({ playerName, token, onExit, onRaceSaved }: Gam
       mistakes: ownRacer.mistakes,
       durationSeconds: race.startedAt ? Math.max(1, Math.floor((ownRacer.finishedAt - race.startedAt) / 1000)) : 0,
       keyStats: calculateKeyStats(race.sentence, typedText),
+      racePlace: placeOf(playerId),
+      raceSize: race.racers.length,
     }).then(({ session }) => {
       setRaceXp(session.xpEarned ?? 0);
       setSaveNotice('Race saved to your stats.');
@@ -99,6 +145,7 @@ export default function GameZone({ playerName, token, onExit, onRaceSaved }: Gam
     setPlayerId('');
     setRaceXp(null);
     setSaveNotice('');
+    setSharing(false);
     try {
       const result = await joinRace(playerName || 'Guest');
       setPlayerId(result.playerId);
@@ -122,7 +169,9 @@ export default function GameZone({ playerName, token, onExit, onRaceSaved }: Gam
 
   function handleTyping(event: FormEvent<HTMLTextAreaElement>) {
     if (!race || race.status !== 'racing') return;
-    setTypedText(event.currentTarget.value.slice(0, race.sentence.length));
+    const next = event.currentTarget.value.slice(0, race.sentence.length);
+    setTypedText(next);
+    addSample(raceSamples.current, Date.now() - raceStartLocal.current, next.length);
   }
 
   function handleKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
@@ -130,30 +179,68 @@ export default function GameZone({ playerName, token, onExit, onRaceSaved }: Gam
   }
 
   if (!race) {
+    const hasRecord = Boolean(token && raceStats && raceStats.races > 0);
     return (
-      <div className="game-zone">
+      <div className="game-zone lobby">
         <div className="game-zone-topline">
           <button className="race-back" onClick={onExit}><ArrowLeft size={15} /> Back to practice</button>
-          <span className="arena-live"><span /> MATCHMAKING OPEN</span>
+          <span className="arena-live"><span /> Matchmaking open</span>
         </div>
-        <section className="arena-hero">
-          <div className="arena-hero-copy">
-            <p className="arena-kicker"><Zap size={14} fill="currentColor" /> QUICK MATCH / TYPING SPRINT</p>
-            <h2>Make your<br /><span>move.</span></h2>
-            <p>Race real typists when they’re around. If the lobby is quiet, friendly bot racers jump in so the countdown never stalls.</p>
-            <button className="primary-button arena-join" onClick={findRace} disabled={lobbyState === 'searching'}>
-              {lobbyState === 'searching' ? <><LoaderCircle className="spin-icon" size={17} /> Finding racers…</> : <>Find a race <ArrowRight size={17} /></>}
-            </button>
+
+        <section className="lobby-hero">
+          <div className="lobby-copy">
+            <h2>Race to the finish.</h2>
+            <p>Everyone types the same passage. Your car moves with every correct letter, and the first one across the line wins. If nobody else is online, bots join within a few seconds.</p>
+            <div className="lobby-cta">
+              <button className="primary-button lobby-join" onClick={findRace} disabled={lobbyState === 'searching'}>
+                {lobbyState === 'searching' ? <><LoaderCircle className="spin-icon" size={18} /> Finding racers…</> : <>Find a race <ArrowRight size={18} /></>}
+              </button>
+              <span className="lobby-hint">or press <kbd>Enter</kbd></span>
+            </div>
             {lobbyState === 'error' && <p className="arena-error" role="alert">{error}</p>}
-            <div className="arena-facts"><span><Users size={14} /> Up to 4 racers</span><span><Clock3 size={14} /> One quick sprint</span><span><Flame size={14} /> {token ? 'Race XP saved' : 'Guest play welcome'}</span></div>
           </div>
-          <div className="arena-track" aria-hidden="true">
-            <div className="track-caption"><span>READY</span><span>SET</span><span>TYPE</span></div>
-            {[0, 1, 2, 3].map((lane) => <div className={`track-lane track-lane-${lane}`} key={lane}><span className="track-lane-number">0{lane + 1}</span><span className="track-dashes" /><span className={`track-car track-car-${lane}`}>{lane === 0 ? <Keyboard size={16} /> : <Zap size={15} />}</span></div>)}
-            <div className="track-finish"><Flag size={20} /><span>FINISH</span></div>
+          <div className="lobby-track" aria-hidden="true">
+            {['var(--fill)', ...RIVAL_COLORS].map((color, lane) => (
+              <div className="lobby-lane" key={color}>
+                <span className="lobby-car" style={{ animationDelay: `${lane * -1.7}s`, animationDuration: `${7 + lane * 1.3}s` }}><RaceCar color={color} /></span>
+              </div>
+            ))}
+            <span className="lobby-finish" />
           </div>
         </section>
-        <section className="arena-lobby-footer"><span><span className="lobby-pulse" /> LIVE QUEUE</span><span>First to finish wins the sprint</span><span>GUESTS WELCOME</span></section>
+
+        <section className="lobby-record" aria-label="Your race record">
+          {hasRecord && raceStats ? (
+            <>
+              <div className="lobby-record-head">
+                <h3>Your race record</h3>
+                <Link to="/stats" className="lobby-record-link">All matches <ArrowRight size={14} /></Link>
+              </div>
+              <div className="lobby-record-tiles">
+                <div className="lobby-tile lobby-tile-wins"><Trophy size={18} /><strong>{raceStats.wins}</strong><span>{raceStats.wins === 1 ? 'win' : 'wins'}</span></div>
+                <div className="lobby-tile"><strong>{raceStats.races}</strong><span>races</span></div>
+                <div className="lobby-tile"><strong>{winRate(raceStats)}%</strong><span>win rate</span></div>
+                <div className="lobby-tile"><strong>{Math.round(raceStats.bestWpm)}</strong><span>best WPM</span></div>
+              </div>
+              <MatchList matches={raceStats.recent} limit={3} />
+            </>
+          ) : (
+            <div className="lobby-record-empty">
+              <Trophy size={20} />
+              <div>
+                <strong>{token ? 'Your first win is one race away.' : 'Sign in to keep your wins.'}</strong>
+                <span>{token ? 'Wins, places and every match you play will show up here and in My progress.' : 'You can race as a guest, but only signed-in racers get a win record and match history.'}</span>
+              </div>
+              {!token && <Link to="/login" className="secondary-button">Sign in</Link>}
+            </div>
+          )}
+        </section>
+
+        <ol className="lobby-steps">
+          <li><span><Eye size={16} /></span><div><strong>Read ahead</strong><p>The text appears with a 5-second countdown before anyone can type.</p></div></li>
+          <li><span><Zap size={16} /></span><div><strong>Type it exactly</strong><p>Only correct letters move your car forward, so accuracy counts.</p></div></li>
+          <li><span><Flag size={16} /></span><div><strong>Cross the line</strong><p>Win for +15 bonus XP, or finish 2nd for +5.</p></div></li>
+        </ol>
       </div>
     );
   }
@@ -162,7 +249,7 @@ export default function GameZone({ playerName, token, onExit, onRaceSaved }: Gam
     <div className="game-zone race-view">
       <div className="race-topline">
         <button className="race-back" onClick={leaveRace}><ArrowLeft size={15} /> Leave race</button>
-        <span className={`race-status ${race.status}`}><span />{race.status === 'waiting' ? 'Finding opponents' : isFinished ? 'Race complete' : 'Race live'}</span>
+        <span className={`race-status ${race.status}`}><span />{race.status === 'waiting' ? 'Finding opponents' : isCountdown ? 'Get ready' : isFinished ? 'Race complete' : 'Race live'}</span>
         <span className="race-elapsed"><Clock3 size={13} /> {formatRaceTime(elapsedSeconds)}</span>
       </div>
       {race.status === 'waiting' ? (
@@ -178,42 +265,82 @@ export default function GameZone({ playerName, token, onExit, onRaceSaved }: Gam
       ) : (
         <>
           <div className="race-heading">
-            <div><p className="eyebrow"><span className="eyebrow-bar" /> HEAD-TO-HEAD / SENTENCE SPRINT</p><h2>{isFinished ? place === 1 ? 'You took the lead.' : 'Race complete.' : 'Type your way to the line.'}</h2></div>
-            <div className="race-place"><span>YOUR PLACE</span><strong>{isFinished ? `${place} / ${race.racers.length}` : `#${Math.max(1, place)}`}</strong></div>
+            <h2>{hasFinished ? ownPlace === 1 ? 'You won the race!' : `You finished ${ordinal(ownPlace)}!` : isFinished ? 'Race over.' : isCountdown ? 'Read the text. The race is about to start.' : 'Go! Type the text below.'}</h2>
+            {isCountdown && <strong className="race-countdown" role="timer" aria-live="assertive">{race.countdownSeconds}</strong>}
           </div>
           {error && <p className="arena-error" role="alert">{error}</p>}
           <section className="race-board" aria-label="Multiplayer typing race">
-            <div className="race-board-header"><span>SHARED RACE PROMPT</span><span>{race.racers.filter((racer) => racer.finishedAt).length} / {race.racers.length} FINISHED</span></div>
-            <div className="race-track-list">
-              {standings.map((racer, index) => (
-                <div className={`race-track-row ${racer.id === playerId ? 'race-track-you' : ''}`} key={racer.id}>
-                  <span className="race-rank">{racer.finishedAt ? <Medal size={15} /> : `0${index + 1}`}</span>
-                  <span className={`race-avatar ${racer.isBot ? 'bot-avatar' : ''}`}>{racer.isBot ? <Zap size={13} /> : racer.name.slice(0, 1).toUpperCase()}</span>
-                  <span className="race-racer-name">{racer.name}{racer.id === playerId && <small>YOU</small>}{racer.isBot && <small>BOT</small>}</span>
-                  <span className="race-lane"><span style={{ width: `${Math.max(4, racer.progress / race.sentence.length * 100)}%` }} /><i style={{ left: `${Math.min(95, racer.progress / race.sentence.length * 100)}%` }}>{racer.finishedAt ? <Flag size={13} /> : <Keyboard size={12} />}</i></span>
-                  <span className="race-wpm">{racer.wpm}<small>WPM</small></span>
-                </div>
-              ))}
+            <div className="race-lanes">
+              {lanes.map((racer, index) => {
+                const isYou = racer.id === playerId;
+                const progress = Math.min(1, racer.progress / race.sentence.length);
+                return (
+                  <div className={`lane ${isYou ? 'lane-you' : ''}`} key={racer.id}>
+                    <div className="lane-road">
+                      <div className="lane-racer" style={{ left: `calc((100% - var(--racer-width)) * ${progress})` }}>
+                        <span className="lane-name">{racer.name}{isYou && <small>(you)</small>}{racer.isBot && <small>(bot)</small>}</span>
+                        <RaceCar color={isYou ? 'var(--fill)' : RIVAL_COLORS[(index - 1) % RIVAL_COLORS.length]} />
+                      </div>
+                    </div>
+                    <div className="lane-result">
+                      <span>{racer.finishedAt ? `${ordinal(placeOf(racer.id))} place` : '\u00a0'}</span>
+                      <strong>{racer.wpm} WPM</strong>
+                    </div>
+                  </div>
+                );
+              })}
             </div>
+            {hasFinished && (
+              <div className={`race-result ${ownPlace === 1 ? 'race-result-win' : ''}`}>
+                <PlaceBadge place={ownPlace} large />
+                <div className="race-result-copy">
+                  <strong>{ownPlace === 1 ? `First of ${race.racers.length}. Nice driving!` : `${ordinal(ownPlace)} of ${race.racers.length}${ownPlace <= 3 ? ', on the podium' : ''}.`}</strong>
+                  <span>{saveNotice || (!token ? 'Sign in to save this result and earn XP.' : 'Saving your result…')}</span>
+                </div>
+                <dl className="race-result-stats">
+                  <div><dt>Speed</dt><dd>{ownRacer?.wpm ?? 0}<small>WPM</small></dd></div>
+                  <div><dt>Accuracy</dt><dd>{metrics.accuracy}<small>%</small></dd></div>
+                  <div><dt>Mistakes</dt><dd>{ownRacer?.mistakes ?? 0}</dd></div>
+                  {raceXp !== null && <div><dt>Earned</dt><dd>+{raceXp}<small>XP</small></dd></div>}
+                </dl>
+                <div className="race-result-actions">
+                  <button className="primary-button" onClick={findRace}>Race again <RotateCcw size={15} /></button>
+                  <button className="secondary-button" onClick={() => setSharing(true)}><Swords size={15} /> Challenge a friend</button>
+                  <span className="lobby-hint">or press <kbd>Enter</kbd></span>
+                  {token && <Link to="/stats" className="lobby-record-link">My matches <ArrowRight size={14} /></Link>}
+                </div>
+              </div>
+            )}
             <div className={`race-prompt ${isFinished ? 'race-prompt-finished' : ''}`} onClick={() => inputRef.current?.focus()}>
               {Array.from(race.sentence).map((character, index) => {
                 const typed = typedText[index];
-                const className = typed === undefined ? index === typedText.length ? 'race-char race-char-current' : 'race-char' : typed === character ? 'race-char race-char-correct' : 'race-char race-char-wrong';
-                return <span className={className} key={`race-char-${index}`}>{character === ' ' ? '\u00a0' : character}</span>;
+                const state = typed === undefined ? index === typedText.length && !isFinished && !hasFinished ? ' race-char-current' : '' : typed === character ? ' race-char-correct' : ' race-char-wrong';
+                const inWord = !isFinished && !hasFinished && index >= wordStart && index < wordEnd;
+                return <span className={`race-char${state}${inWord ? ' race-char-word' : ''}`} key={`race-char-${index}`}>{character}</span>;
               })}
               <textarea ref={inputRef} className="typing-input" value={typedText} onChange={handleTyping} onKeyDown={handleKeyDown} aria-label="Type to race" autoCapitalize="off" autoComplete="off" autoCorrect="off" spellCheck={false} disabled={!isRunning || Boolean(ownRacer?.finishedAt)} rows={1} />
-              {isRunning && <span className="race-type-hint">Click here and type as fast as you can</span>}
+              {!hasFinished && !isFinished && <span className="race-type-hint">{isCountdown ? 'Get your fingers on the home keys' : 'Just start typing. Click the text if nothing happens.'}</span>}
             </div>
           </section>
-          {isFinished ? (
-            <section className="race-finish-banner">
-              <span className="result-check"><Crown size={18} /></span>
-              <div><strong>{place === 1 ? 'First across the finish.' : `${standings[0]?.name ?? 'Your opponent'} won this sprint.`}</strong><span>{ownRacer?.wpm ?? 0} WPM · {metrics.accuracy}% accuracy · {ownRacer?.mistakes ?? 0} mistakes. {saveNotice || (!token ? 'Sign in to save this result and earn XP.' : '')}</span></div>
-              {raceXp !== null && <span className="xp-earned"><Zap size={14} /> +{raceXp} XP</span>}
-              <button className="primary-button" onClick={findRace}>Race again <RotateCcw size={15} /></button>
-            </section>
-          ) : <div className="race-footer"><span><CircleHelp size={14} /> Your progress syncs live for every racer.</span><span>{race.racers.filter((racer) => !racer.isBot).length} human racer{race.racers.filter((racer) => !racer.isBot).length === 1 ? '' : 's'} in this heat</span></div>}
+          {!isFinished && !hasFinished && <div className="race-footer"><span><CircleHelp size={14} /> Your progress syncs live for every racer.</span><span>{race.racers.filter((racer) => !racer.isBot).length} human racer{race.racers.filter((racer) => !racer.isBot).length === 1 ? '' : 's'} in this heat</span></div>}
         </>
+      )}
+      {sharing && race && ownRacer && (
+        <ShareDialog
+          name={playerName}
+          country={country}
+          wpm={ownRacer.wpm}
+          accuracy={metrics.accuracy}
+          label={`Online race · ${ordinal(ownPlace)} of ${race.racers.length}`}
+          token={token}
+          createLink={async () => {
+            const run = buildChallengeRun(race.sentence, typedText.length, raceSamples.current);
+            if (!run) throw new Error('Race too short');
+            const { challenge } = await createChallenge(token, { name: playerName, source: 'race', passage: run.passage, wpm: ownRacer.wpm, accuracy: metrics.accuracy, timeline: run.timeline });
+            return `${window.location.origin}/challenge/${challenge.code}`;
+          }}
+          onClose={() => setSharing(false)}
+        />
       )}
     </div>
   );

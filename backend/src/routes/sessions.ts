@@ -3,6 +3,9 @@ import mongoose from 'mongoose';
 import { z } from 'zod';
 import { authenticate, type AuthRequest } from '../middleware/authenticate.js';
 import { PracticeSession } from '../models/PracticeSession.js';
+import { rankingsFor } from '../lib/leaderboard.js';
+import { logActivity } from '../lib/activity.js';
+import { User } from '../models/User.js';
 
 const router = Router();
 const sessionSchema = z.object({
@@ -19,6 +22,8 @@ const sessionSchema = z.object({
   accuracy: z.number().min(0).max(100),
   mistakes: z.number().int().min(0),
   durationSeconds: z.number().int().min(0).max(3600),
+  racePlace: z.number().int().min(1).max(10).optional(),
+  raceSize: z.number().int().min(1).max(10).optional(),
   keyStats: z.array(z.object({
     key: z.string().length(1),
     attempts: z.number().int().min(1).max(5000),
@@ -31,12 +36,19 @@ router.use(authenticate);
 router.post('/', async (request: AuthRequest, response) => {
   const parsed = sessionSchema.safeParse(request.body);
   if (!parsed.success) return response.status(400).json({ message: 'Practice result is invalid.' });
-  const { wpm, accuracy, durationSeconds } = parsed.data;
-  const xpEarned = 10
+  const { wpm, accuracy, durationSeconds, mode, racePlace } = parsed.data;
+  const raceBonus = mode === 'race' ? racePlace === 1 ? 15 : racePlace === 2 ? 5 : 0 : 0;
+  const xpEarned = 10 + raceBonus
     + Math.min(30, Math.floor(wpm / 4))
     + Math.floor(accuracy / 10)
     + Math.min(10, Math.floor(durationSeconds / 30));
   const session = await PracticeSession.create({ ...parsed.data, xpEarned, userId: request.userId });
+  const runner = await User.findById(request.userId).select('name').lean();
+  const { timeLimitSeconds, wordCount } = parsed.data;
+  const what = mode === 'race' ? (racePlace ? `finished a race in place ${racePlace}` : 'finished a race')
+    : mode === 'time' ? `finished a ${timeLimitSeconds}s test` : mode === 'words' ? `finished a ${wordCount}-word test`
+      : mode === 'quote' ? 'finished a quote test' : 'finished a lesson';
+  void logActivity('run', `${runner?.name ?? 'Someone'} ${what} at ${Math.round(wpm)} WPM`, request.userId);
   return response.status(201).json({ session });
 });
 
@@ -44,7 +56,7 @@ router.get('/', async (request: AuthRequest, response) => {
   const sessions = await PracticeSession.find({ userId: request.userId })
     .sort({ createdAt: -1 })
     .limit(100)
-    .select('lessonId sentence mode difficulty timeLimitSeconds wordCount quoteLength includePunctuation includeNumbers wpm accuracy mistakes durationSeconds keyStats xpEarned createdAt');
+    .select('lessonId sentence mode difficulty timeLimitSeconds wordCount quoteLength includePunctuation includeNumbers wpm accuracy mistakes durationSeconds keyStats racePlace raceSize xpEarned createdAt');
   return response.json({ sessions });
 });
 
@@ -67,6 +79,7 @@ router.get('/stats', async (request: AuthRequest, response) => {
   ]);
   const modeRecords = await PracticeSession.aggregate([
     { $match: { userId, $or: [{ mode: { $in: ['time', 'words'] } }, { mode: { $exists: false } }] } },
+    { $sort: { wpm: -1, accuracy: -1 } },
     {
       $group: {
         _id: {
@@ -82,6 +95,8 @@ router.get('/stats', async (request: AuthRequest, response) => {
         runs: { $sum: 1 },
         averageWpm: { $avg: '$wpm' },
         bestWpm: { $max: '$wpm' },
+        bestAccuracy: { $first: '$accuracy' },
+        bestAt: { $first: '$createdAt' },
         averageAccuracy: { $avg: '$accuracy' },
       },
     },
@@ -109,6 +124,43 @@ router.get('/stats', async (request: AuthRequest, response) => {
     { $group: { _id: { $dateToString: { format: '%Y-%m-%d', date: '$createdAt', timezone: 'UTC' } }, runs: { $sum: 1 } } },
     { $sort: { _id: -1 } },
   ]);
+  const raceSessions = await PracticeSession.find({ userId, mode: 'race' })
+    .sort({ createdAt: -1 })
+    .limit(2000)
+    .select('racePlace raceSize wpm accuracy mistakes durationSeconds xpEarned createdAt')
+    .lean();
+  // Races saved before places were recorded count as played, but not towards wins or win rate.
+  const rankedPlaces = raceSessions.map((race) => race.racePlace).filter((place): place is number => typeof place === 'number');
+  let currentWinStreak = 0;
+  while (rankedPlaces[currentWinStreak] === 1) currentWinStreak += 1;
+  let bestWinStreak = 0;
+  let winRun = 0;
+  for (const place of rankedPlaces) {
+    winRun = place === 1 ? winRun + 1 : 0;
+    bestWinStreak = Math.max(bestWinStreak, winRun);
+  }
+  const raceStats = {
+    races: raceSessions.length,
+    rankedRaces: rankedPlaces.length,
+    wins: rankedPlaces.filter((place) => place === 1).length,
+    podiums: rankedPlaces.filter((place) => place <= 3).length,
+    averagePlace: rankedPlaces.length ? Math.round(rankedPlaces.reduce((total, place) => total + place, 0) / rankedPlaces.length * 10) / 10 : 0,
+    bestWpm: raceSessions.reduce((best, race) => Math.max(best, race.wpm), 0),
+    averageWpm: raceSessions.length ? Math.round(raceSessions.reduce((total, race) => total + race.wpm, 0) / raceSessions.length * 10) / 10 : 0,
+    currentWinStreak,
+    bestWinStreak,
+    recent: raceSessions.slice(0, 10).map((race) => ({
+      id: String(race._id),
+      place: race.racePlace ?? null,
+      size: race.raceSize ?? null,
+      wpm: race.wpm,
+      accuracy: race.accuracy,
+      mistakes: race.mistakes,
+      durationSeconds: race.durationSeconds,
+      xpEarned: race.xpEarned ?? 0,
+      createdAt: race.createdAt,
+    })),
+  };
   const today = new Date().toISOString().slice(0, 10);
   const yesterday = new Date(Date.now() - 86400000).toISOString().slice(0, 10);
   const daySet = new Set<string>(activityDays.map((day: { _id: string }) => day._id));
@@ -150,16 +202,19 @@ router.get('/stats', async (request: AuthRequest, response) => {
       currentStreak,
       longestStreak,
       lessonsCompleted: lessonProgress.length,
+      raceStats,
       lessonProgress: lessonProgress.map((lesson: { _id: string; bestWpm: number }) => ({
         lessonId: lesson._id,
         bestWpm: lesson.bestWpm,
       })),
-      modeRecords: modeRecords.map((record: { _id: { mode: 'time' | 'words'; target: number }; runs: number; averageWpm: number; bestWpm: number; averageAccuracy: number }) => ({
+      modeRecords: modeRecords.map((record: { _id: { mode: 'time' | 'words'; target: number }; runs: number; averageWpm: number; bestWpm: number; bestAccuracy: number; bestAt: Date; averageAccuracy: number }) => ({
         mode: record._id.mode,
         target: record._id.target,
         runs: record.runs,
         averageWpm: Math.round(record.averageWpm * 10) / 10,
         bestWpm: record.bestWpm,
+        bestAccuracy: record.bestAccuracy,
+        bestAt: record.bestAt,
         averageAccuracy: Math.round(record.averageAccuracy * 10) / 10,
       })),
       activityDays: activityDays
@@ -172,6 +227,10 @@ router.get('/stats', async (request: AuthRequest, response) => {
       })),
     },
   });
+});
+
+router.get('/rankings', async (request: AuthRequest, response) => {
+  return response.json(await rankingsFor(new mongoose.Types.ObjectId(request.userId)));
 });
 
 export default router;

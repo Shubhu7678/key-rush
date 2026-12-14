@@ -6,11 +6,16 @@ import mongoose from 'mongoose';
 import authRoutes from './routes/auth.js';
 import raceRoutes from './routes/races.js';
 import sessionRoutes from './routes/sessions.js';
+import challengeRoutes from './routes/challenges.js';
+import publicRoutes from './routes/public.js';
+import adminRoutes from './routes/admin.js';
+import presenceRoutes from './routes/presence.js';
 
 export const app = express();
 
 app.use(cors({ origin: '*' }));
-app.use(express.json({ limit: '16kb' }));
+app.use(express.json({ limit: '32kb' }));
+app.use('/api/presence/leave', express.json({ type: 'text/plain', limit: '1kb' }));
 
 // MongoDB connection
 let connectionPromise: Promise<typeof mongoose> | null = null;
@@ -46,6 +51,10 @@ app.get('/api/health', (_request, response) =>
 app.use('/api/auth', authRoutes);
 app.use('/api/races', raceRoutes);
 app.use('/api/sessions', sessionRoutes);
+app.use('/api/challenges', challengeRoutes);
+app.use('/api/public', publicRoutes);
+app.use('/api/admin', adminRoutes);
+app.use('/api/presence', presenceRoutes);
 
 app.use((request, response) =>
   response.status(404).json({

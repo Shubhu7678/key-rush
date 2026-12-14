@@ -48,8 +48,8 @@ describe('keyStats', () => {
     ];
 
     expect(buildModeRecords(modeStats, 'time', [10, 30])).toEqual([
-      { target: 10, label: '10 seconds', runs: 0, averageWpm: 0, averageAccuracy: 0, bestWpm: 0 },
-      { target: 30, label: '30 seconds', runs: 3, averageWpm: 50, averageAccuracy: 93, bestWpm: 70 },
+      { target: 10, label: '10 seconds', runs: 0, averageWpm: 0, averageAccuracy: 0, bestWpm: 0, bestAccuracy: null, bestAt: null },
+      { target: 30, label: '30 seconds', runs: 3, averageWpm: 50, averageAccuracy: 93, bestWpm: 70, bestAccuracy: null, bestAt: null },
     ]);
     expect(buildModeRecords(modeStats, 'words', [10, 50])[1]).toMatchObject({
       label: '50 words',
@@ -57,6 +57,8 @@ describe('keyStats', () => {
       averageWpm: 50,
       averageAccuracy: 98,
       bestWpm: 60,
+      bestAccuracy: null,
+      bestAt: null,
     });
   });
 });

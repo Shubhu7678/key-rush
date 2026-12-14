@@ -13,6 +13,8 @@ export interface ModeRecord {
   averageWpm: number;
   averageAccuracy: number;
   bestWpm: number;
+  bestAccuracy: number | null;
+  bestAt: string | null;
 }
 
 export function buildModeRecords(modeStats: ModeStats[], mode: 'time' | 'words', targets: number[]): ModeRecord[] {
@@ -27,6 +29,8 @@ export function buildModeRecords(modeStats: ModeStats[], mode: 'time' | 'words',
       averageWpm: matchingStats?.averageWpm ?? 0,
       averageAccuracy: matchingStats?.averageAccuracy ?? 0,
       bestWpm: matchingStats?.bestWpm ?? 0,
+      bestAccuracy: matchingStats?.bestAccuracy ?? null,
+      bestAt: matchingStats?.bestAt ?? null,
     };
   });
 }

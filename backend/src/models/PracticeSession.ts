@@ -20,6 +20,9 @@ const practiceSessionSchema = new mongoose.Schema(
       type: [{ key: { type: String, required: true, maxlength: 1 }, attempts: { type: Number, required: true, min: 1 }, mistakes: { type: Number, required: true, min: 0 } }],
       default: [],
     },
+    // Multiplayer only: where you finished, and out of how many racers.
+    racePlace: { type: Number, min: 1, max: 10 },
+    raceSize: { type: Number, min: 1, max: 10 },
     xpEarned: { type: Number, required: true, min: 0, default: 0 },
   },
   { timestamps: true },

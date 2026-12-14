@@ -3,7 +3,7 @@ import { buildPracticeText, type PracticeTextOptions } from './practiceText';
 import { sentenceBank } from './sentences';
 
 const defaults: PracticeTextOptions = {
-  lessonText: 'asdf jkl;',
+  sentences: ['asdf jkl;'],
   difficulty: 'easy',
   mode: 'time',
   timeLimitSeconds: 15,
@@ -24,8 +24,8 @@ describe('buildPracticeText', () => {
   it('builds a long timed passage from varied sentences instead of repeating one prompt', () => {
     const text = buildPracticeText({
       ...defaults,
-      lessonText: sentenceBank.short[0],
       mode: 'time',
+      sentences: Object.values(sentenceBank).flat(),
       includePunctuation: true,
     });
     const sentences = text.match(/[^.]+\./g) ?? [];
@@ -40,11 +40,11 @@ describe('buildPracticeText', () => {
   });
 
   it('offers quote lengths and includes optional punctuation and numbers', () => {
-    const shortQuote = buildPracticeText({ ...defaults, lessonText: sentenceBank.short[0], mode: 'quote', quoteLength: 'short' });
-    const longQuote = buildPracticeText({ ...defaults, lessonText: sentenceBank.long[0], mode: 'quote', quoteLength: 'long' });
-    const enhancedQuote = buildPracticeText({ ...defaults, lessonText: sentenceBank.medium[0], mode: 'quote', quoteLength: 'medium', includePunctuation: true, includeNumbers: true });
+    const shortQuote = buildPracticeText({ ...defaults, sentences: sentenceBank.short, mode: 'quote', quoteLength: 'short' });
+    const longQuote = buildPracticeText({ ...defaults, sentences: sentenceBank.long, mode: 'quote', quoteLength: 'long' });
+    const enhancedQuote = buildPracticeText({ ...defaults, sentences: sentenceBank.medium, mode: 'quote', quoteLength: 'medium', includePunctuation: true, includeNumbers: true });
     expect(longQuote.length).toBeGreaterThan(shortQuote.length);
-    expect(shortQuote).toBe('Small steps build steady habits');
+    expect(shortQuote).toBe('Small steps build steady habits Clear focus makes practice easier Take a breath and keep going');
     expect(enhancedQuote).toMatch(/\d/);
     expect(enhancedQuote).toMatch(/[.,]/);
   });
@@ -59,7 +59,7 @@ describe('buildPracticeText', () => {
   it('removes punctuation and keeps numbers out when those options are off', () => {
     const text = buildPracticeText({
       ...defaults,
-      lessonText: 'type, this! 123',
+      sentences: ['type, this! 123'],
       mode: 'words',
       wordCount: 10,
       includePunctuation: false,

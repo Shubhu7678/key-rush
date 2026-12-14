@@ -2,6 +2,24 @@ export interface Account {
   id: string;
   name: string;
   email: string;
+  username?: string | null;
+  country?: string | null;
+  joinedAt?: string | null;
+  isAdmin?: boolean;
+}
+
+export interface RankPlace {
+  rank: number;
+  total: number;
+  nextWpm: number | null;
+}
+
+export interface TestRanking {
+  seconds: number;
+  best: number | null;
+  players: number;
+  world: RankPlace | null;
+  country: RankPlace | null;
 }
 
 export interface PracticeResult {
@@ -19,6 +37,8 @@ export interface PracticeResult {
   mistakes: number;
   durationSeconds: number;
   keyStats?: KeyStat[];
+  racePlace?: number;
+  raceSize?: number;
 }
 
 export interface KeyStat {
@@ -50,6 +70,32 @@ export interface UserStats {
   modeRecords: ModeStats[];
   activityDays: Array<{ date: string; runs: number }>;
   keyStats: KeyStat[];
+  raceStats?: RaceStats;
+}
+
+export interface RaceMatch {
+  id: string;
+  place: number | null;
+  size: number | null;
+  wpm: number;
+  accuracy: number;
+  mistakes: number;
+  durationSeconds: number;
+  xpEarned: number;
+  createdAt: string;
+}
+
+export interface RaceStats {
+  races: number;
+  rankedRaces: number;
+  wins: number;
+  podiums: number;
+  averagePlace: number;
+  bestWpm: number;
+  averageWpm: number;
+  currentWinStreak: number;
+  bestWinStreak: number;
+  recent: RaceMatch[];
 }
 
 export interface ModeStats {
@@ -58,6 +104,8 @@ export interface ModeStats {
   runs: number;
   averageWpm: number;
   bestWpm: number;
+  bestAccuracy?: number;
+  bestAt?: string;
   averageAccuracy: number;
 }
 
@@ -74,8 +122,9 @@ export interface RaceRacer {
 export interface RaceState {
   id: string;
   sentence: string;
-  status: 'waiting' | 'racing' | 'finished';
+  status: 'waiting' | 'countdown' | 'racing' | 'finished';
   startedAt: number | null;
+  countdownSeconds: number;
   elapsedSeconds: number;
   racers: RaceRacer[];
 }
@@ -165,4 +214,110 @@ export function saveSession(token: string, result: PracticeResult) {
     method: 'POST',
     body: JSON.stringify(result),
   }, token);
+}
+
+export function updateCountry(token: string, country: string) {
+  return request<{ user: Account }>('/auth/me', { method: 'PATCH', body: JSON.stringify({ country }) }, token);
+}
+
+export function getRankings(token: string) {
+  return request<{ country: string | null; tests: TestRanking[] }>('/sessions/rankings', {}, token);
+}
+
+export function updateProfile(token: string, changes: { username?: string; country?: string }) {
+  return request<{ user: Account }>('/auth/me', { method: 'PATCH', body: JSON.stringify(changes) }, token);
+}
+
+export interface Challenge {
+  code: string;
+  name: string;
+  username: string | null;
+  country: string | null;
+  source: 'race' | 'test' | 'challenge';
+  passage: string;
+  wpm: number;
+  accuracy: number;
+  durationMs: number;
+  timeline: Array<[number, number]>;
+  plays: number;
+  beaten: number;
+  createdAt: string;
+}
+
+export function createChallenge(token: string, run: { name?: string; source: Challenge['source']; passage: string; wpm: number; accuracy: number; timeline: Array<[number, number]> }) {
+  return request<{ challenge: Challenge }>('/challenges', { method: 'POST', body: JSON.stringify(run) }, token || undefined);
+}
+
+export function getChallenge(code: string) {
+  return request<{ challenge: Challenge }>(`/challenges/${encodeURIComponent(code)}`);
+}
+
+export function reportChallengeResult(code: string, won: boolean) {
+  return request<{ plays: number; beaten: number }>(`/challenges/${encodeURIComponent(code)}/result`, { method: 'POST', body: JSON.stringify({ won }) });
+}
+
+export interface PublicProfile {
+  name: string;
+  username: string;
+  country: string | null;
+  joinedAt: string;
+  gamesPlayed: number;
+  totalDurationSeconds: number;
+  averageWpm: number;
+  bestWpm: number;
+  averageAccuracy: number;
+  totalXp: number;
+  raceWins: number;
+  modeRecords: ModeStats[];
+  rankings: TestRanking[];
+}
+
+export function getPublicProfile(username: string) {
+  return request<{ profile: PublicProfile }>(`/public/users/${encodeURIComponent(username)}`);
+}
+
+export interface LeaderboardRow {
+  rank: number;
+  name: string;
+  username: string | null;
+  country: string | null;
+  wpm: number;
+  accuracy: number;
+  at: string;
+  isYou: boolean;
+}
+
+export function getLeaderboard(token: string, query: { seconds: number; country?: string | null; period: 'all' | 'week' }) {
+  const params = new URLSearchParams({ seconds: String(query.seconds), period: query.period, ...(query.country ? { country: query.country } : {}) });
+  return request<{ total: number; rows: LeaderboardRow[]; me: LeaderboardRow | null }>(`/public/leaderboard?${params}`, {}, token || undefined);
+}
+
+export interface AdminOverview {
+  generatedAt: string;
+  online: { total: number; signedIn: number; guests: number };
+  logs: Array<{ id: string; type: string; message: string; at: string }>;
+  users: { total: number; newToday: number; newWeek: number; newMonth: number; activeToday: number; activeWeek: number; activeMonth: number };
+  runs: { total: number; today: number; races: number; seconds: number; averageWpm: number; averageAccuracy: number };
+  funnel: { signedUp: number; playedOnce: number; playedFive: number; cameBack: number };
+  challenges: { created: number; plays: number; beaten: number };
+  daily: Array<{ date: string; signups: number; runs: number; activeUsers: number }>;
+  modes: Array<{ label: string; count: number }>;
+  countries: Array<{ code: string | null; count: number }>;
+  providers: Array<{ label: string; count: number }>;
+  speeds: Array<{ from: number; count: number }>;
+  recentUsers: Array<{ id: string; name: string; email: string; username: string | null; country: string | null; google: boolean; joinedAt: string; runs: number; bestWpm: number }>;
+  topUsers: Array<{ id: string; name: string; email: string; runs: number; bestWpm: number; seconds: number; lastActive: string }>;
+}
+
+export function getAdminOverview(token: string) {
+  return request<AdminOverview>('/admin/overview', {}, token);
+}
+
+export function sendPresence(token: string, clientId: string) {
+  return request<{ online: number }>('/presence', { method: 'POST', body: JSON.stringify({ clientId }) }, token || undefined);
+}
+
+/** Fire-and-forget, so it still goes out while the tab is closing. */
+export function leavePresence(clientId: string) {
+  navigator.sendBeacon?.(`${API_BASE}/presence/leave`, JSON.stringify({ clientId }));
 }

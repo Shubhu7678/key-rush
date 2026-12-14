@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { getRandomSentence, sentenceBank } from './sentences';
+import { advanceDeck, createSentenceDeck, sentenceBank, sentencesFor } from './sentences';
 
 describe('Typing Modes sentence bank', () => {
   it('provides short, medium, and long sentence collections', () => {
@@ -9,12 +9,18 @@ describe('Typing Modes sentence bank', () => {
     expect(sentenceBank.long[0].length).toBeGreaterThan(sentenceBank.short[0].length);
   });
 
-  it('selects only from the requested length and can avoid the current sentence', () => {
-    for (const length of ['short', 'medium', 'long'] as const) {
-      const current = sentenceBank[length][0];
-      const next = getRandomSentence(length, current);
-      expect(sentenceBank[length]).toContain(next);
-      expect(next).not.toBe(current);
+  it('deals every sentence once, with no duplicates', () => {
+    const deck = createSentenceDeck();
+    expect(new Set(deck).size).toBe(Object.values(sentenceBank).flat().length);
+  });
+
+  it('does not repeat the previous run\'s opening text on the next run', () => {
+    for (const length of [undefined, 'short', 'medium', 'long'] as const) {
+      const deck = createSentenceDeck();
+      const next = advanceDeck(deck, 100, length);
+      const shown = sentencesFor(deck, length).slice(0, 3);
+      expect(sentencesFor(next, length).slice(0, 3).filter((sentence) => shown.includes(sentence))).toEqual([]);
+      expect(next).toHaveLength(deck.length);
     }
   });
 

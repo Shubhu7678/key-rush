@@ -4,7 +4,11 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#0b0b0e" />
-    <meta name="description" content="Build typing speed with focused, measurable practice." />
+    <meta name="description" content="Free typing speed test, online typing races and lessons. See your WPM, your world and country rank, and challenge friends to beat you." />
+    <meta property="og:site_name" content="KeyRush" />
+    <meta property="og:title" content="KeyRush: typing test, races and leaderboards" />
+    <meta property="og:description" content="How fast do you type? Take a free test, race friends, and see your world and country rank." />
+    <meta name="twitter:card" content="summary" />
     <title>KeyRush — Find your flow</title>
     <link rel="icon" type="image/svg+xml" href="/keyrush.svg" />
     <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png" />
@@ -12,9 +16,29 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400..700&family=JetBrains+Mono:wght@400;500;600&family=DM+Mono:wght@400;500&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+    <script>
+      try { if (localStorage.getItem('keyrush-theme-v2') === 'light') document.documentElement.dataset.theme = 'light'; } catch (e) {}
+    </script>
+    <style>
+      html { background: #111113; }
+      html[data-theme='light'] { background: #f7f7f8; }
+      .boot { display: flex; min-height: 100vh; flex-direction: column; align-items: center; justify-content: center; gap: 22px; color: #8b8b94; font: 13.5px system-ui, sans-serif; }
+      .boot-keys { display: flex; gap: 8px; }
+      .boot-keys i { display: grid; width: 44px; height: 44px; place-items: center; border: 1px solid #3a3a42; border-bottom-width: 4px; border-radius: 11px; color: #f2f2f4; font: normal 600 18px ui-monospace, monospace; animation: boot-press 1.2s ease-in-out infinite; }
+      html[data-theme='light'] .boot-keys i { border-color: #d5d5da; color: #1c1c20; }
+      .boot-keys i:nth-child(2) { animation-delay: .16s; }
+      .boot-keys i:nth-child(3) { animation-delay: .32s; }
+      @keyframes boot-press { 18% { transform: translateY(3px); border-color: #f5c542; background: #f5c542; color: #121214; } 45% { transform: none; } }
+      @media (prefers-reduced-motion: reduce) { .boot-keys i { animation: none; } }
+    </style>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <div class="boot" role="status">
+        <span class="boot-keys" aria-hidden="true"><i>K</i><i>E</i><i>Y</i></span>
+        <span>Loading KeyRush…</span>
+      </div>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
