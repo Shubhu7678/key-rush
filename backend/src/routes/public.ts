@@ -17,7 +17,7 @@ router.get('/users/:username', async (request, response) => {
     { $group: { _id: null, gamesPlayed: { $sum: 1 }, totalDurationSeconds: { $sum: '$durationSeconds' }, averageWpm: { $avg: '$wpm' }, bestWpm: { $max: '$wpm' }, averageAccuracy: { $avg: '$accuracy' }, totalXp: { $sum: { $ifNull: ['$xpEarned', 0] } } } },
   ]);
   const modeRecords = await PracticeSession.aggregate([
-    { $match: { userId, mode: { $in: ['time', 'words'] } } },
+    { $match: { userId, lessonId: { $not: /^lesson-/ }, mode: { $in: ['time', 'words'] } } },
     { $sort: { wpm: -1, accuracy: -1 } },
     {
       $group: {

@@ -39,7 +39,7 @@ router.get('/overview', async (_request, response) => {
       { $group: { _id: byDay, count: { $sum: 1 }, users: { $addToSet: '$userId' } } },
       { $project: { count: 1, users: { $size: '$users' } } },
     ]),
-    PracticeSession.aggregate([{ $group: { _id: { $ifNull: ['$mode', 'lesson'] }, count: { $sum: 1 } } }, { $sort: { count: -1 } }]),
+    PracticeSession.aggregate([{ $group: { _id: { $cond: [{ $regexMatch: { input: { $ifNull: ['$lessonId', ''] }, regex: /^lesson-/ } }, 'lesson', { $ifNull: ['$mode', 'lesson'] }] }, count: { $sum: 1 } } }, { $sort: { count: -1 } }]),
     User.aggregate([{ $group: { _id: '$country', count: { $sum: 1 } } }, { $sort: { count: -1 } }]),
     User.aggregate([{ $group: { _id: { $cond: [{ $ifNull: ['$googleId', false] }, 'Google', 'Email'] }, count: { $sum: 1 } } }]),
     // Per player: runs and distinct practice days, for activation and retention.

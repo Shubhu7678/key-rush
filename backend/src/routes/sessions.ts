@@ -86,7 +86,8 @@ router.post('/', async (request: AuthRequest, response) => {
   const session = await saveRun(request.userId!, parsed.data);
   const runner = await User.findById(request.userId).select('name').lean();
   const { timeLimitSeconds, wordCount } = parsed.data;
-  const what = mode === 'race' ? (racePlace ? `finished a race in place ${racePlace}` : 'finished a race')
+  const what = parsed.data.lessonId.startsWith('lesson-') ? 'finished a lesson'
+    : mode === 'race' ? (racePlace ? `finished a race in place ${racePlace}` : 'finished a race')
     : mode === 'time' ? `finished a ${timeLimitSeconds}s test` : mode === 'words' ? `finished a ${wordCount}-word test`
       : mode === 'quote' ? 'finished a quote test' : mode === 'daily' ? 'finished the daily challenge' : 'finished a lesson';
   void logActivity('run', `${runner?.name ?? 'Someone'} ${what} at ${Math.round(wpm)} WPM`, request.userId);
@@ -119,7 +120,7 @@ router.get('/stats', async (request: AuthRequest, response) => {
     },
   ]);
   const modeRecords = await PracticeSession.aggregate([
-    { $match: { userId, $or: [{ mode: { $in: ['time', 'words'] } }, { mode: { $exists: false } }] } },
+    { $match: { userId, lessonId: { $not: /^lesson-/ }, $or: [{ mode: { $in: ['time', 'words'] } }, { mode: { $exists: false } }] } },
     { $sort: { wpm: -1, accuracy: -1 } },
     {
       $group: {
@@ -144,7 +145,8 @@ router.get('/stats', async (request: AuthRequest, response) => {
     { $sort: { '_id.mode': 1, '_id.target': 1 } },
   ]);
   const lessonProgress = await PracticeSession.aggregate([
-    { $match: { userId, lessonId: /^lesson-/ } },
+    // A lesson counts once it has been passed: accurate, and actually typed rather than left running.
+    { $match: { userId, lessonId: /^lesson-/, accuracy: { $gte: 90 }, wpm: { $gte: 5 } } },
     { $group: { _id: '$lessonId', bestWpm: { $max: '$wpm' } } },
     { $sort: { _id: 1 } },
   ]);

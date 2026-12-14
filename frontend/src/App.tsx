@@ -380,7 +380,7 @@ function PracticeApp({ user, token, online, onSignOut, onCountryChange, onUserna
   const navigate = useNavigate();
   const [selectedId, setSelectedId] = useState(lessons[0].id);
   const [typingMode, setTypingMode] = useState<TypingMode>('time');
-  const [beginnerPracticeMode, setBeginnerPracticeMode] = useState<'lesson' | 'time' | 'words'>('lesson');
+  const [beginnerPracticeMode, setBeginnerPracticeMode] = useState<'lesson' | 'time' | 'words'>('time');
   const [beginnerWordCount, setBeginnerWordCount] = useState<10 | 50 | 100>(10);
   const [difficulty, setDifficulty] = useState<'easy' | 'medium' | 'hard'>('easy');
   const [timeLimitSeconds, setTimeLimitSeconds] = useState<10 | 15 | 30 | 60 | 120>(30);
@@ -450,6 +450,7 @@ function PracticeApp({ user, token, online, onSignOut, onCountryChange, onUserna
     : Math.max(0, Math.floor(((finishedAt ?? now) - startedAt) / 1000));
   const metrics = calculateMetrics(runText, input, elapsedSeconds);
   const groups = Array.from(new Set(lessons.map((item) => item.group)));
+  const lessonKeys = useMemo(() => new Set(Array.from(lesson.text.toLowerCase()).filter((character) => character !== ' ')), [lesson.text]);
   const remainingSeconds = isTimedMode ? Math.max(0, timeLimitSeconds - elapsedSeconds) : elapsedSeconds;
   const countdownSeconds = countdownEndsAt === null ? null : Math.max(0, Math.ceil((countdownEndsAt - now) / 1000));
   const [openStage, setOpenStage] = useState(lesson.group);
@@ -515,10 +516,10 @@ function PracticeApp({ user, token, online, onSignOut, onCountryChange, onUserna
   }, [startedAt, countdownEndsAt, finishedAt, timeLimitSeconds, isTimedMode]);
 
   useEffect(() => {
-    if (isModesPage && startedAt !== null) {
+    if ((isModesPage || isLearningPage) && startedAt !== null) {
       textInput.current?.focus({ preventScroll: true });
     }
-  }, [isModesPage, startedAt]);
+  }, [isModesPage, isLearningPage, startedAt]);
 
   useEffect(() => {
     if (!token) {
@@ -537,7 +538,8 @@ function PracticeApp({ user, token, online, onSignOut, onCountryChange, onUserna
   }, [token]);
 
   useEffect(() => {
-    if (!isComplete || didSave.current) return;
+    // Nothing typed (the clock just ran out) is not a run worth saving.
+    if (!isComplete || didSave.current || metrics.typedCharacters === 0) return;
     didSave.current = true;
     const record: PracticeResult = {
       lessonId: isModesPage ? 'sentence-mode' : lesson.id,
@@ -556,7 +558,7 @@ function PracticeApp({ user, token, online, onSignOut, onCountryChange, onUserna
       keyStats: calculateKeyStats(runText, input),
     };
     if (!token) {
-      if (metrics.typedCharacters > 0) addGuestRun(record);
+      addGuestRun(record);
       return;
     }
     setSaveMessage('Saving result…');
@@ -602,15 +604,18 @@ function PracticeApp({ user, token, online, onSignOut, onCountryChange, onUserna
     if (shouldFocus) window.setTimeout(() => textInput.current?.focus({ preventScroll: true }), 0);
   }
 
+  // Speed test and lessons wait for Start, so nobody is timed before they are ready.
+  const needsStart = isModesPage || isLearningPage;
+
   function startModePractice() {
     const startTime = Date.now();
     resetPractice(selectedId, false, false);
     setNow(startTime);
-    setCountdownEndsAt(startTime + 5000);
+    setCountdownEndsAt(startTime + (isModesPage ? 5000 : 3000));
   }
 
   useEffect(() => {
-    if (!isModesPage || startedAt !== null || countdownEndsAt !== null) return;
+    if (!needsStart || startedAt !== null || countdownEndsAt !== null) return;
     function startOnEnter(event: globalThis.KeyboardEvent) {
       // Only when nothing else is focused, so Enter still works on buttons and fields.
       if (event.key === 'Enter' && event.target === document.body) startModePractice();
@@ -620,7 +625,7 @@ function PracticeApp({ user, token, online, onSignOut, onCountryChange, onUserna
   });
 
   function handleTyping(event: FormEvent<HTMLTextAreaElement>) {
-    if (isModesPage && startedAt === null) return;
+    if (needsStart && startedAt === null) return;
     const nextInput = event.currentTarget.value.slice(0, runText.length);
     setInput(nextInput);
     const typedAt = Date.now();
@@ -855,13 +860,9 @@ function PracticeApp({ user, token, online, onSignOut, onCountryChange, onUserna
         <div className={`studio-content ${isStatsPage ? 'studio-content-stats' : ''} ${isModesPage ? 'studio-content-modes' : ''}`}>
           {!isWidePage && <section className={`practice-heading ${isModesPage ? 'practice-heading-modes' : ''}`}>
             <div>
-              <p className="eyebrow"><span className="eyebrow-bar" /> {isModesPage ? (typingMode === 'time' ? 'Race the clock' : typingMode === 'words' ? 'Finish a set number of words' : 'Type real sentences') : `Stage ${stages.indexOf(lesson.group) + 1} · Lesson ${lesson.number} of ${lessons.length}`}</p>
+              <p className="eyebrow"><span className="eyebrow-bar" /> {isModesPage ? (typingMode === 'time' ? 'Race the clock' : typingMode === 'words' ? 'Finish a set number of words' : 'Type real sentences') : `Stage ${stages.indexOf(lesson.group) + 1} · Lesson ${lesson.number} of ${lessons.length} · Aim for 90% accuracy`}</p>
               <h1>{isModesPage ? 'Speed test' : lesson.title}</h1>
             </div>
-            {isLearningPage && <div className="home-row-key-art" aria-hidden="true">
-              <span>A</span><span>S</span><span>D</span><span>F</span>
-            </div>}
-            {isLearningPage && <div className="lesson-badge"><span>LESSON</span><strong>{String(lesson.number).padStart(2, '0')}<i> / {String(lessons.length).padStart(2, '0')}</i></strong></div>}
             {isModesPage && <section className="beginner-run-controls" aria-label="Typing mode">
               <div className="beginner-run-modes" role="group" aria-label="Typing mode">
                 {(['time', 'words', 'quote'] as const).map((mode) => (
@@ -876,12 +877,12 @@ function PracticeApp({ user, token, online, onSignOut, onCountryChange, onUserna
             </section>}
             {isLearningPage && <section className="beginner-run-controls" aria-label="Beginner practice mode">
             <div className="beginner-run-modes" role="group" aria-label="Practice mode">
-              {(['lesson', 'time', 'words'] as const).map((mode) => (
+              {(['time', 'lesson', 'words'] as const).map((mode) => (
                 <button key={mode} className={beginnerPracticeMode === mode ? 'beginner-run-mode beginner-run-mode-active' : 'beginner-run-mode'} aria-pressed={beginnerPracticeMode === mode} onClick={() => {
                   setBeginnerPracticeMode(mode);
                   resetPractice(selectedId, false, false);
                 }}>
-                  {mode === 'lesson' ? <BookOpen size={14} /> : mode === 'time' ? <Clock3 size={14} /> : <Type size={14} />}{mode === 'lesson' ? 'Lesson' : mode === 'time' ? 'Time' : 'Words'}
+                  {mode === 'lesson' ? <BookOpen size={14} /> : mode === 'time' ? <Clock3 size={14} /> : <Type size={14} />}{mode === 'lesson' ? 'Full lesson' : mode === 'time' ? 'Timed' : 'Words'}
                 </button>
               ))}
             </div>
@@ -940,11 +941,10 @@ function PracticeApp({ user, token, online, onSignOut, onCountryChange, onUserna
                 {(['easy', 'medium', 'hard'] as const).map((level) => <button key={level} className={difficulty === level ? 'difficulty-choice difficulty-choice-active' : 'difficulty-choice'} aria-pressed={difficulty === level} onClick={() => { setDifficulty(level); resetPractice(selectedId, false, false); }}>{level}</button>)}
               </div>
           </section>}
-          {isLearningPage && <section className="beginner-guide" aria-label="How to practice">
-            <strong>FIRST RUN?</strong>
-            <span><i>1</i> Pick a lesson in Your path</span>
-            <span><i>2</i> Click the text and type it</span>
-            <span><i>3</i> Go for accuracy, not speed</span>
+          {isLearningPage && !isComplete && startedAt === null && <section className="ln-coach" aria-label="How to sit at the keyboard">
+            <span className="ln-coach-step"><b>1</b> Rest your fingers on <kbd>A</kbd><kbd>S</kbd><kbd>D</kbd><kbd>F</kbd> and <kbd>J</kbd><kbd>K</kbd><kbd>L</kbd><kbd>;</kbd></span>
+            <span className="ln-coach-step"><b>2</b> Feel the little bumps on <kbd>F</kbd> and <kbd>J</kbd></span>
+            <span className="ln-coach-step"><b>3</b> Press Start, and look at the screen, not your hands</span>
           </section>}
           <section className={`practice-board practice-board-learning ${isModesPage ? 'practice-board-modes' : ''} ${isComplete ? 'practice-board-done' : ''}`} aria-label="Typing practice">
             <div className="board-topline">
@@ -965,19 +965,21 @@ function PracticeApp({ user, token, online, onSignOut, onCountryChange, onUserna
                   {characterSpans}
                 </div>
               </div>
-              {isModesPage && startedAt === null && (
+              {(isModesPage || isLearningPage) && startedAt === null && !isComplete && (
                 <div className="mode-start-controls" role={countdownSeconds === null ? 'group' : 'timer'} aria-live="polite">
                   {countdownSeconds === null ? (
                     <>
                       <button className="primary-button mode-start-button" onClick={(event) => { event.stopPropagation(); startModePractice(); }}>
-                        <Zap size={16} /> Start test
+                        <Zap size={16} /> {isModesPage ? 'Start test'
+                          : beginnerPracticeMode === 'time' ? `Start ${timeLimitSeconds < 60 ? `${timeLimitSeconds}-second` : `${timeLimitSeconds / 60}-minute`} practice`
+                            : beginnerPracticeMode === 'words' ? `Start ${beginnerWordCount} words` : 'Start lesson'}
                       </button>
                       <span className="mode-start-hint">or press <kbd>Enter</kbd></span>
                     </>
                   ) : (
                     <>
                       <strong className="mode-countdown-number">{countdownSeconds}</strong>
-                      <span className="mode-countdown-copy">Get ready to type</span>
+                      <span className="mode-countdown-copy">{isModesPage ? 'Get ready to type' : 'Put your fingers on the home keys'}</span>
                       <button className="secondary-button mode-countdown-cancel" onClick={(event) => { event.stopPropagation(); resetPractice(selectedId, false, false); }}>
                         Cancel countdown
                       </button>
@@ -998,19 +1000,24 @@ function PracticeApp({ user, token, online, onSignOut, onCountryChange, onUserna
                 autoComplete="off"
                 autoCorrect="off"
                 spellCheck={false}
-                disabled={isComplete || (isModesPage && startedAt === null)}
+                disabled={isComplete || (needsStart && startedAt === null)}
                 rows={1}
               />
-              <div className={`stage-prompt ${input || isFocused || (isModesPage && startedAt === null) ? 'stage-prompt-hidden' : ''}`} aria-hidden={Boolean(input || isFocused || (isModesPage && startedAt === null))}>
+              <div className={`stage-prompt ${input || isFocused || (needsStart && startedAt === null) ? 'stage-prompt-hidden' : ''}`} aria-hidden={Boolean(input || isFocused || (needsStart && startedAt === null))}>
                 <span className="prompt-key">A</span><span>Start typing to begin</span><ArrowDownRight size={15} />
               </div>
             </div>
-            {isLearningPage && !isComplete && <KeyboardGuide character={runText[input.length] ?? ''} showNumbers={/\d/.test(runText)} />}
+            {isLearningPage && !isComplete && <KeyboardGuide character={runText[input.length] ?? ''} showNumbers={/\d/.test(runText)} lessonKeys={lessonKeys} />}
+            {isLearningPage && !isComplete && <div className="ln-nav">
+              <button type="button" disabled={lesson.number === 1} onClick={() => selectLesson(lessons[lesson.number - 2].id)}><ArrowLeft size={14} /> Previous lesson</button>
+              <span>Lesson {lesson.number} of {lessons.length}</span>
+              <button type="button" disabled={lesson.number === lessons.length} onClick={() => selectLesson(lessons[lesson.number].id)}>Next lesson <ArrowRight size={14} /></button>
+            </div>}
             {isComplete && <LessonResults
               seconds={elapsedSeconds}
               previousBest={!user
                 ? guestBest((run) => isModesPage
-                  ? run.mode === typingMode && (typingMode === 'time' ? run.timeLimitSeconds === timeLimitSeconds : typingMode === 'words' ? run.wordCount === selectedWordCount : false)
+                  ? !run.lessonId.startsWith('lesson-') && run.mode === typingMode && (typingMode === 'time' ? run.timeLimitSeconds === timeLimitSeconds : typingMode === 'words' ? run.wordCount === selectedWordCount : false)
                   : run.lessonId === lesson.id)
                 : isModesPage
                   ? typingMode === 'quote' ? 0 : stats?.modeRecords.find((record) => record.mode === typingMode && record.target === (typingMode === 'time' ? timeLimitSeconds : selectedWordCount))?.bestWpm ?? 0
@@ -1068,7 +1075,7 @@ function PracticeApp({ user, token, online, onSignOut, onCountryChange, onUserna
               <div className="history-empty"><span className="history-empty-icon"><Keyboard size={17} /></span><span>{user ? 'Finish your first lesson and your results will land here.' : 'Your first run is waiting. Sign in to keep your progress.'}</span><ArrowRight size={15} /></div>
             )}
           </section>}
-          <footer className="studio-footer"><span>KEYRUSH <i>©</i> 2025</span><span>LESS PRESSURE. MORE PROGRESS.</span><button onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}>BACK TO TOP <ArrowUpRight size={13} /></button></footer>
+          {!isLearningPage && <footer className="studio-footer"><span>KEYRUSH <i>©</i> 2025</span><span>LESS PRESSURE. MORE PROGRESS.</span><button onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}>BACK TO TOP <ArrowUpRight size={13} /></button></footer>}
           </>
           )}
         </div>

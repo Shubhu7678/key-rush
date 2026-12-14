@@ -255,7 +255,7 @@ const ABANDONED_WPM = 10;
 const average = (values: number[]) => values.reduce((total, value) => total + value, 0) / values.length;
 
 export function SpeedChart({ sessions }: { sessions: SavedSession[] }) {
-  const runs = sessions.filter((session) => SPEED_MODES.has(session.mode) && session.wpm >= ABANDONED_WPM).slice(0, 20).reverse();
+  const runs = sessions.filter((session) => SPEED_MODES.has(session.mode) && !session.lessonId.startsWith('lesson-') && session.wpm >= ABANDONED_WPM).slice(0, 20).reverse();
   const [hover, setHover] = useState<number | null>(null);
   if (runs.length < 2) {
     return (

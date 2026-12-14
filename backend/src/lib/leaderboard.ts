@@ -10,7 +10,8 @@ export interface BestEntry { userId: mongoose.Types.ObjectId; wpm: number; accur
 /** Each player's single best run on a timed test, fastest first. */
 export async function bestRuns(seconds: number, since?: Date): Promise<BestEntry[]> {
   return PracticeSession.aggregate([
-    { $match: { mode: 'time', timeLimitSeconds: seconds, ...(since ? { createdAt: { $gte: since } } : {}) } },
+    // Lesson drills ("asdf asdf") are far easier than real text, so they never rank.
+    { $match: { mode: 'time', lessonId: { $not: /^lesson-/ }, timeLimitSeconds: seconds, ...(since ? { createdAt: { $gte: since } } : {}) } },
     { $sort: { wpm: -1, accuracy: -1, createdAt: 1 } },
     { $group: { _id: '$userId', wpm: { $first: '$wpm' }, accuracy: { $first: '$accuracy' }, at: { $first: '$createdAt' } } },
     { $sort: { wpm: -1, accuracy: -1, at: 1 } },
