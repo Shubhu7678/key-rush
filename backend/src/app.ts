@@ -10,10 +10,14 @@ import challengeRoutes from './routes/challenges.js';
 import publicRoutes from './routes/public.js';
 import adminRoutes from './routes/admin.js';
 import presenceRoutes from './routes/presence.js';
+import dailyRoutes from './routes/daily.js';
+import leagueRoutes from './routes/leagues.js';
 
 export const app = express();
 
 app.use(cors({ origin: '*' }));
+// A batch of guest runs is bigger than any other request; this has to come before the general parser.
+app.use('/api/sessions/import', express.json({ limit: '256kb' }));
 app.use(express.json({ limit: '32kb' }));
 app.use('/api/presence/leave', express.json({ type: 'text/plain', limit: '1kb' }));
 
@@ -55,6 +59,8 @@ app.use('/api/challenges', challengeRoutes);
 app.use('/api/public', publicRoutes);
 app.use('/api/admin', adminRoutes);
 app.use('/api/presence', presenceRoutes);
+app.use('/api/daily', dailyRoutes);
+app.use('/api/leagues', leagueRoutes);
 
 app.use((request, response) =>
   response.status(404).json({

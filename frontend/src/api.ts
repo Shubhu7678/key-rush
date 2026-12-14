@@ -25,7 +25,8 @@ export interface TestRanking {
 export interface PracticeResult {
   lessonId: string;
   sentence?: string;
-  mode: 'lesson' | 'time' | 'words' | 'quote' | 'race';
+  mode: 'lesson' | 'time' | 'words' | 'quote' | 'race' | 'daily';
+  dailyDate?: string;
   difficulty: 'easy' | 'medium' | 'hard';
   timeLimitSeconds: 0 | 10 | 15 | 30 | 60 | 120;
   wordCount: number;
@@ -320,4 +321,39 @@ export function sendPresence(token: string, clientId: string) {
 /** Fire-and-forget, so it still goes out while the tab is closing. */
 export function leavePresence(clientId: string) {
   navigator.sendBeacon?.(`${API_BASE}/presence/leave`, JSON.stringify({ clientId }));
+}
+
+export function importSessions(token: string, runs: Array<PracticeResult & { playedAt: string }>) {
+  return request<{ imported: number }>('/sessions/import', { method: 'POST', body: JSON.stringify({ runs }) }, token);
+}
+
+export interface DailyChallenge {
+  week?: Array<{ date: string; wpm: number | null }>;
+  date: string;
+  passage: string;
+  endsInSeconds: number;
+  players: number;
+  streak: number;
+  you: { rank: number; wpm: number; accuracy: number } | null;
+  rows: Array<{ rank: number; name: string; username: string | null; country: string | null; wpm: number; accuracy: number; isYou: boolean }>;
+}
+
+export function getDaily(token: string) {
+  return request<DailyChallenge>('/daily', {}, token || undefined);
+}
+
+export interface League {
+  tier: number;
+  tiers: string[];
+  week: string;
+  endsInSeconds: number;
+  joined: boolean;
+  promote: number;
+  demote: number;
+  last: { week: string; rank: number; size: number; from: number; to: number } | null;
+  rows: Array<{ rank: number; name: string; username: string | null; country: string | null; xp: number; isYou: boolean }>;
+}
+
+export function getLeague(token: string) {
+  return request<League>('/leagues', {}, token);
 }

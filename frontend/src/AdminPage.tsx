@@ -24,7 +24,7 @@ const SPEED_BOUNDS = [0, 20, 30, 40, 50, 60, 70, 80, 100];
 const number = (value: number) => value.toLocaleString();
 const percent = (part: number, whole: number) => (whole ? Math.round(part / whole * 100) : 0);
 const shortDate = (value: string) => new Date(value).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
-const MODE_NAMES: Record<string, string> = { time: 'Time test', words: 'Word test', quote: 'Quote test', lesson: 'Lessons', race: 'Races' };
+const MODE_NAMES: Record<string, string> = { time: 'Time test', words: 'Word test', quote: 'Quote test', lesson: 'Lessons', daily: 'Daily challenge', race: 'Races' };
 
 /** This week against the week before, from the daily series. */
 function Trend({ series }: { series: number[] }) {

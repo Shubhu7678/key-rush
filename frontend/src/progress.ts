@@ -25,7 +25,9 @@ export function nextStreakMilestone(streak: number) {
 }
 
 export type AchievementIcon = 'first' | 'speed' | 'runs' | 'streak' | 'lessons' | 'race';
+export type AchievementRank = 'bronze' | 'silver' | 'gold' | 'diamond';
 export interface Achievement {
+  rank: AchievementRank;
   id: string;
   title: string;
   description: string;
@@ -43,18 +45,18 @@ export function buildAchievements(stats: UserStats | null): Achievement[] {
   const wins = stats?.raceStats?.wins ?? 0;
   const races = stats?.raceStats?.races ?? 0;
   const list: Array<Omit<Achievement, 'unlocked' | 'progress'> & { value: number }> = [
-    { id: 'first-run', title: 'First steps', description: 'Finish your first run', icon: 'first', value: games, target: 1 },
-    { id: 'wpm-30', title: '30 WPM club', description: 'Reach 30 WPM in any run', icon: 'speed', value: best, target: 30 },
-    { id: 'wpm-50', title: '50 WPM club', description: 'Reach 50 WPM in any run', icon: 'speed', value: best, target: 50 },
-    { id: 'wpm-70', title: '70 WPM club', description: 'Faster than most typists', icon: 'speed', value: best, target: 70 },
-    { id: 'wpm-100', title: 'Century', description: 'Reach 100 WPM', icon: 'speed', value: best, target: 100 },
-    { id: 'runs-50', title: 'Dedicated', description: 'Finish 50 runs', icon: 'runs', value: games, target: 50 },
-    { id: 'streak-3', title: 'On a roll', description: 'Practice 3 days in a row', icon: 'streak', value: streak, target: 3 },
-    { id: 'streak-7', title: 'Unstoppable', description: 'Practice 7 days in a row', icon: 'streak', value: streak, target: 7 },
-    { id: 'lessons-5', title: 'Home row hero', description: 'Finish 5 lessons', icon: 'lessons', value: lessonsDone, target: 5 },
-    { id: 'lessons-25', title: 'Graduate', description: 'Finish all 25 lessons', icon: 'lessons', value: lessonsDone, target: 25 },
-    { id: 'race-first', title: 'Off the line', description: 'Finish your first online race', icon: 'race', value: races, target: 1 },
-    { id: 'race-win', title: 'First victory', description: 'Win an online race', icon: 'race', value: wins, target: 1 },
+    { id: 'first-run', rank: 'bronze', title: 'First steps', description: 'Finish your first run', icon: 'first', value: games, target: 1 },
+    { id: 'wpm-30', rank: 'bronze', title: '30 WPM club', description: 'Reach 30 WPM in any run', icon: 'speed', value: best, target: 30 },
+    { id: 'wpm-50', rank: 'silver', title: '50 WPM club', description: 'Reach 50 WPM in any run', icon: 'speed', value: best, target: 50 },
+    { id: 'wpm-70', rank: 'gold', title: '70 WPM club', description: 'Faster than most typists', icon: 'speed', value: best, target: 70 },
+    { id: 'wpm-100', rank: 'diamond', title: 'Century', description: 'Reach 100 WPM', icon: 'speed', value: best, target: 100 },
+    { id: 'runs-50', rank: 'silver', title: 'Dedicated', description: 'Finish 50 runs', icon: 'runs', value: games, target: 50 },
+    { id: 'streak-3', rank: 'bronze', title: 'On a roll', description: 'Practice 3 days in a row', icon: 'streak', value: streak, target: 3 },
+    { id: 'streak-7', rank: 'gold', title: 'Unstoppable', description: 'Practice 7 days in a row', icon: 'streak', value: streak, target: 7 },
+    { id: 'lessons-5', rank: 'silver', title: 'Home row hero', description: 'Finish 5 lessons', icon: 'lessons', value: lessonsDone, target: 5 },
+    { id: 'lessons-25', rank: 'diamond', title: 'Graduate', description: 'Finish all 25 lessons', icon: 'lessons', value: lessonsDone, target: 25 },
+    { id: 'race-first', rank: 'bronze', title: 'Off the line', description: 'Finish your first online race', icon: 'race', value: races, target: 1 },
+    { id: 'race-win', rank: 'gold', title: 'First victory', description: 'Win an online race', icon: 'race', value: wins, target: 1 },
   ];
   return list.map(({ value, ...achievement }) => ({
     ...achievement,

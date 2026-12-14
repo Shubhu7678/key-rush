@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { ArrowRight, Flag, RotateCcw, Swords, Trophy } from 'lucide-react';
 import { createChallenge, getChallenge, reportChallengeResult, saveSession, type Account, type Challenge } from './api';
 import { countryFlag } from './countries';
+import { addGuestRun } from './guestRuns';
 import { calculateKeyStats } from './keyStats';
 import { calculateMetrics } from './metrics';
 import { PageSkeleton } from './Loading';
@@ -89,16 +90,15 @@ export default function ChallengePage({ code, user, token, onSaved }: { code: st
     setPhase('done');
     const youWon = time - startAt < challenge.durationMs;
     reportChallengeResult(challenge.code, youWon).then(setStats).catch(() => undefined);
-    if (!token) return;
     const result = calculateMetrics(passage, finalText, (time - startAt) / 1000);
-    saveSession(token, {
+    const record = {
       lessonId: 'challenge',
       sentence: passage,
-      mode: 'race',
-      difficulty: 'medium',
-      timeLimitSeconds: 0,
+      mode: 'race' as const,
+      difficulty: 'medium' as const,
+      timeLimitSeconds: 0 as const,
       wordCount: 0,
-      quoteLength: 'short',
+      quoteLength: 'short' as const,
       includePunctuation: true,
       includeNumbers: false,
       wpm: result.wpm,
@@ -108,7 +108,9 @@ export default function ChallengePage({ code, user, token, onSaved }: { code: st
       keyStats: calculateKeyStats(passage, finalText),
       racePlace: youWon ? 1 : 2,
       raceSize: 2,
-    }).then(({ session }) => { setSaveNote(`Saved to your progress. +${session.xpEarned ?? 0} XP`); onSaved(); }).catch(() => setSaveNote(''));
+    };
+    if (!token) { addGuestRun(record); return; }
+    saveSession(token, record).then(({ session }) => { setSaveNote(`Saved to your progress. +${session.xpEarned ?? 0} XP`); onSaved(); }).catch(() => setSaveNote(''));
   }
 
   if (error) {

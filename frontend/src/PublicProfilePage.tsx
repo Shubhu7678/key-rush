@@ -1,12 +1,12 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowRight, Check, Copy, Globe2, UserRound } from 'lucide-react';
+import { ArrowRight, Check, Copy, UserRound } from 'lucide-react';
 import { getPublicProfile, type Account, type PublicProfile } from './api';
 import { countryFlag, countryName } from './countries';
 import { buildModeRecords } from './keyStats';
 import { PageSkeleton } from './Loading';
 import { levelInfo, XP_PER_LEVEL } from './progress';
-import { formatClock, PersonalBests, RankCell } from './ProgressExtras';
+import { formatClock, PersonalBests, RankCards } from './ProgressExtras';
 
 export default function PublicProfilePage({ username, user }: { username: string; user: Account | null }) {
   const [profile, setProfile] = useState<PublicProfile | null>(null);
@@ -65,15 +65,7 @@ export default function PublicProfilePage({ username, user }: { username: string
       {ranked.length > 0 && (
         <section className="pg-card" aria-labelledby="pub-ranks">
           <div className="pg-card-head"><h2 id="pub-ranks">Leaderboard ranks</h2><Link to="/leaderboard" className="lobby-record-link">Full leaderboard <ArrowRight size={14} /></Link></div>
-          <div className="pg-rank-rows">
-            {ranked.map((test) => (
-              <div className="pg-rank-row" key={test.seconds}>
-                <div className="pg-rank-test"><strong>{test.seconds} seconds</strong><span><b>{Math.round(test.best ?? 0)}</b> wpm best</span></div>
-                <RankCell label="World" place={test.world} icon={<Globe2 size={13} aria-hidden="true" />} />
-                {profile.country ? <RankCell label={countryName(profile.country)} place={test.country} icon={<span aria-hidden="true">{countryFlag(profile.country)}</span>} /> : <span />}
-              </div>
-            ))}
-          </div>
+          <RankCards tests={ranked} country={profile.country} />
         </section>
       )}
 

@@ -3,6 +3,8 @@ import mongoose from 'mongoose';
 import { z } from 'zod';
 import { authenticate, type AuthRequest } from '../middleware/authenticate.js';
 import { PracticeSession } from '../models/PracticeSession.js';
+import { dayKey } from '../lib/daily.js';
+import { joinLeague, weekKey } from '../lib/league.js';
 import { rankingsFor } from '../lib/leaderboard.js';
 import { logActivity } from '../lib/activity.js';
 import { User } from '../models/User.js';
@@ -11,7 +13,7 @@ const router = Router();
 const sessionSchema = z.object({
   lessonId: z.string().min(1).max(60),
   sentence: z.string().max(5000).optional().default(''),
-  mode: z.enum(['lesson', 'time', 'words', 'quote', 'race']).default('lesson'),
+  mode: z.enum(['lesson', 'time', 'words', 'quote', 'race', 'daily']).default('lesson'),
   difficulty: z.enum(['easy', 'medium', 'hard']).default('medium'),
   timeLimitSeconds: z.union([z.literal(0), z.literal(10), z.literal(15), z.literal(30), z.literal(60), z.literal(120)]).default(30),
   wordCount: z.number().int().min(0).max(500).default(0),
@@ -22,6 +24,7 @@ const sessionSchema = z.object({
   accuracy: z.number().min(0).max(100),
   mistakes: z.number().int().min(0),
   durationSeconds: z.number().int().min(0).max(3600),
+  dailyDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
   racePlace: z.number().int().min(1).max(10).optional(),
   raceSize: z.number().int().min(1).max(10).optional(),
   keyStats: z.array(z.object({
@@ -33,21 +36,59 @@ const sessionSchema = z.object({
 
 router.use(authenticate);
 
-router.post('/', async (request: AuthRequest, response) => {
-  const parsed = sessionSchema.safeParse(request.body);
-  if (!parsed.success) return response.status(400).json({ message: 'Practice result is invalid.' });
-  const { wpm, accuracy, durationSeconds, mode, racePlace } = parsed.data;
+type SessionInput = z.infer<typeof sessionSchema>;
+const DAILY_BONUS = 20;
+const IMPORT_WINDOW_MS = 30 * 86400000;
+
+/** Saves one run. `playedAt` is only given for runs imported from a guest. */
+async function saveRun(userId: string, input: SessionInput, playedAt?: Date) {
+  const { wpm, accuracy, durationSeconds, mode, racePlace } = input;
+  const data = { ...input };
+  // A daily run only counts for the day it was actually played (with leeway around midnight).
+  const when = playedAt ?? new Date();
+  const validDays = [dayKey(when), dayKey(new Date(when.getTime() - 3600000))];
+  if (mode !== 'daily' || !data.dailyDate || !validDays.includes(data.dailyDate)) delete data.dailyDate;
+  const firstDaily = data.dailyDate && !(await PracticeSession.exists({ userId, dailyDate: data.dailyDate }));
   const raceBonus = mode === 'race' ? racePlace === 1 ? 15 : racePlace === 2 ? 5 : 0 : 0;
-  const xpEarned = 10 + raceBonus
+  const xpEarned = 10 + raceBonus + (firstDaily ? DAILY_BONUS : 0)
     + Math.min(30, Math.floor(wpm / 4))
     + Math.floor(accuracy / 10)
     + Math.min(10, Math.floor(durationSeconds / 30));
-  const session = await PracticeSession.create({ ...parsed.data, xpEarned, userId: request.userId });
+  const session = await PracticeSession.create({ ...data, xpEarned, userId, ...(playedAt ? { createdAt: playedAt } : {}) });
+  // The first run of a week puts you in a league. A league problem must never lose the run itself.
+  if (!playedAt || weekKey(playedAt) === weekKey()) await joinLeague(userId).catch((error) => console.error('League join failed:', error));
+  return session;
+}
+
+router.post('/import', async (request: AuthRequest, response) => {
+  const runs = Array.isArray(request.body?.runs) ? request.body.runs.slice(0, 50) : [];
+  const now = Date.now();
+  let imported = 0;
+  for (const run of runs) {
+    const parsed = sessionSchema.safeParse(run);
+    if (!parsed.success) continue;
+    const time = Date.parse(run.playedAt);
+    const playedAt = new Date(Number.isFinite(time) ? Math.min(now, Math.max(now - IMPORT_WINDOW_MS, time)) : now);
+    await saveRun(request.userId!, parsed.data, playedAt);
+    imported += 1;
+  }
+  if (imported) {
+    const owner = await User.findById(request.userId).select('name').lean();
+    void logActivity('run', `${owner?.name ?? 'Someone'} saved ${imported} guest ${imported === 1 ? 'run' : 'runs'} to their account`, request.userId);
+  }
+  return response.status(201).json({ imported });
+});
+
+router.post('/', async (request: AuthRequest, response) => {
+  const parsed = sessionSchema.safeParse(request.body);
+  if (!parsed.success) return response.status(400).json({ message: 'Practice result is invalid.' });
+  const { wpm, mode, racePlace } = parsed.data;
+  const session = await saveRun(request.userId!, parsed.data);
   const runner = await User.findById(request.userId).select('name').lean();
   const { timeLimitSeconds, wordCount } = parsed.data;
   const what = mode === 'race' ? (racePlace ? `finished a race in place ${racePlace}` : 'finished a race')
     : mode === 'time' ? `finished a ${timeLimitSeconds}s test` : mode === 'words' ? `finished a ${wordCount}-word test`
-      : mode === 'quote' ? 'finished a quote test' : 'finished a lesson';
+      : mode === 'quote' ? 'finished a quote test' : mode === 'daily' ? 'finished the daily challenge' : 'finished a lesson';
   void logActivity('run', `${runner?.name ?? 'Someone'} ${what} at ${Math.round(wpm)} WPM`, request.userId);
   return response.status(201).json({ session });
 });
@@ -103,7 +144,7 @@ router.get('/stats', async (request: AuthRequest, response) => {
     { $sort: { '_id.mode': 1, '_id.target': 1 } },
   ]);
   const lessonProgress = await PracticeSession.aggregate([
-    { $match: { userId, lessonId: { $ne: 'sentence-mode' } } },
+    { $match: { userId, lessonId: /^lesson-/ } },
     { $group: { _id: '$lessonId', bestWpm: { $max: '$wpm' } } },
     { $sort: { _id: 1 } },
   ]);

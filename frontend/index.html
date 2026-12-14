@@ -17,12 +17,22 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400..700&family=JetBrains+Mono:wght@400;500;600&family=DM+Mono:wght@400;500&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
     <script>
-      try { if (localStorage.getItem('keyrush-theme-v2') === 'light') document.documentElement.dataset.theme = 'light'; } catch (e) {}
+      (function () {
+        var root = document.documentElement;
+        try {
+          root.dataset.theme = localStorage.getItem('keyrush-theme-v2') === 'light' ? 'light' : 'dark';
+          root.dataset.palette = localStorage.getItem('keyrush-palette-v3') || 'ocean';
+        } catch (e) {
+          root.dataset.theme = 'dark';
+        }
+      })();
     </script>
     <style>
       html { background: #111113; }
       html[data-theme='light'] { background: #f7f7f8; }
-      .boot { display: flex; min-height: 100vh; flex-direction: column; align-items: center; justify-content: center; gap: 22px; color: #8b8b94; font: 13.5px system-ui, sans-serif; }
+      .boot { position: fixed; inset: 0; z-index: 10000; background: #111113; transition: opacity .3s ease; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 22px; color: #8b8b94; font: 13.5px system-ui, sans-serif; }
+      html[data-theme='light'] .boot { background: #f7f7f8; }
+      .boot-out { opacity: 0; pointer-events: none; }
       .boot-keys { display: flex; gap: 8px; }
       .boot-keys i { display: grid; width: 44px; height: 44px; place-items: center; border: 1px solid #3a3a42; border-bottom-width: 4px; border-radius: 11px; color: #f2f2f4; font: normal 600 18px ui-monospace, monospace; animation: boot-press 1.2s ease-in-out infinite; }
       html[data-theme='light'] .boot-keys i { border-color: #d5d5da; color: #1c1c20; }
@@ -33,12 +43,11 @@
     </style>
   </head>
   <body>
-    <div id="root">
-      <div class="boot" role="status">
-        <span class="boot-keys" aria-hidden="true"><i>K</i><i>E</i><i>Y</i></span>
-        <span>Loading KeyRush…</span>
-      </div>
+    <div id="boot" class="boot" role="status">
+      <span class="boot-keys" aria-hidden="true"><i>K</i><i>E</i><i>Y</i></span>
+      <span>Loading KeyRush…</span>
     </div>
+    <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

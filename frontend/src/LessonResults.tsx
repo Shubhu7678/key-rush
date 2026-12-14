@@ -50,7 +50,7 @@ function useCountUp(target: number, duration = 900) {
 
 const CONFETTI_COLORS = ['#f5c542', '#ffffff', '#5b8def', '#3fb950', '#f0713a'];
 
-function Confetti({ pieces }: { pieces: number }) {
+export function Confetti({ pieces }: { pieces: number }) {
   // Positions are fixed when the result appears, so re-renders don't reshuffle the pieces mid-fall.
   const [items] = useState(() => Array.from({ length: pieces }, (_, index) => ({
     left: Math.random() * 100,
