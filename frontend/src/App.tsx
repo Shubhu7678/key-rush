@@ -863,18 +863,6 @@ function PracticeApp({ user, token, online, onSignOut, onCountryChange, onUserna
               <p className="eyebrow"><span className="eyebrow-bar" /> {isModesPage ? (typingMode === 'time' ? 'Race the clock' : typingMode === 'words' ? 'Finish a set number of words' : 'Type real sentences') : `Stage ${stages.indexOf(lesson.group) + 1} · Lesson ${lesson.number} of ${lessons.length} · Aim for 90% accuracy`}</p>
               <h1>{isModesPage ? 'Speed test' : lesson.title}</h1>
             </div>
-            {isModesPage && <section className="beginner-run-controls" aria-label="Typing mode">
-              <div className="beginner-run-modes" role="group" aria-label="Typing mode">
-                {(['time', 'words', 'quote'] as const).map((mode) => (
-                  <button key={mode} className={typingMode === mode ? 'beginner-run-mode beginner-run-mode-active' : 'beginner-run-mode'} aria-pressed={typingMode === mode} onClick={() => {
-                    setTypingMode(mode);
-                    resetPractice(selectedId, false, false);
-                  }}>
-                    {mode === 'time' ? <Clock3 size={14} /> : mode === 'words' ? <Type size={14} /> : <Quote size={14} />}{mode === 'time' ? 'Time' : mode === 'words' ? 'Words' : 'Quote'}
-                  </button>
-                ))}
-              </div>
-            </section>}
             {isLearningPage && <section className="beginner-run-controls" aria-label="Beginner practice mode">
             <div className="beginner-run-modes" role="group" aria-label="Practice mode">
               {(['time', 'lesson', 'words'] as const).map((mode) => (
@@ -922,7 +910,18 @@ function PracticeApp({ user, token, online, onSignOut, onCountryChange, onUserna
             <TotalStats user={user} token={token} stats={stats} sessions={sessions} onSelectLesson={selectLesson} onCountryChange={onCountryChange} onUsernameChange={onUsernameChange} />
           ) : (
           <>
-          {isModesPage && <section className="mode-bar mode-main-settings-bottom" aria-label="Typing mode options">
+          {isModesPage && <section className="mode-bar speed-bar mode-main-settings-bottom" aria-label="Typing mode options">
+              <div className="speed-modes" role="group" aria-label="Typing mode">
+                {(['time', 'words', 'quote'] as const).map((mode) => (
+                  <button key={mode} className={typingMode === mode ? 'speed-mode speed-mode-active' : 'speed-mode'} aria-pressed={typingMode === mode} onClick={() => {
+                    setTypingMode(mode);
+                    resetPractice(selectedId, false, false);
+                  }}>
+                    {mode === 'time' ? <Clock3 size={15} /> : mode === 'words' ? <Type size={15} /> : <Quote size={15} />}{mode === 'time' ? 'Time' : mode === 'words' ? 'Words' : 'Quote'}
+                  </button>
+                ))}
+              </div>
+              <span className="speed-divider" aria-hidden="true" />
                 {typingMode === 'time' && <div className="segmented-control" role="group" aria-label="Time duration">
                   {([15, 30, 60, 120] as const).map((seconds) => <button key={seconds} className={timeLimitSeconds === seconds ? 'segment-active' : ''} aria-pressed={timeLimitSeconds === seconds} onClick={() => { setTimeLimitSeconds(seconds); resetPractice(selectedId, false, false); }}>{seconds < 60 ? `${seconds}s` : `${seconds / 60} min`}</button>)}
                 </div>}
@@ -933,10 +932,12 @@ function PracticeApp({ user, token, online, onSignOut, onCountryChange, onUserna
                 {typingMode === 'quote' && <div className="segmented-control" role="group" aria-label="Quote length">
                   {(['short', 'medium', 'long'] as const).map((length) => <button key={length} className={quoteLength === length ? 'segment-active' : ''} aria-pressed={quoteLength === length} onClick={() => { setQuoteLength(length); resetPractice(selectedId, false, false); }}>{length}</button>)}
                 </div>}
+              <span className="speed-spacer" aria-hidden="true" />
               <div className="mode-toggles">
                 <label className="mode-toggle"><input type="checkbox" checked={includePunctuation} onChange={(event) => { setIncludePunctuation(event.target.checked); resetPractice(selectedId, false, false); }} /><span className="toggle-track" /><span>Punctuation</span></label>
                 <label className="mode-toggle"><input type="checkbox" checked={includeNumbers} onChange={(event) => { setIncludeNumbers(event.target.checked); resetPractice(selectedId, false, false); }} /><span className="toggle-track" /><span>Numbers</span></label>
               </div>
+              <span className="speed-divider" aria-hidden="true" />
               <div className="mode-difficulty" role="group" aria-label="Difficulty"><span>LEVEL</span>
                 {(['easy', 'medium', 'hard'] as const).map((level) => <button key={level} className={difficulty === level ? 'difficulty-choice difficulty-choice-active' : 'difficulty-choice'} aria-pressed={difficulty === level} onClick={() => { setDifficulty(level); resetPractice(selectedId, false, false); }}>{level}</button>)}
               </div>

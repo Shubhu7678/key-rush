@@ -2908,3 +2908,24 @@ strong, .metric-value { font-weight: 600; }
 #root .practice-board-learning:not(.practice-board-modes) .mode-start-controls { position: static; flex-direction: row; flex-wrap: wrap; gap: 14px; margin-top: 14px; padding: 0; background: none; backdrop-filter: none; }
 #root .practice-board-learning:not(.practice-board-modes) .mode-start-button { min-height: 48px; padding-inline: 30px; border-radius: 999px; background: var(--fill); color: var(--on-fill); font-size: 15px; font-weight: 700; box-shadow: 0 6px 22px color-mix(in srgb, var(--fill), transparent 65%); }
 #root .practice-board-learning:not(.practice-board-modes) .mode-countdown-number { color: var(--fill); font-size: 40px; line-height: 1; }
+
+/* speed test: wrong letters look the same as in online race / daily challenge */
+#root .character-wrong { background: color-mix(in srgb, var(--red), transparent 75%); box-shadow: none; color: var(--red); text-decoration: none; border-radius: 0; }
+
+/* speed test toolbar: one card, mode · duration · toggles · level */
+#root .mode-bar.speed-bar { display: flex; flex-flow: row wrap; align-items: center; gap: 10px 14px; margin: 0 0 16px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 16px; background: var(--surface); }
+#root .speed-bar .speed-modes { display: flex; gap: 2px; padding: 3px; border-radius: 12px; background: var(--surface-muted); }
+#root .speed-bar .speed-mode { display: inline-flex; align-items: center; gap: 7px; height: 36px; padding: 0 16px; border: 0; border-radius: 9px; background: none; color: var(--ink-soft); font: inherit; font-size: 13.5px; font-weight: 500; cursor: pointer; transition: background .15s ease, color .15s ease; }
+#root .speed-bar .speed-mode:hover { color: var(--ink); }
+#root .speed-bar .speed-mode-active, #root .speed-bar .speed-mode-active:hover { background: var(--fill); color: var(--on-fill); font-weight: 600; }
+#root .speed-bar .speed-divider { align-self: stretch; width: 1px; margin: 4px 0; background: var(--line); }
+#root .speed-bar .speed-spacer { flex: 1 1 0; }
+#root .speed-bar .segmented-control, #root .speed-bar .word-count-options, #root .speed-bar .mode-difficulty { padding: 3px; border: 0; border-radius: 12px; background: var(--surface-muted); gap: 2px; }
+#root .speed-bar .segmented-control button, #root .speed-bar .mode-chip, #root .speed-bar .difficulty-choice { height: 36px; min-height: 36px; min-width: 56px; padding: 0 14px; border: 0; border-radius: 9px; background: none; color: var(--ink-soft); font-size: 13px; font-weight: 500; text-transform: capitalize; }
+#root .speed-bar .segmented-control button:hover, #root .speed-bar .mode-chip:hover, #root .speed-bar .difficulty-choice:hover { color: var(--ink); }
+#root .speed-bar .segmented-control button.segment-active, #root .speed-bar .mode-chip-active, #root .speed-bar .difficulty-choice-active { background: var(--surface); color: var(--ink); font-weight: 600; box-shadow: 0 1px 3px rgba(0,0,0,.18), 0 0 0 1px var(--line); }
+#root .speed-bar .mode-toggles { display: flex; gap: 6px; margin: 0; }
+#root .speed-bar .mode-toggle { display: inline-flex; align-items: center; gap: 9px; height: 36px; padding: 0 12px; border: 1px solid transparent; border-radius: 10px; color: var(--ink-soft); font-size: 13px; cursor: pointer; }
+#root .speed-bar .mode-toggle:hover { background: var(--surface-muted); color: var(--ink); }
+#root .speed-bar .mode-toggle:has(input:checked) { color: var(--ink); }
+@media (max-width: 900px) { #root .speed-bar .speed-spacer, #root .speed-bar .speed-divider { display: none; } #root .speed-bar .speed-modes { width: 100%; } #root .speed-bar .speed-mode { flex: 1; justify-content: center; } }
