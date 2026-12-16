@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Activity, ArrowRight, ChartColumn, Download, LayoutDashboard, RotateCcw, Search, ShieldCheck, TrendingDown, TrendingUp, Users } from 'lucide-react';
+import { Activity, ArrowRight, ChartColumn, Download, Ghost, LayoutDashboard, RotateCcw, Search, ShieldCheck, TrendingDown, TrendingUp, Users } from 'lucide-react';
 import { Link, useLocation } from 'react-router-dom';
 import { getAdminOverview, type Account, type AdminOverview } from './api';
 import { countryFlag, countryName } from './countries';
+import { clientId } from './usePresence';
 import { PageSkeleton } from './Loading';
 
 const LOG_NAMES: Record<string, string> = { signup: 'Sign-up', login: 'Sign-in', run: 'Run', challenge: 'Challenge' };
@@ -17,6 +18,7 @@ const SECTIONS = [
   { id: 'overview', label: 'Overview', icon: LayoutDashboard },
   { id: 'insights', label: 'Insights', icon: ChartColumn },
   { id: 'users', label: 'Users', icon: Users },
+  { id: 'guests', label: 'Guests', icon: Ghost },
   { id: 'activity', label: 'Activity', icon: Activity },
 ] as const;
 type SectionId = (typeof SECTIONS)[number]['id'];
@@ -130,6 +132,96 @@ function Bars({ title, note, rows }: { title: string; note?: string; rows: Array
   );
 }
 
+/** The four characters this browser shows as, so the admin can tell their own tab from a visitor's. */
+function ownId() {
+  try {
+    return clientId().slice(0, 4);
+  } catch {
+    return '';
+  }
+}
+
+const PAGE_NAMES: Record<string, string> = {
+  '/': 'Speed test', '/start': 'First test', '/daily': 'Daily challenge', '/game-zone': 'Race', '/league': 'Weekly league', '/leaderboard': 'Leaderboard',
+  '/learn': 'Learn to type', '/stats': 'My progress', '/admin': 'Admin', '/login': 'Sign-in page', '/signup': 'Sign-up page',
+};
+const pageName = (path: string) => PAGE_NAMES[path] ?? (path.startsWith('/u/') ? 'A profile' : path.startsWith('/challenge/') ? 'A challenge' : path);
+
+/** "🇮🇳 Pune, India", or as much of it as is known. */
+function place({ country, city }: { country?: string | null; city?: string | null }) {
+  if (!country) return '';
+  return `${countryFlag(country)} ${city ? `${city}, ` : ''}${countryName(country)}`;
+}
+
+function OnlineList({ online }: { online: AdminOverview['online'] }) {
+  if (!online.visitors) return null;
+  const mine = ownId();
+  return (
+    <section className="pg-card" aria-label="Who is online">
+      <div className="pg-card-head"><h2>Who’s online</h2><span>one per browser · refreshes every 30s</span></div>
+      {online.visitors.length === 0 ? <p className="pg-muted">Nobody right now.</p> : (
+        <ul className="ad-online">
+          {online.visitors.map((visitor) => (
+            <li key={`${visitor.id}-${visitor.since}`}>
+              <i className="ad-live" aria-hidden="true" />
+              <strong>{visitor.name ?? `Guest ${visitor.id}`}</strong>
+              {visitor.id === mine && <em>This browser</em>}
+              <small>{visitor.name ? 'Signed in' : 'Guest'}{visitor.since ? ` · since ${new Date(visitor.since).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}` : ''}</small>
+              {visitor.path && <small>On <b>{pageName(visitor.path)}</b></small>}
+              {(place(visitor) || visitor.device) && <small>{[place(visitor), [visitor.device, visitor.browser].filter(Boolean).join(' · ')].filter(Boolean).join(' · ')}</small>}
+              {!visitor.name && visitor.games !== undefined && <small>{visitor.games ? `${visitor.games} ${visitor.games === 1 ? 'game' : 'games'} · best ${Math.round(visitor.bestWpm ?? 0)} WPM` : 'No games finished yet'}</small>}
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+function guestMode(run: NonNullable<AdminOverview['guests']>['recent'][number]) {
+  if (run.mode === 'time') return `${run.timeLimitSeconds}s test`;
+  if (run.mode === 'words') return `${run.wordCount}-word test`;
+  if (run.mode === 'race') return 'Race';
+  if (run.mode === 'lesson') return 'Lesson';
+  return MODE_NAMES[run.mode] ?? run.mode;
+}
+
+function Guests({ guests, online }: { guests: AdminOverview['guests']; online: AdminOverview['online'] }) {
+  if (!guests) return <p className="pg-muted">Restart the backend to start collecting guest games.</p>;
+  const here = new Set(online.visitors?.filter((visitor) => !visitor.name).map((visitor) => visitor.id));
+  return (
+    <>
+      <dl className="ad-strip">
+        <div><dt>Guest games</dt><dd>{number(guests.runs)}</dd></div>
+        <div><dt>Today</dt><dd>{number(guests.today)}</dd></div>
+        <div><dt>Guest browsers</dt><dd>{number(guests.players)}</dd></div>
+        <div><dt>Average speed</dt><dd>{guests.averageWpm}<small>WPM</small></dd></div>
+      </dl>
+      <OnlineList online={online} />
+      <section className="pg-card" aria-label="Latest guest games">
+        <div className="pg-card-head"><h2>Latest guest games</h2><span>newest 50 · kept for 90 days</span></div>
+        <div className="ad-table-wrap">
+          <table className="lb-table ad-guest-table">
+            <thead><tr><th>Guest</th><th>Game</th><th>Speed</th><th>Accuracy</th><th>Played</th></tr></thead>
+            <tbody>
+              {guests.recent.map((run) => (
+                <tr key={run.id}>
+                  <td>Guest {run.guest}{here.has(run.guest) && <i className="ad-live ad-live-row" role="img" aria-label="online now" title="Online now" />}{(place(run) || run.device) && <small className="ad-from">{[place(run), run.device].filter(Boolean).join(' · ')}</small>}</td>
+                  <td>{guestMode(run)}</td>
+                  <td>{Math.round(run.wpm)}</td>
+                  <td>{Math.round(run.accuracy)}%</td>
+                  <td><time dateTime={run.at}>{timeAgo(run.at)}</time></td>
+                </tr>
+              ))}
+              {guests.recent.length === 0 && <tr><td colSpan={5}>No guest games yet.</td></tr>}
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </>
+  );
+}
+
 function downloadCsv(users: AdminOverview['recentUsers']) {
   // A leading quote stops spreadsheet apps running a name such as "=HYPERLINK(...)" as a formula.
   const cell = (value: unknown) => `"${String(value ?? '').replace(/^([=+\-@\t\r])/, "'$1").replace(/"/g, '""')}"`;
@@ -164,6 +256,11 @@ export default function AdminPage({ user, token }: { user: Account | null; token
   }, [token, user?.isAdmin]);
 
   useEffect(load, [load]);
+  // Keep "online now" honest without pressing Refresh. A hidden tab doesn't need it.
+  useEffect(() => {
+    const timer = window.setInterval(() => { if (document.visibilityState === 'visible') load(); }, 30_000);
+    return () => window.clearInterval(timer);
+  }, [load]);
 
   if (!user?.isAdmin) {
     return <div className="game-zone"><section className="lobby-record"><div className="lobby-record-empty"><ShieldCheck size={20} /><div><strong>Admin access only.</strong><span>Sign out, then use “Continue with Google” with the admin account.</span></div></div></section></div>;
@@ -181,7 +278,7 @@ export default function AdminPage({ user, token }: { user: Account | null; token
     <div className="game-zone pg ad-page">
       <header className="ad-header">
         <h1>Admin dashboard</h1>
-        <span title="Days are counted in UTC. Guests who never sign up aren’t tracked.">Updated {new Date(data.generatedAt).toLocaleTimeString()} · UTC days</span>
+        <span title="Days are counted in UTC. User totals leave out guest games; see the Guests tab.">Updated {new Date(data.generatedAt).toLocaleTimeString()} · UTC days</span>
         <button className="secondary-button compact-button" onClick={load} disabled={loading}><RotateCcw size={14} /> {loading ? 'Refreshing…' : 'Refresh'}</button>
       </header>
       {error && <p className="arena-error" role="alert">{error}</p>}
@@ -200,7 +297,7 @@ export default function AdminPage({ user, token }: { user: Account | null; token
               <Stat live label="Online now" value={number(data.online.total)} note={`${number(data.online.signedIn)} signed in · ${number(data.online.guests)} guests`} />
               <Stat label="Total users" value={number(users.total)} note={`+${users.newToday} today · +${users.newWeek} this week`} series={daily.map((day) => day.signups)} />
               <Stat label="Active today" value={number(users.activeToday)} note="typed at least one run" series={daily.map((day) => day.activeUsers)} />
-              <Stat label="Runs completed" value={number(runs.total)} note={`${number(runs.today)} today`} series={daily.map((day) => day.runs)} />
+              <Stat label="Runs completed" value={number(runs.total)} note={`${number(runs.today)} today${data.guests ? ` · ${number(data.guests.today)} more by guests` : ''}`} series={daily.map((day) => day.runs)} />
             </section>
 
             <dl className="ad-strip">
@@ -212,6 +309,8 @@ export default function AdminPage({ user, token }: { user: Account | null; token
               <div><dt>Race results</dt><dd>{number(runs.races)}</dd></div>
               <div><dt>Challenge links</dt><dd>{number(challenges.created)}<small>{number(challenges.plays)} plays</small></dd></div>
             </dl>
+
+            <OnlineList online={data.online} />
 
             <div className="ad-split">
               <TrendChart daily={daily} />
@@ -294,6 +393,7 @@ export default function AdminPage({ user, token }: { user: Account | null; token
             )}
           </section>
           )}
+          {section === 'guests' && <Guests guests={data.guests} online={data.online} />}
           {section === 'activity' && (
           <section className="pg-card" aria-label="Latest activity">
             <div className="pg-card-head"><h2>Latest activity</h2><span>last 20 events, older ones are deleted</span></div>

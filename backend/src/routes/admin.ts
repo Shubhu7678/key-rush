@@ -6,6 +6,7 @@ import { ActivityLog } from '../models/ActivityLog.js';
 import { Presence } from '../models/Presence.js';
 import { KEPT_LOGS, ONLINE_WINDOW_MS } from '../lib/activity.js';
 import { PracticeSession } from '../models/PracticeSession.js';
+import { GuestSession } from '../models/GuestSession.js';
 import { User } from '../models/User.js';
 
 const router = Router();
@@ -60,6 +61,17 @@ router.get('/overview', async (_request, response) => {
     Presence.countDocuments({ lastSeen: { $gte: onlineSince }, userId: { $exists: true } }),
     ActivityLog.find().sort({ createdAt: -1, _id: -1 }).limit(KEPT_LOGS).select('type message createdAt').lean(),
   ]);
+  const [guestTotals, guestsToday, guestRecent] = await Promise.all([
+    GuestSession.aggregate([{ $group: { _id: '$clientId', runs: { $sum: 1 }, wpm: { $sum: '$wpm' } } }, { $group: { _id: null, players: { $sum: 1 }, runs: { $sum: '$runs' }, wpm: { $sum: '$wpm' } } }]),
+    GuestSession.countDocuments({ createdAt: { $gte: today } }),
+    GuestSession.find().sort({ createdAt: -1 }).limit(50).lean(),
+  ]);
+  const present = await Presence.find({ lastSeen: { $gte: onlineSince } }).sort({ firstSeen: 1 }).limit(100).lean();
+  const presentNames = new Map((await User.find({ _id: { $in: present.flatMap((row) => row.userId ?? []) } }).select('name').lean()).map((user) => [String(user._id), user.name]));
+  const played = new Map((await GuestSession.aggregate([
+    { $match: { clientId: { $in: present.map((row) => row._id) } } },
+    { $group: { _id: '$clientId', games: { $sum: 1 }, best: { $max: '$wpm' } } },
+  ])).map((row) => [row._id, row]));
   const stats = new Map(perUser.map((row) => [String(row._id), row]));
   const topIds = topUsers.map((row) => row._id);
   const topNames = new Map((await User.find({ _id: { $in: topIds } }).select('name email').lean()).map((user) => [String(user._id), user]));
@@ -73,8 +85,26 @@ router.get('/overview', async (_request, response) => {
 
   return response.json({
     generatedAt: new Date(now),
-    online: { total: onlineTotal, signedIn: onlineSignedIn, guests: onlineTotal - onlineSignedIn },
+    online: { total: onlineTotal, signedIn: onlineSignedIn, guests: onlineTotal - onlineSignedIn,
+      visitors: present.map((row) => ({
+        // Guests show the same four characters here as on their games; the full id stays on the server.
+        id: String(row._id).slice(0, 4), name: row.userId ? presentNames.get(String(row.userId)) ?? 'Signed-in user' : null, since: row.firstSeen ?? null,
+        country: row.country || null, city: row.city || null, device: row.device || null, browser: row.browser || null, path: row.path || null,
+        games: played.get(row._id)?.games ?? 0, bestWpm: played.get(row._id)?.best ?? 0,
+      })),
+    },
     logs: logs.map((log) => ({ id: String(log._id), type: log.type, message: log.message, at: log.createdAt })),
+    guests: {
+      runs: guestTotals[0]?.runs ?? 0,
+      today: guestsToday,
+      players: guestTotals[0]?.players ?? 0,
+      averageWpm: guestTotals[0] ? Math.round(guestTotals[0].wpm / guestTotals[0].runs) : 0,
+      recent: guestRecent.map((run) => ({
+        id: String(run._id), guest: run.clientId.slice(0, 4), mode: run.lessonId.startsWith('lesson-') ? 'lesson' : run.mode,
+        timeLimitSeconds: run.timeLimitSeconds, wordCount: run.wordCount, wpm: run.wpm, accuracy: run.accuracy, at: run.createdAt,
+        country: run.country || null, city: run.city || null, device: run.device || null,
+      })),
+    },
     users: { total: totalUsers, newToday, newWeek, newMonth, activeToday, activeWeek, activeMonth },
     runs: { total: totalRuns, today: runsToday, races: totals[0]?.races ?? 0, seconds: totals[0]?.seconds ?? 0, averageWpm: Math.round(totals[0]?.wpm ?? 0), averageAccuracy: Math.round(totals[0]?.accuracy ?? 0) },
     funnel: {

@@ -1,3 +1,4 @@
+import { detectCountry } from './countries';
 export interface Account {
   id: string;
   name: string;
@@ -295,8 +296,12 @@ export function getLeaderboard(token: string, query: { seconds: number; country?
 
 export interface AdminOverview {
   generatedAt: string;
-  online: { total: number; signedIn: number; guests: number };
+  online: { total: number; signedIn: number; guests: number; visitors?: Array<{ id: string; name: string | null; since: string | null; country?: string | null; city?: string | null; device?: string | null; browser?: string | null; path?: string | null; games?: number; bestWpm?: number }> };
   logs: Array<{ id: string; type: string; message: string; at: string }>;
+  guests?: {
+    runs: number; today: number; players: number; averageWpm: number;
+    recent: Array<{ id: string; guest: string; mode: string; timeLimitSeconds: number; wordCount: number; wpm: number; accuracy: number; at: string; country?: string | null; city?: string | null; device?: string | null }>;
+  };
   users: { total: number; newToday: number; newWeek: number; newMonth: number; activeToday: number; activeWeek: number; activeMonth: number };
   runs: { total: number; today: number; races: number; seconds: number; averageWpm: number; averageAccuracy: number };
   funnel: { signedUp: number; playedOnce: number; playedFive: number; cameBack: number };
@@ -315,12 +320,17 @@ export function getAdminOverview(token: string) {
 }
 
 export function sendPresence(token: string, clientId: string) {
-  return request<{ online: number }>('/presence', { method: 'POST', body: JSON.stringify({ clientId }) }, token || undefined);
+  return request<{ online: number }>('/presence', { method: 'POST', body: JSON.stringify({ clientId, path: window.location.pathname, country: detectCountry() }) }, token || undefined);
 }
 
 /** Fire-and-forget, so it still goes out while the tab is closing. */
 export function leavePresence(clientId: string) {
   navigator.sendBeacon?.(`${API_BASE}/presence/leave`, JSON.stringify({ clientId }));
+}
+
+/** Tells the admin dashboard a game was played without an account. Speed and mode only, never the text. */
+export function reportGuestRun(clientId: string, { lessonId, mode, timeLimitSeconds, wordCount, wpm, accuracy, durationSeconds }: PracticeResult) {
+  return request<void>('/guests/runs', { method: 'POST', body: JSON.stringify({ clientId, lessonId, mode, timeLimitSeconds, wordCount, wpm, accuracy, durationSeconds, country: detectCountry() }) });
 }
 
 export function importSessions(token: string, runs: Array<PracticeResult & { playedAt: string }>) {

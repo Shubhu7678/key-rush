@@ -3,7 +3,7 @@ import { leavePresence, sendPresence } from './api';
 
 const HEARTBEAT_MS = 30_000;
 
-function clientId() {
+export function clientId() {
   // One id per browser, so several open tabs count as one person.
   let id = localStorage.getItem('keyrush-client-id');
   if (!id || !/^[a-z0-9-]{16,64}$/.test(id)) {

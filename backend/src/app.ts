@@ -12,6 +12,7 @@ import adminRoutes from './routes/admin.js';
 import presenceRoutes from './routes/presence.js';
 import dailyRoutes from './routes/daily.js';
 import leagueRoutes from './routes/leagues.js';
+import guestRoutes from './routes/guests.js';
 
 export const app = express();
 
@@ -61,6 +62,7 @@ app.use('/api/admin', adminRoutes);
 app.use('/api/presence', presenceRoutes);
 app.use('/api/daily', dailyRoutes);
 app.use('/api/leagues', leagueRoutes);
+app.use('/api/guests', guestRoutes);
 
 app.use((request, response) =>
   response.status(404).json({

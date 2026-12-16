@@ -1,4 +1,5 @@
-import { importSessions, type PracticeResult } from './api';
+import { importSessions, reportGuestRun, type PracticeResult } from './api';
+import { clientId } from './usePresence';
 
 export type GuestRun = PracticeResult & { playedAt: string };
 
@@ -21,6 +22,12 @@ export function addGuestRun(run: PracticeResult, now = new Date()) {
     localStorage.setItem(KEY, JSON.stringify(runs));
   } catch {
     // Storage full or blocked: losing a guest run is better than breaking the result screen.
+  }
+  // Same rule for the server: a failed report must not get in the player's way.
+  try {
+    void reportGuestRun(clientId(), run).catch(() => undefined);
+  } catch {
+    // No storage or no crypto for the browser id.
   }
 }
 
