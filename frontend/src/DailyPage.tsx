@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import ErrorState from './ErrorState';
 import { Link } from 'react-router-dom';
 import { ArrowRight, Check, Clock3, Crown, Flame, RotateCcw, Sparkles, Swords, Trophy, Users, X } from 'lucide-react';
 import { createChallenge, getDaily, saveSession, type Account, type DailyChallenge } from './api';
@@ -40,11 +41,13 @@ export default function DailyPage({ user, token, onSaved }: { user: Account | nu
   }, [token]);
   useEffect(load, [load]);
 
-  if (error) return <div className="game-zone"><p className="arena-error" role="alert">{error}</p></div>;
+  if (error) return <div className="game-zone"><ErrorState message={error} onRetry={() => { setError(''); load(); }} /></div>;
   if (!daily) return <div className="game-zone"><PageSkeleton shape="race" label="Loading today’s challenge" /></div>;
 
   // A guest has no server record, so their days come from this browser.
   const week = (daily.week ?? []).map((day) => ({ date: day.date, wpm: user ? day.wpm : guestBest((run) => run.dailyDate === day.date) || null }));
+  const speeds = week.flatMap((day) => day.wpm ? [day.wpm] : []);
+  const topSpeed = Math.max(...speeds, 1);
   const myBest = daily.you?.wpm ?? (user ? 0 : guestBest((run) => run.dailyDate === daily.date));
   const date = dayLabel(daily.date, { weekday: 'long', day: 'numeric', month: 'long' });
   const podium = [daily.rows[1], daily.rows[0], daily.rows[2]];
@@ -154,15 +157,24 @@ export default function DailyPage({ user, token, onSaved }: { user: Account | nu
 
           {week.length > 0 && (
             <section className="pg-card" aria-labelledby="dc-week">
-              <div className="pg-card-head"><h2 id="dc-week">Your week</h2><span>{week.filter((day) => day.wpm).length} of 7 days</span></div>
+              <div className="pg-card-head">
+                <h2 id="dc-week">Your week</h2>
+                <span>{speeds.length} of 7 days{speeds.length > 0 && ` · ${Math.round(speeds.reduce((sum, wpm) => sum + wpm, 0) / speeds.length)} WPM average`}</span>
+              </div>
               <ol className="dc-week">
-                {week.map((day) => (
-                  <li className={`${day.wpm ? 'dc-day-done' : ''} ${day.date === daily.date ? 'dc-day-today' : ''}`} key={day.date}>
-                    <small>{dayLabel(day.date, { weekday: 'short' })}</small>
-                    <span>{day.wpm ? <Check size={16} aria-label="Played" /> : dayLabel(day.date, { day: 'numeric' })}</span>
-                    <strong>{day.wpm ? `${Math.round(day.wpm)}` : day.date === daily.date ? 'Today' : '–'}</strong>
-                  </li>
-                ))}
+                {week.map((day) => {
+                  const today = day.date === daily.date;
+                  return (
+                    <li className={`${day.wpm ? 'dc-day-done' : ''} ${today ? 'dc-day-today' : ''}`} key={day.date}>
+                      <div className="dc-bar-area">
+                        <strong>{day.wpm ? Math.round(day.wpm) : <span aria-label="Not played">–</span>}</strong>
+                        <i aria-hidden="true" style={day.wpm ? { height: `calc((100% - 24px) * ${day.wpm / topSpeed})` } : undefined} />
+                      </div>
+                      <span className="dc-day-name">{today ? 'Today' : dayLabel(day.date, { weekday: 'short' })}</span>
+                      <small>{dayLabel(day.date, { day: 'numeric' })}</small>
+                    </li>
+                  );
+                })}
               </ol>
             </section>
           )}

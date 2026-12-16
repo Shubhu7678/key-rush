@@ -4,20 +4,24 @@ const leftFingers = ['little finger', 'ring finger', 'middle finger', 'index fin
 const rightFingers = [...leftFingers].reverse();
 const fingerClass = (finger: string) => `f-${finger.split(' ')[0]}`;
 
-export default function KeyboardGuide({ character, showNumbers, lessonKeys }: {
+export default function KeyboardGuide({ character, showNumbers, lessonKeys, resting }: {
   character: string;
   showNumbers: boolean;
   /** Keys this lesson practises; the others are faded. Leave out to show every key normally. */
   lessonKeys?: Set<string>;
+  /** Before the start: show where the hands rest instead of the next key. */
+  resting?: boolean;
 }) {
-  const hint = getKeyHint(character);
+  const hint = resting ? null : getKeyHint(character);
   const keyName = character === ' ' ? 'Space' : character.toUpperCase();
   const rows = showNumbers ? keyboardRows : keyboardRows.slice(1);
 
   return (
     <div className="keyboard-guide">
       <p className="keyboard-instruction" aria-live="polite">
-        {hint
+        {resting
+          ? <span>Rest your fingers on <b>A S D F</b> and <b>J K L ;</b>. Feel for the bumps on F and J.</span>
+          : hint
           ? <><span>Press</span><kbd className={fingerClass(hint.finger)}>{keyName}</kbd><span>with your <strong>{hint.hand ? `${hint.hand} ${hint.finger}` : hint.finger}</strong>{hint.shift && <> while holding <strong>Shift</strong></>}</span></>
           : 'Great work, you reached the end.'}
       </p>
@@ -26,7 +30,7 @@ export default function KeyboardGuide({ character, showNumbers, lessonKeys }: {
           <div className={`keyboard-row keyboard-row-${keyboardRows.indexOf(row)}`} key={row}>
             {Array.from(row).map((key) => {
               const finger = getKeyHint(key)?.finger ?? 'thumb';
-              const dimmed = lessonKeys && !lessonKeys.has(key) && hint?.key !== key;
+              const dimmed = resting ? !'asdfjkl;'.includes(key) : lessonKeys && !lessonKeys.has(key) && hint?.key !== key;
               return (
                 <span key={key} className={`keycap ${fingerClass(finger)}${hint?.key === key ? ' keycap-next' : ''}${dimmed ? ' keycap-dim' : ''}${key === 'f' || key === 'j' ? ' keycap-bump' : ''}`}>{key.toUpperCase()}</span>
               );

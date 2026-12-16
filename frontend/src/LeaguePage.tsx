@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import ErrorState from './ErrorState';
 import { Link } from 'react-router-dom';
 import { ArrowDown, ArrowRight, ArrowUp, Gem, Shield } from 'lucide-react';
 import { getLeague, type Account, type League } from './api';
@@ -36,11 +37,12 @@ function goal(league: League) {
 export default function LeaguePage({ user, token }: { user: Account | null; token: string }) {
   const [league, setLeague] = useState<League | null>(null);
   const [error, setError] = useState('');
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     if (!token) return;
     getLeague(token).then(setLeague).catch((reason) => setError(reason instanceof Error ? reason.message : 'Could not load your league.'));
-  }, [token]);
+  }, [token, attempt]);
 
   if (!user) {
     return (
@@ -53,7 +55,7 @@ export default function LeaguePage({ user, token }: { user: Account | null; toke
       </div>
     );
   }
-  if (error) return <div className="game-zone"><p className="arena-error" role="alert">{error}</p></div>;
+  if (error) return <div className="game-zone"><ErrorState message={error} onRetry={() => { setError(''); setAttempt((value) => value + 1); }} /></div>;
   if (!league) return <div className="game-zone"><PageSkeleton shape="profile" label="Loading your league" /></div>;
 
   const name = league.tiers[league.tier];

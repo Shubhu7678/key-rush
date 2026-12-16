@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type CSSProperties } from 'react';
+import ErrorState from './ErrorState';
 import { Link } from 'react-router-dom';
 import { ArrowRight, Crown, Globe2 } from 'lucide-react';
 import { getLeaderboard, type Account, type LeaderboardRow } from './api';
@@ -8,16 +9,45 @@ import { PageSkeleton } from './Loading';
 
 const TESTS = [15, 30, 60] as const;
 
-function Row({ row }: { row: LeaderboardRow }) {
-  const name = <>{row.country && <span className="lb-flag" title={countryName(row.country)}>{countryFlag(row.country)}</span>}{row.name}</>;
+const shortDate = (at: string) => new Date(at).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
+const initial = (name: string) => name.trim().charAt(0).toUpperCase();
+
+function Name({ row }: { row: LeaderboardRow }) {
   return (
-    <tr className={`${row.isYou ? 'lb-you' : ''} ${row.rank <= 3 ? `lb-top lb-top-${row.rank}` : ''}`}>
-      <td className="lb-rank">{row.rank === 1 ? <Crown size={16} aria-label="1st" /> : ordinal(row.rank)}</td>
-      <th scope="row" className="lb-name">{row.username ? <Link to={`/u/${row.username}`}>{name}</Link> : <span>{name}</span>}{row.isYou && <small>you</small>}</th>
-      <td className="lb-wpm"><strong>{Math.round(row.wpm)}</strong> wpm</td>
-      <td className="lb-acc">{Math.round(row.accuracy)}%</td>
-      <td className="lb-date">{new Date(row.at).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}</td>
-    </tr>
+    <span className="lbx-name">
+      {row.country && <span title={countryName(row.country)}>{countryFlag(row.country)}</span>}
+      {row.username ? <Link to={`/u/${row.username}`} title={row.name}>{row.name}</Link> : <span title={row.name}>{row.name}</span>}
+      {row.isYou && <small>you</small>}
+    </span>
+  );
+}
+
+/** One step of the podium. An empty place invites the reader to take it. */
+function Step({ place, row }: { place: number; row?: LeaderboardRow }) {
+  return (
+    <li className={`lbx-step lbx-step-${place} ${row ? '' : 'lbx-open'} ${row?.isYou ? 'lbx-mine' : ''}`}>
+      <span className="lbx-face">{place === 1 && <Crown size={22} aria-hidden="true" />}{row ? initial(row.name) : '?'}</span>
+      {row ? <Name row={row} /> : <span className="lbx-name">Open spot</span>}
+      {row
+        ? <><span className="lbx-speed"><strong>{Math.round(row.wpm)}</strong> WPM</span><span className="lbx-sub">{Math.round(row.accuracy)}% · {shortDate(row.at)}</span></>
+        : <Link to="/" className="lbx-claim">Take it</Link>}
+      <span className="lbx-block" aria-label={ordinal(place)}>{place}</span>
+    </li>
+  );
+}
+
+function Row({ row, top, index }: { row: LeaderboardRow; top: number; index: number }) {
+  return (
+    <li className={row.isYou ? 'lbx-mine' : ''} style={{ '--i': Math.min(index, 12) } as CSSProperties}>
+      <span className="lbx-rank">{row.rank}</span>
+      <span className="lbx-dot" aria-hidden="true">{initial(row.name)}</span>
+      <span className="lbx-who">
+        <Name row={row} />
+        <span className="lbx-bar" aria-hidden="true"><i style={{ width: `${(row.wpm / top) * 100}%` }} /></span>
+      </span>
+      <span className="lbx-sub">{Math.round(row.accuracy)}% · {shortDate(row.at)}</span>
+      <span className="lbx-speed"><strong>{Math.round(row.wpm)}</strong> WPM</span>
+    </li>
   );
 }
 
@@ -27,6 +57,7 @@ export default function LeaderboardPage({ user, token }: { user: Account | null;
   const [scope, setScope] = useState<string>(() => user?.country ?? detectCountry() ?? 'world');
   const [data, setData] = useState<{ total: number; rows: LeaderboardRow[]; me: LeaderboardRow | null } | null>(null);
   const [error, setError] = useState('');
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
@@ -36,13 +67,15 @@ export default function LeaderboardPage({ user, token }: { user: Account | null;
       .then((result) => { if (!cancelled) setData(result); })
       .catch((reason) => { if (!cancelled) setError(reason instanceof Error ? reason.message : 'Could not load the leaderboard.'); });
     return () => { cancelled = true; };
-  }, [seconds, period, scope, token]);
+  }, [seconds, period, scope, token, attempt]);
 
   const place = scope === 'world' ? 'the world' : countryName(scope);
   const yourRow = data?.rows.find((row) => row.isYou) ?? data?.me ?? null;
+  const above = yourRow && yourRow.rank > 1 ? data?.rows[yourRow.rank - 2] : undefined;
+  const rest = data?.rows.slice(3) ?? [];
 
   return (
-    <div className="game-zone lb-page">
+    <div className="game-zone lb-page lbx">
       <header className="lb-header">
         <div>
           <h1>{scope === 'world' ? <Globe2 size={26} /> : <span aria-hidden="true">{countryFlag(scope)}</span>} Fastest typists in {place}</h1>
@@ -69,21 +102,30 @@ export default function LeaderboardPage({ user, token }: { user: Account | null;
         </label>
       </div>
 
-      {yourRow && <p className="lb-yours">You’re <strong>{ordinal(yourRow.rank)}</strong> in {place} with <strong>{Math.round(yourRow.wpm)} WPM</strong>.</p>}
-      {!yourRow && data && <p className="lb-yours">{user ? `You’re not on this board yet. One ${seconds}-second test puts you on it.` : 'Sign in and finish a test to see your name here.'}</p>}
+      {yourRow && (
+        <p className="lbx-you">
+          <b>{ordinal(yourRow.rank)}</b>
+          <span><strong>You’re in {place} with {Math.round(yourRow.wpm)} WPM</strong>
+            <small>{above ? `Type ${Math.floor(above.wpm) + 1} WPM to pass ${above.name.split(' ')[0]}.` : yourRow.rank === 1 ? 'You hold the top spot. Keep it.' : 'One faster test moves you up.'}</small></span>
+        </p>
+      )}
+      {!yourRow && data && <p className="lbx-you"><span><strong>{user ? 'You’re not on this board yet' : 'Want your name up here?'}</strong><small>{user ? `One ${seconds}-second test puts you on it.` : 'Sign in and finish a test to appear.'}</small></span></p>}
 
-      <section className="pg-card lb-card" aria-label="Leaderboard">
-        {error && <p className="arena-error" role="alert">{error}</p>}
-        {!data && !error && <PageSkeleton shape="table" label="Loading the leaderboard" />}
-        {data && data.rows.length === 0 && <p className="pg-muted">Nobody here yet. Finish a {seconds}-second test and take the top spot.</p>}
-        {data && data.rows.length > 0 && (
-          <table className="lb-table">
-            <thead><tr><th scope="col">#</th><th scope="col">Typist</th><th scope="col">Speed</th><th scope="col" className="lb-acc">Accuracy</th><th scope="col" className="lb-date">Date</th></tr></thead>
-            <tbody>
-              {data.rows.map((row) => <Row row={row} key={`${row.rank}-${row.username ?? row.name}`} />)}
-              {data.me && <><tr className="lb-gap" aria-hidden="true"><td colSpan={5}>⋯</td></tr><Row row={data.me} /></>}
-            </tbody>
-          </table>
+      <section aria-label="Leaderboard">
+        {error && <ErrorState message={error} onRetry={() => setAttempt((value) => value + 1)} />}
+        {!data && !error && <div className="pg-card"><PageSkeleton shape="table" label="Loading the leaderboard" /></div>}
+        {data && (
+          <>
+            <ol className="lbx-podium">
+              {[2, 1, 3].map((number) => <Step key={`${scope}-${seconds}-${period}-${number}`} place={number} row={data.rows[number - 1]} />)}
+            </ol>
+            {(rest.length > 0 || data.me) && (
+              <ol className="lbx-rows">
+                {rest.map((row, index) => <Row row={row} top={data.rows[0].wpm} index={index} key={`${row.rank}-${row.username ?? row.name}`} />)}
+                {data.me && <><li className="lbx-gap" aria-hidden="true">⋯</li><Row row={data.me} top={data.rows[0]?.wpm ?? data.me.wpm} index={0} /></>}
+              </ol>
+            )}
+          </>
         )}
       </section>
     </div>
