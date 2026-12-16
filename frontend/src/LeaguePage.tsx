@@ -1,7 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type CSSProperties } from 'react';
 import ErrorState from './ErrorState';
 import { Link } from 'react-router-dom';
-import { ArrowDown, ArrowRight, ArrowUp, Gem, Shield } from 'lucide-react';
+import { ArrowDown, ArrowRight, ArrowUp, BookOpen, CalendarDays, Check, ChevronRight, Gamepad2, Gem, Keyboard, Lock, Shield } from 'lucide-react';
 import { getLeague, type Account, type League } from './api';
 import { countryFlag } from './countries';
 import { PageSkeleton } from './Loading';
@@ -34,6 +34,48 @@ function goal(league: League) {
   return `${target - mine.xp + 1} XP more puts you in the promotion zone.`;
 }
 
+const EARN = [
+  { to: '/', label: 'Speed test', note: 'Quick runs add up', icon: Keyboard },
+  { to: '/game-zone', label: 'Race online', note: 'Compete live', icon: Gamepad2 },
+  { to: '/daily', label: 'Daily challenge', note: 'Bonus for the first finish', icon: CalendarDays },
+  { to: '/learn', label: 'Learn to type', note: 'Lessons count too', icon: BookOpen },
+];
+
+const STEPS = [
+  { title: 'Finish a run', text: 'Your first run of the week puts you in a group of about 20 typists.' },
+  { title: 'Collect XP', text: 'Tests, races, daily challenges and lessons all add to your weekly total.' },
+  { title: 'Move up on Monday', text: 'The week closes at 00:00 UTC and the top of each group reaches the next league.' },
+];
+
+/** The right-hand column: where the leagues lead, and how to climb. */
+function Side({ tiers, tier }: { tiers: string[]; tier: number }) {
+  return (
+    <aside className="lgx-side">
+      <section className="lgx-card" aria-labelledby="lgx-road">
+        <h2 id="lgx-road">League path</h2>
+        <ol className="lgx-road">
+          {/* the top league is drawn first, so climbing goes up the list */}
+          {tiers.map((name, index) => ({ name, index })).reverse().map(({ name, index }) => (
+            <li key={name} className={index === tier ? 'lgx-now' : index < tier ? 'lgx-past' : 'lgx-locked'} style={{ '--tier': TIER_COLORS[index] } as CSSProperties} aria-current={index === tier ? 'step' : undefined}>
+              <span><TierBadge tier={index} size={18} /></span>
+              <b>{name}</b>
+              {index === tier ? <small>You are here</small> : index < tier ? <Check size={15} aria-label="Cleared" /> : <Lock size={14} aria-label="Locked" />}
+            </li>
+          ))}
+        </ol>
+      </section>
+      <section className="lgx-card" aria-labelledby="lgx-earn">
+        <h2 id="lgx-earn">Earn XP</h2>
+        <ul className="lgx-earn">
+          {EARN.map(({ to, label, note, icon: Icon }) => (
+            <li key={to}><Link to={to}><span><Icon size={17} aria-hidden="true" /></span><b>{label}<small>{note}</small></b><ChevronRight size={16} aria-hidden="true" /></Link></li>
+          ))}
+        </ul>
+      </section>
+    </aside>
+  );
+}
+
 export default function LeaguePage({ user, token }: { user: Account | null; token: string }) {
   const [league, setLeague] = useState<League | null>(null);
   const [error, setError] = useState('');
@@ -46,12 +88,21 @@ export default function LeaguePage({ user, token }: { user: Account | null; toke
 
   if (!user) {
     return (
-      <div className="game-zone league-page">
-        <section className="pg-card lg-hero">
-          <TierBadge tier={0} size={44} />
-          <div><h1>Weekly leagues</h1><p>Compete with about 20 typists at your level. Earn XP all week, finish near the top and move up on Monday.</p></div>
-          <Link to="/signup" className="primary-button lb-cta">Join for free <ArrowRight size={16} /></Link>
-        </section>
+      <div className="game-zone league-page lgx">
+        <div className="lgx-main">
+          <section className="lgx-hero" style={{ '--tier': TIER_COLORS[0] } as CSSProperties}>
+            <span className="lgx-crest"><TierBadge tier={0} size={46} /></span>
+            <div className="lgx-title"><h1>Weekly leagues</h1><p>Compete with about 20 typists at your level. Earn XP all week, finish near the top and move up on Monday.</p></div>
+            <Link to="/signup" className="primary-button lb-cta">Join for free <ArrowRight size={16} /></Link>
+          </section>
+          <section className="lgx-card" aria-labelledby="lgx-how">
+            <h2 id="lgx-how">How it works</h2>
+            <ol className="lgx-how">
+              {STEPS.map(({ title, text }, index) => <li key={title}><span aria-hidden="true">{index + 1}</span><b>{title}</b><p>{text}</p></li>)}
+            </ol>
+          </section>
+        </div>
+        <Side tiers={['Bronze', 'Silver', 'Gold', 'Sapphire', 'Diamond']} tier={0} />
       </div>
     );
   }
@@ -61,76 +112,86 @@ export default function LeaguePage({ user, token }: { user: Account | null; toke
   const name = league.tiers[league.tier];
   const last = league.last;
   const moved = last ? last.to - last.from : 0;
+  const mine = league.rows.find((row) => row.isYou);
+  const top = Math.max(1, ...league.rows.map((row) => row.xp));
+  // A few empty seats show the group has room, without a wall of blank rows.
+  const openSeats = Math.min(20 - league.rows.length, Math.max(0, 5 - league.rows.length));
+  const days = Math.floor(league.endsInSeconds / 86400);
 
   return (
-    <div className="game-zone league-page">
-      {last && (
-        <div className={`lg-result ${moved > 0 ? 'lg-result-up' : moved < 0 ? 'lg-result-down' : ''}`} role="status">
-          {moved > 0 ? <ArrowUp size={18} /> : moved < 0 ? <ArrowDown size={18} /> : <TierBadge tier={last.to} size={18} />}
-          <span>
-            {moved > 0 ? <><strong>Promoted to {league.tiers[last.to]}!</strong> You finished {ordinal(last.rank)} of {last.size}.</>
-              : moved < 0 ? <><strong>Moved down to {league.tiers[last.to]}.</strong> You finished {ordinal(last.rank)} of {last.size}. Win it back this week.</>
-                : <>Last time you finished <strong>{ordinal(last.rank)} of {last.size}</strong> and stayed in {league.tiers[last.to]}.</>}
-          </span>
-        </div>
-      )}
-
-      <section className="pg-card lg-hero" style={{ ['--tier' as string]: TIER_COLORS[league.tier] }}>
-        <TierBadge tier={league.tier} size={52} />
-        <div>
-          <h1>{name} league</h1>
-          <p>{league.joined ? goal(league) : 'Finish any run to join this week’s group.'}</p>
-        </div>
-        <div className="lg-clock"><small>Ends in</small><strong>{timeLeft(league.endsInSeconds)}</strong></div>
-      </section>
-
-      <ol className="lg-ladder" aria-label="League tiers">
-        {league.tiers.map((tier, index) => (
-          <li key={tier} className={index === league.tier ? 'lg-now' : index > league.tier ? 'lg-locked' : ''} aria-current={index === league.tier ? 'step' : undefined}>
-            <TierBadge tier={index} /> <span>{tier}</span>
-          </li>
-        ))}
-      </ol>
-
-      {league.joined ? (
-        <section className="pg-card lb-card" aria-labelledby="lg-table">
-          <div className="pg-card-head">
-            <h2 id="lg-table">Your group</h2>
-            <span>{league.rows.length} of 20 typists · XP earned this week</span>
+    <div className="game-zone league-page lgx">
+      <div className="lgx-main">
+        {last && (
+          <div className={`lg-result ${moved > 0 ? 'lg-result-up' : moved < 0 ? 'lg-result-down' : ''}`} role="status">
+            {moved > 0 ? <ArrowUp size={18} /> : moved < 0 ? <ArrowDown size={18} /> : <TierBadge tier={last.to} size={18} />}
+            <span>
+              {moved > 0 ? <><strong>Promoted to {league.tiers[last.to]}!</strong> You finished {ordinal(last.rank)} of {last.size}.</>
+                : moved < 0 ? <><strong>Moved down to {league.tiers[last.to]}.</strong> You finished {ordinal(last.rank)} of {last.size}. Win it back this week.</>
+                  : <>Last time you finished <strong>{ordinal(last.rank)} of {last.size}</strong> and stayed in {league.tiers[last.to]}.</>}
+            </span>
           </div>
-          <table className="lb-table">
-            <thead><tr><th scope="col">#</th><th scope="col">Typist</th><th scope="col" className="lg-xp">XP</th></tr></thead>
-            <tbody>
-              {league.rows.map((row) => {
+        )}
+
+        <section className="lgx-hero" style={{ '--tier': TIER_COLORS[league.tier] } as CSSProperties}>
+          <span className="lgx-crest"><TierBadge tier={league.tier} size={46} /></span>
+          <div className="lgx-title">
+            <h1>{name} league</h1>
+            <p>{league.joined ? goal(league) : 'Finish any run to join this week’s group.'}</p>
+          </div>
+          <dl className="lgx-facts">
+            {mine && <div><dt>Your rank</dt><dd>{ordinal(mine.rank)}</dd></div>}
+            {mine && <div><dt>Your XP</dt><dd>{mine.xp.toLocaleString()}</dd></div>}
+            <div><dt>Ends in</dt><dd>{timeLeft(league.endsInSeconds)}</dd></div>
+          </dl>
+          {/* seven days, the ones already gone filled in */}
+          <div className="lgx-week" aria-hidden="true">{Array.from({ length: 7 }, (_, index) => <i key={index} className={index < 6 - days ? 'lgx-gone' : index === 6 - days ? 'lgx-today' : ''} />)}</div>
+        </section>
+
+        {league.joined ? (
+          <section className="lgx-card" aria-labelledby="lg-table">
+            <div className="lgx-card-head">
+              <h2 id="lg-table">Your group</h2>
+              <span>{league.rows.length} of 20 typists · XP this week</span>
+            </div>
+            <ol className="lgx-rows">
+              {league.rows.map((row, index) => {
                 const up = row.rank <= league.promote && row.xp > 0;
                 const down = !up && row.rank > league.rows.length - league.demote;
+                const label = <>{row.country && <span className="lb-flag">{countryFlag(row.country)}</span>}{row.name}</>;
                 return (
-                  <tr key={`${row.rank}-${row.username ?? row.name}`} className={`${row.isYou ? 'lb-you' : ''} ${up ? 'lg-up' : ''} ${down ? 'lg-down' : ''}`}>
-                    <td className="lb-rank">{row.rank}</td>
-                    <th scope="row" className="lb-name">
-                      {row.username
-                        ? <Link to={`/u/${row.username}`}>{row.country && <span className="lb-flag">{countryFlag(row.country)}</span>}{row.name}</Link>
-                        : <span>{row.country && <span className="lb-flag">{countryFlag(row.country)}</span>}{row.name}</span>}
-                      {row.isYou && <small>you</small>}
-                    </th>
-                    <td className="lg-xp">{up && <ArrowUp size={13} aria-label="Promotion zone" />}{down && <ArrowDown size={13} aria-label="Demotion zone" />}<strong>{row.xp.toLocaleString()}</strong></td>
-                  </tr>
+                  <li key={`${row.rank}-${row.username ?? row.name}`} className={`${row.isYou ? 'lgx-you' : ''} ${up ? 'lgx-up' : ''} ${down ? 'lgx-down' : ''}`} style={{ '--i': Math.min(index, 12) } as CSSProperties}>
+                    <span className="lgx-rank">{row.rank}</span>
+                    <span className="lgx-face" aria-hidden="true">{row.name.trim().charAt(0).toUpperCase()}</span>
+                    <span className="lgx-who">
+                      <span className="lgx-name">{row.username ? <Link to={`/u/${row.username}`}>{label}</Link> : <span>{label}</span>}{row.isYou && <small>you</small>}</span>
+                      <span className="lgx-bar" aria-hidden="true"><i style={{ width: `${(row.xp / top) * 100}%` }} /></span>
+                    </span>
+                    <span className="lgx-xp">{up && <ArrowUp size={14} aria-label="Promotion zone" />}{down && <ArrowDown size={14} aria-label="Demotion zone" />}<strong>{row.xp.toLocaleString()}</strong> XP</span>
+                  </li>
                 );
               })}
-            </tbody>
-          </table>
-        </section>
-      ) : (
-        <section className="pg-card daily-done">
-          <p className="start-sub">Your group fills up with people who type this week. Play once and you’re in.</p>
-          <Link to="/" className="primary-button start-go">Take a test <ArrowRight size={16} /></Link>
-        </section>
-      )}
+              {Array.from({ length: openSeats }, (_, index) => (
+                <li key={`open-${index}`} className="lgx-open" style={{ '--i': league.rows.length + index } as CSSProperties}>
+                  <span className="lgx-rank">{league.rows.length + index + 1}</span>
+                  <span className="lgx-face" aria-hidden="true">?</span>
+                  <span className="lgx-who">Waiting for a typist</span>
+                </li>
+              ))}
+            </ol>
+          </section>
+        ) : (
+          <section className="lgx-card lgx-join">
+            <p>Your group fills up with people who type this week. Play once and you’re in.</p>
+            <Link to="/" className="primary-button start-go">Take a test <ArrowRight size={16} /></Link>
+          </section>
+        )}
 
-      <p className="lg-rules">
-        {league.promote > 0 ? `The top ${league.promote} move up` : 'The top typists move up once a group has 3 or more'}
-        {league.demote > 0 ? ` and the bottom ${league.demote} move down` : ''} every Monday at 00:00 UTC. All XP counts: tests, races, lessons and the daily challenge.
-      </p>
+        <p className="lg-rules">
+          {league.promote > 0 ? `The top ${league.promote} move up` : 'Once a group has 3 or more typists, the top ones move up'}
+          {league.demote > 0 ? ` and the bottom ${league.demote} move down` : ''}{league.promote > 0 ? ' every' : '. Leagues reset every'} Monday at 00:00 UTC. All XP counts.
+        </p>
+      </div>
+      <Side tiers={league.tiers} tier={league.tier} />
     </div>
   );
 }

@@ -76,7 +76,7 @@ export function ProfileHero({ user, stats, onCountryChange, onUsernameChange }: 
         <dl className="pf-stats">
           <div><dt>Tests</dt><dd>{(stats?.gamesPlayed ?? 0).toLocaleString()}</dd></div>
           <div><dt>Time typing</dt><dd>{formatClock(stats?.totalDurationSeconds ?? 0)}</dd></div>
-          <div><dt>Avg speed</dt><dd>{Math.round(stats?.averageWpm ?? 0)}<small>wpm</small></dd></div>
+          <div><dt>Avg speed</dt><dd>{(stats?.averageWpm ?? 0).toFixed(2)}<small>wpm</small></dd></div>
           <div><dt>Races won</dt><dd>{stats?.raceStats?.wins ?? 0}</dd></div>
         </dl>
       </div>
@@ -185,7 +185,7 @@ function BestCell({ record, unit }: { record: ModeRecord; unit: string }) {
         <span>{record.target} {unit}</span>
         <b>{Math.round(record.bestWpm)} wpm</b>
         <b>{record.bestAccuracy !== null ? Math.round(record.bestAccuracy) : Math.round(record.averageAccuracy)}% acc</b>
-        <b>{Math.round(record.averageWpm)} avg</b>
+        <b>{record.averageWpm.toFixed(2)} avg</b>
         <b>{record.runs} {record.runs === 1 ? 'run' : 'runs'}</b>
         {record.bestAt && <span>{new Date(record.bestAt).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })}</span>}
       </div>

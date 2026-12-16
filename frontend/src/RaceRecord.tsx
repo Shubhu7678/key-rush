@@ -21,13 +21,13 @@ export function PlaceBadge({ place, large = false }: { place: number | null; lar
   );
 }
 
-function describeMatch(match: RaceMatch) {
+export function describeMatch(match: RaceMatch) {
   if (!match.place) return 'Race finished';
   if (match.place === 1) return match.size && match.size > 1 ? `Won against ${match.size - 1} ${match.size === 2 ? 'racer' : 'racers'}` : 'Won the race';
   return match.size ? `${ordinal(match.place)} of ${match.size}` : `Finished ${ordinal(match.place)}`;
 }
 
-function formatWhen(value: string) {
+export function formatWhen(value: string) {
   const date = new Date(value);
   const days = Math.floor((Date.now() - date.getTime()) / 86400000);
   if (days < 1) return date.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });

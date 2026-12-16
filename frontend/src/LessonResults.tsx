@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowRight, RotateCcw, Sparkles, Swords, TrendingUp, Trophy } from 'lucide-react';
 import { getKeyHint } from './fingers';
@@ -26,6 +26,8 @@ interface LessonResultsProps {
   totalXp: number | null;
   /** Speed tests only: opens the share / challenge dialog. */
   onShare?: () => void;
+  /** Extra detail shown under the score. */
+  children?: ReactNode;
 }
 
 const reducedMotion = () => typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -70,7 +72,7 @@ export function Confetti({ pieces }: { pieces: number }) {
 }
 
 /** Takes over the typing box when a run ends. */
-export default function LessonResults({ lesson, metrics, keyStats, earnedXp, saveMessage, signedIn, onRetry, onNext, onSelectLesson, onShare, seconds, previousBest, totalXp }: LessonResultsProps) {
+export default function LessonResults({ lesson, metrics, keyStats, earnedXp, saveMessage, signedIn, onRetry, onNext, onSelectLesson, onShare, seconds, previousBest, totalXp, children }: LessonResultsProps) {
   const [before] = useState(() => ({ best: previousBest, xp: totalXp }));
   const weakKeys = getWeakKeys(keyStats);
   const nothingTyped = metrics.typedCharacters === 0;
@@ -106,6 +108,8 @@ export default function LessonResults({ lesson, metrics, keyStats, earnedXp, sav
           <div><dt>Time</dt><dd>{seconds}s</dd></div>
         </dl>
       </div>
+
+      {children}
 
       {!nothingTyped && before.best > 0 && (
         <p className={`run-compare ${isRecord ? 'run-compare-up' : ''}`}>

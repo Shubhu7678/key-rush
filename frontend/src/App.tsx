@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperti
 import Logo from './Logo';
 import { Link, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { GoogleLogin, GoogleOAuthProvider } from '@react-oauth/google';
-import { ArrowDownRight, ArrowLeft, ArrowRight, ArrowUpRight, BarChart3, BookOpen, Check, ChevronDown, ChevronRight, Clock3, Eye, EyeOff, CheckCircle2, Flame, Gamepad2, Keyboard, LogOut, Moon, Palette, Quote, RotateCcw, Sun, Type, Play, Shuffle, Trophy, UserRound, X, Zap, Medal, ShieldCheck, CalendarDays, Shield, PanelLeftClose, PanelLeftOpen } from 'lucide-react';
+import { ArrowDownRight, ArrowLeft, ArrowRight, ArrowUpRight, BarChart3, BookOpen, Check, ChevronDown, ChevronRight, Clock3, Eye, EyeOff, CheckCircle2, Flame, Gamepad2, Keyboard, LogOut, Moon, Palette, Quote, RotateCcw, Sun, Type, Play, Shuffle, Trophy, UserRound, X, Zap, Medal, MoreVertical, ShieldCheck, CalendarDays, Shield, PanelLeftClose, PanelLeftOpen } from 'lucide-react';
 import {
   getCurrentAccount,
   getSessions,
@@ -20,6 +20,7 @@ import {
   createChallenge,
 } from './api';
 import { buildLessonPracticeText, lessons, stages } from './lessons';
+import PathKeyboard, { taughtKeys } from './PathKeyboard';
 import { buildActivityGrid, buildModeRecords, calculateKeyStats, recommendLessonForKey } from './keyStats';
 import { calculateMetrics } from './metrics';
 import { buildPracticeText, type QuoteLength, type TypingMode } from './practiceText';
@@ -46,6 +47,7 @@ import { detectCountry } from './countries';
 import KeyboardGuide from './KeyboardGuide';
 import LessonResults from './LessonResults';
 import RecentRuns from './RecentRuns';
+import { FocusHint, FocusHud, FocusStats, RunGraph } from './FocusTest';
 
 type Theme = 'light' | 'dark';
 const colorPalettes = [
@@ -58,7 +60,8 @@ const colorPalettes = [
 type ColorPalette = (typeof colorPalettes)[number]['id'];
 type AuthResult = { token: string; user: Account };
 
-const stageFocus = ['A S D F · J K L ;', 'Q W E R · U I O P', 'Z X C V · B N M', 'Real everyday words', '0–9 and punctuation', 'Full sentences'];
+// short mark and colour for each stage, in stage order
+const stageMarks = [['AS', '#4ade80'], ['QW', 'var(--fill)'], ['ZX', '#38bdf8'], ['Aa', '#a78bfa'], ['12', '#f472b6'], ['¶', '#fb923c']];
 
 function getTypingLineOffset(windowElement: HTMLDivElement | null, copyElement: HTMLDivElement | null) {
   const currentCharacter = copyElement?.querySelector('.character-current') ?? copyElement?.lastElementChild;
@@ -70,7 +73,10 @@ function getTypingLineOffset(windowElement: HTMLDivElement | null, copyElement: 
   const currentLine = Math.round(
     (currentCharacter.getBoundingClientRect().top - copyElement.getBoundingClientRect().top) / lineHeight,
   );
-  return Math.max(0, currentLine - 2) * lineHeight;
+  // Scroll before the reader runs out of text: the cursor stays on the second line (the first in a
+  // two-line box), so there is always a line ahead that they have already seen.
+  const linesShown = Math.round(windowElement.clientHeight / lineHeight);
+  return Math.max(0, currentLine - (linesShown >= 3 ? 1 : 0)) * lineHeight;
 }
 
 export default function App() {
@@ -427,6 +433,16 @@ function PracticeApp({ user, token, online, onSignOut, onCountryChange, onUserna
   const guestPlayedDaily = useMemo(() => !user && getGuestRuns().some((run) => run.dailyDate === new Date().toISOString().slice(0, 10)), [user, location.pathname]);
   const playerLevel = stats ? levelInfo(stats.totalXp) : null;
   const todayKey = new Date().toISOString().slice(0, 10);
+  const page = isStatsPage ? { title: 'My progress', icon: BarChart3, tint: 'stats' }
+    : isDailyPage ? { title: 'Daily challenge', icon: CalendarDays, tint: 'daily' }
+    : isLeaguePage ? { title: 'Weekly league', icon: Shield, tint: 'league' }
+    : isAdminPage ? { title: 'Admin', icon: ShieldCheck, tint: 'other' }
+    : isGameZone ? { title: 'Race online', icon: Gamepad2, tint: 'race' }
+    : isLeaderboardPage ? { title: 'Leaderboard', icon: Medal, tint: 'board' }
+    : profileUsername ? { title: 'Profile', icon: UserRound, tint: 'other' }
+    : challengeCode ? { title: 'Challenge', icon: Trophy, tint: 'race' }
+    : isModesPage ? { title: 'Speed test', icon: Keyboard, tint: 'test' }
+    : { title: 'Learn to type', icon: BookOpen, tint: 'learn' };
   const dailyPending = !(user
     ? sessions.some((session) => session.mode === 'daily' && session.createdAt.slice(0, 10) === todayKey)
     : guestPlayedDaily) && (!user || stats !== null);
@@ -437,9 +453,8 @@ function PracticeApp({ user, token, online, onSignOut, onCountryChange, onUserna
   const completedLessonIds = new Set((stats?.lessonProgress ?? []).map(({ lessonId }) => lessonId));
   const lessonBests = new Map((stats?.lessonProgress ?? []).map(({ lessonId, bestWpm }) => [lessonId, bestWpm]));
   const nextChallenge = lessons.find((item) => !completedLessonIds.has(item.id)) ?? lessons[lessons.length - 1];
-  const todayRuns = stats?.todayRuns ?? 0;
-  const dailyGoal = stats?.dailyGoal ?? 3;
-  const streak = stats?.currentStreak ?? 0;
+  const learnedKeys = new Set(lessons.filter((item) => completedLessonIds.has(item.id)).flatMap((item) => taughtKeys(item.keys)));
+  const nextKeys = taughtKeys(nextChallenge.keys).filter((key) => !learnedKeys.has(key));
   const raceWins = stats?.raceStats?.wins ?? 0;
 
   // A timed passage is thousands of characters long, far more than fits on screen. Draw only up to a
@@ -453,16 +468,27 @@ function PracticeApp({ user, token, online, onSignOut, onCountryChange, onUserna
     return <span className={className} key={`${isModesPage ? 'sentence' : lesson.id}-${index}`}>{character}</span>;
   }), [runText, renderedLength, input, isModesPage, lesson.id]);
 
+  const caret = useRef<HTMLElement>(null);
+  const placeCaret = () => {
+    const current = typingCopy.current?.querySelector<HTMLElement>('.character-current');
+    if (!caret.current || !current) return;
+    caret.current.style.transform = `translate(${current.offsetLeft}px, ${current.offsetTop}px)`;
+    caret.current.style.height = `${current.offsetHeight}px`;
+  };
+
   useLayoutEffect(() => {
     setTypingLineOffset(getTypingLineOffset(typingWindow.current, typingCopy.current));
-  }, [input, runText]);
+    placeCaret();
+  });
 
   useEffect(() => {
     const windowElement = typingWindow.current;
     if (!windowElement) return;
     const observer = new ResizeObserver(() => {
       setTypingLineOffset(getTypingLineOffset(windowElement, typingCopy.current));
+      placeCaret();
     });
+    document.fonts?.ready.then(placeCaret);
     observer.observe(windowElement);
     return () => observer.disconnect();
   }, []);
@@ -571,8 +597,32 @@ function PracticeApp({ user, token, online, onSignOut, onCountryChange, onUserna
     if (shouldFocus) window.setTimeout(() => textInput.current?.focus({ preventScroll: true }), 0);
   }
 
-  // Speed test and lessons wait for Start, so nobody is timed before they are ready.
-  const needsStart = isModesPage || isLearningPage;
+  // Lessons wait for Start, so nobody is timed before their fingers are in place.
+  // The speed test starts its clock on the first keystroke.
+  const needsStart = isLearningPage;
+
+  // With a mouse and keyboard, the test is ready to type the moment the page is.
+  useEffect(() => {
+    if (isModesPage && !isComplete && window.matchMedia?.('(pointer: fine)').matches) textInput.current?.focus({ preventScroll: true });
+  }, [isModesPage, isComplete]);
+
+  // After a click on a setting, typing a letter still goes into the test.
+  useEffect(() => {
+    if (!isModesPage || isComplete || sharingRun) return;
+    function typeAnywhere(event: globalThis.KeyboardEvent) {
+      if (event.key.length !== 1 || event.key === ' ' || event.metaKey || event.ctrlKey || event.altKey) return;
+      const target = event.target as HTMLElement;
+      if (target === document.body || target.closest('.speed-bar button, .speed-bar input[type="checkbox"]')) textInput.current?.focus({ preventScroll: true });
+    }
+    window.addEventListener('keydown', typeAnywhere);
+    return () => window.removeEventListener('keydown', typeAnywhere);
+  }, [isModesPage, isComplete, sharingRun]);
+
+  const isRunning = isModesPage && startedAt !== null && !isComplete;
+  const wordsDone = input.split(' ').length - 1;
+  const modeBest = !isModesPage ? 0 : !user
+    ? guestBest((run) => !run.lessonId.startsWith('lesson-') && run.mode === typingMode && (typingMode === 'time' ? run.timeLimitSeconds === timeLimitSeconds : typingMode === 'words' ? run.wordCount === selectedWordCount : false))
+    : typingMode === 'quote' ? 0 : stats?.modeRecords.find((record) => record.mode === typingMode && record.target === (typingMode === 'time' ? timeLimitSeconds : selectedWordCount))?.bestWpm ?? 0;
 
   function startModePractice() {
     const startTime = Date.now();
@@ -635,11 +685,11 @@ function PracticeApp({ user, token, online, onSignOut, onCountryChange, onUserna
     selectLesson(next.id);
   }
 
-  // The lesson settings menu closes on a tap outside it, or Escape.
+  // The lesson settings and account menus close on a tap outside it, or Escape.
   useEffect(() => {
     const close = (event: Event) => {
       if (event instanceof globalThis.KeyboardEvent && event.key !== 'Escape') return;
-      document.querySelectorAll('details.ln-settings[open]').forEach((menu) => {
+      document.querySelectorAll('details.ln-settings[open], details.player-menu[open]').forEach((menu) => {
         if (event.type === 'keydown' || !menu.contains(event.target as Node)) menu.removeAttribute('open');
       });
     };
@@ -649,11 +699,21 @@ function PracticeApp({ user, token, online, onSignOut, onCountryChange, onUserna
   }, []);
 
   function handleTypingKey(event: KeyboardEvent<HTMLTextAreaElement>) {
+    if (isModesPage && event.key === 'Tab' && !event.shiftKey && startedAt === null) {
+      event.preventDefault();
+      startNewSentence();
+      return;
+    }
+    // Escape restarts a run; before one starts it leaves the text, so keyboard users can move on.
+    if (isModesPage && event.key === 'Escape' && startedAt !== null) {
+      resetPractice(selectedId, false, false);
+      return;
+    }
     if (event.key === 'Escape') textInput.current?.blur();
   }
 
   return (
-    <div className={`app-shell ${navCollapsed ? 'nav-collapsed' : ''}`}>
+    <div className={`app-shell ${navCollapsed ? 'nav-collapsed' : ''} ${isRunning ? 'fx-running' : ''}`}>
       <aside className="sidebar">
         <div className="sidebar-top">
           <Link className="brand" to="/" aria-label="KeyRush home">
@@ -708,18 +768,19 @@ function PracticeApp({ user, token, online, onSignOut, onCountryChange, onUserna
           {user ? (
             <div className="player-card">
               <Link className="player-top" to={user.username ? `/u/${user.username}` : '/stats'} title="View your profile">
-                <span className="player-avatar" style={{ ['--level' as string]: `${(playerLevel?.fraction ?? 0) * 360}deg` }}>
-                  <span>{user.name.trim().charAt(0).toUpperCase()}</span>
+                <span className="player-avatar" aria-hidden="true">{user.name.trim().charAt(0).toUpperCase()}</span>
+                <span className="player-who">
+                  <strong title={user.name}>{user.name}</strong>
+                  <span>{playerLevel ? `Level ${playerLevel.level} · ${playerLevel.toNext} XP to go` : 'Signed in'}</span>
                 </span>
-                <span className="player-who"><strong title={user.name}>{user.name}</strong><span>{playerLevel ? `Level ${playerLevel.level} · ${playerLevel.toNext} XP to go` : 'Signed in'}</span></span>
               </Link>
-              <div className="player-foot">
-                <span className={`player-streak ${streak > 0 ? 'player-streak-on' : ''}`} title="Days in a row with practice"><Flame size={14} />{streak}</span>
-                <span className="player-goal" title={todayRuns >= dailyGoal ? 'Daily goal done' : `${todayRuns} of ${dailyGoal} runs today`}>
-                  {Array.from({ length: dailyGoal }, (_, index) => <i key={index} className={index < todayRuns ? 'player-goal-done' : ''} />)}
-                </span>
-                <button className="player-out" onClick={onSignOut} aria-label="Sign out" title="Sign out"><LogOut size={15} /></button>
-              </div>
+              <details className="player-menu">
+                <summary aria-label="Account menu" title="Account menu"><MoreVertical size={15} aria-hidden="true" /></summary>
+                <div className="player-pop" onClick={(event) => event.currentTarget.parentElement?.removeAttribute('open')}>
+                  <Link to={user.username ? `/u/${user.username}` : '/stats'}><UserRound size={15} aria-hidden="true" />View profile</Link>
+                  <button type="button" className="player-signout" onClick={onSignOut}><LogOut size={15} aria-hidden="true" />Sign out</button>
+                </div>
+              </details>
             </div>
           ) : (
             <div className="account-card account-card-guest">
@@ -745,43 +806,36 @@ function PracticeApp({ user, token, online, onSignOut, onCountryChange, onUserna
           <div className="lesson-panel-heading">
             <div><span className="lesson-panel-kicker">{isModesPage ? 'TYPING MODES' : 'BEGINNER LEARNING'}</span><strong>{isModesPage ? 'Practice setup' : 'Your path'}</strong></div>
             {isModesPage && <span className="lesson-panel-total">03 MODES</span>}
+            {isLearningPage && <span className="path-percent" title={`${completedLessonIds.size} of ${lessons.length} lessons complete`}>{Math.round((completedLessonIds.size / lessons.length) * 100)}%</span>}
           </div>
           {isLearningPage && <>
-          <div className="path-progress" role="img" aria-label={`${completedLessonIds.size} of ${lessons.length} lessons complete`}>
-            <p><span><strong>{completedLessonIds.size}</strong> of {lessons.length} lessons</span><b>{Math.round((completedLessonIds.size / Math.max(lessons.length, 1)) * 100)}%</b></p>
-            {/* one tick per lesson, gapped by stage */}
-            <div className="path-ticks">
-              {groups.map((group) => {
-                const stage = lessons.filter((item) => item.group === group);
-                return <span key={group} style={{ flexGrow: stage.length }}>{stage.map((item) => <i key={item.id} className={completedLessonIds.has(item.id) ? 'path-tick-done' : ''} style={{ '--i': item.number } as CSSProperties} />)}</span>;
-              })}
-            </div>
-          </div>
-          {selectedId !== nextChallenge.id && (
-            <button className="next-challenge" onClick={beginNextChallenge}>
-              <i aria-hidden="true"><Play size={13} fill="currentColor" /></i>
-              <small>{completedLessonIds.size === lessons.length ? 'Replay' : completedLessonIds.size > 0 ? 'Up next' : 'Start here'}</small>
-              <span>{nextChallenge.title}</span>
-            </button>
-          )}
+          <p className="path-summary">
+            {learnedKeys.size > 0 ? `${learnedKeys.size} keys learned.` : 'No keys learned yet.'}
+            {completedLessonIds.size < lessons.length && <> {learnedKeys.size > 0 ? 'Next' : 'Start with'}: {nextKeys.length > 0 ? nextKeys.join(' ') : nextChallenge.title}</>}
+          </p>
+          <PathKeyboard learned={learnedKeys} next={new Set(nextKeys)} />
+          <button className="next-challenge" onClick={beginNextChallenge}>
+            <i aria-hidden="true"><Play size={13} fill="currentColor" /></i>
+            <small>{completedLessonIds.size === lessons.length ? 'Replay' : completedLessonIds.size > 0 ? 'Continue' : 'Start here'}</small>
+            <span>{nextChallenge.title}</span>
+          </button>
           <div className="lesson-nav">
             {groups.map((group, groupIndex) => {
               const stageLessons = lessons.filter((item) => item.group === group);
               const stageCompleted = stageLessons.filter((item) => completedLessonIds.has(item.id)).length;
               const isOpen = openStage === group;
+              const stageDone = stageCompleted === stageLessons.length;
+              const isNext = !stageDone && nextChallenge.group === group;
               return (
-                <section className={`lesson-group ${isOpen ? 'lesson-group-open' : ''} ${stageCompleted === stageLessons.length ? 'lesson-group-done' : ''}`} style={{ '--i': groupIndex } as CSSProperties} key={group}>
+                <section className={`lesson-group ${isOpen ? 'lesson-group-open' : ''} ${stageDone ? 'lesson-group-done' : ''} ${isNext ? 'lesson-group-next' : ''}`} style={{ '--i': groupIndex, '--stage-color': stageDone ? '#4ade80' : stageMarks[groupIndex][1], '--done': `${(stageCompleted / stageLessons.length) * 360}deg` } as CSSProperties} key={group}>
                   <button className="stage-toggle" aria-expanded={isOpen} onClick={() => setOpenStage(isOpen ? '' : group)}>
+                    <span className="stage-ring" aria-hidden="true"><b>{stageDone ? <Check size={15} strokeWidth={3} /> : stageMarks[groupIndex][0]}</b></span>
                     <span className="stage-toggle-name">
                       <span>{group.replace(/^Stage \d+: /, '')}</span>
-                      {stageFocus[groupIndex].includes(' · ')
-                        ? <small className="stage-keys">{stageFocus[groupIndex].split(' · ').map((hand) => <span key={hand}>{hand.split(' ').map((key) => <kbd key={key}>{key}</kbd>)}</span>)}</small>
-                        : <small>{stageFocus[groupIndex]}</small>}
+                      <small>{stageCompleted} of {stageLessons.length} lessons</small>
                     </span>
-                    <span className="stage-progress-label" aria-label={`${stageCompleted} of ${stageLessons.length} lessons complete`}>{stageCompleted === stageLessons.length ? <Check size={14} aria-hidden="true" /> : `${stageCompleted}/${stageLessons.length}`}
-                    </span>
+                    {stageDone ? <span className="stage-tag">Mastered</span> : isNext && <span className="stage-tag">Up next</span>}
                     <ChevronRight size={14} className="stage-chevron" />
-                    <span className="stage-meter" aria-hidden="true"><i style={{ width: `${(stageCompleted / stageLessons.length) * 100}%` }} /></span>
                   </button>
                   {isOpen && <div className="stage-lessons">
                     {stageLessons.map((item, lessonIndex) => {
@@ -831,11 +885,21 @@ function PracticeApp({ user, token, online, onSignOut, onCountryChange, onUserna
             {isLearningPage && <button className="mobile-menu-button icon-button" onClick={() => setMobileMenuOpen((open) => !open)} aria-label={mobileMenuOpen ? 'Close menu' : 'Open lesson menu'}>
               {mobileMenuOpen ? <X size={19} /> : <Keyboard size={19} />}
             </button>}
-            <span className="breadcrumb">Studio <ChevronRight size={14} /> <strong>{isStatsPage ? 'My progress' : isDailyPage ? 'Daily challenge' : isLeaguePage ? 'League' : isAdminPage ? 'Admin' : isGameZone ? 'Race online' : isLeaderboardPage ? 'Leaderboard' : profileUsername ? 'Profile' : challengeCode ? 'Challenge' : isModesPage ? 'Speed test' : 'Learn to type'}</strong></span>
+            <span className="tb-title" style={{ '--tint': `var(--tint-${page.tint})` } as CSSProperties}>
+              <span aria-hidden="true"><page.icon size={16} /></span>
+              <strong>{page.title}</strong>
+            </span>
           </div>
           <div className="topbar-right">
             {online !== null && <span className="online-count" title="People using KeyRush right now, guests included"><span aria-hidden="true" />{online.toLocaleString()} online</span>}
-            <span className="daily-mark"><Flame size={13} fill="currentColor" /> DAILY PRACTICE</span>
+            {stats ? (
+              <Link className="tb-today" to="/stats" title={`${stats.currentStreak} day streak. ${stats.todayRuns >= stats.dailyGoal ? 'Daily goal done' : `${stats.todayRuns} of ${stats.dailyGoal} runs today`}.`}>
+                <span className={stats.currentStreak > 0 ? 'tb-hot' : ''}><Flame size={14} aria-hidden="true" /><b>{stats.currentStreak}</b><span className="visually-hidden"> day streak</span></span>
+                <span className={stats.todayRuns >= stats.dailyGoal ? 'tb-done' : ''}>{stats.todayRuns >= stats.dailyGoal && <Check size={14} aria-hidden="true" />}<b>{Math.min(stats.todayRuns, stats.dailyGoal)}/{stats.dailyGoal}</b> today</span>
+              </Link>
+            ) : dailyPending && !isDailyPage && (
+              <Link className="tb-today tb-cta" to="/daily"><CalendarDays size={14} aria-hidden="true" /> Play today’s challenge</Link>
+            )}
             <ColorThemePicker palette={palette} onPaletteChange={onPaletteChange} />
             <button className="icon-button theme-switch" onClick={onToggleTheme} aria-label={`Switch to ${theme === 'light' ? 'dark' : 'light'} mode`} title="Change appearance">
               {theme === 'light' ? <Moon size={18} /> : <Sun size={18} />}
@@ -945,7 +1009,15 @@ function PracticeApp({ user, token, online, onSignOut, onCountryChange, onUserna
               </div>
           </section>}
           <section className={`practice-board practice-board-learning ${isModesPage ? 'practice-board-modes' : ''} ${isComplete ? 'practice-board-done' : ''}`} aria-label="Typing practice">
-            {(isModesPage || startedAt !== null || isComplete) && <div className="board-topline">
+            {isModesPage && !isComplete && <FocusHud
+              running={isRunning}
+              big={typingMode === 'time' ? remainingSeconds : wordsDone}
+              unit={typingMode === 'time' ? 'sec' : `of ${runText.split(' ').length} words`}
+              wpm={metrics.wpm}
+              accuracy={metrics.accuracy}
+              best={modeBest}
+            />}
+            {!isModesPage && (startedAt !== null || isComplete) && <div className="board-topline">
               <dl className="live-stats" aria-label="Live typing results">
                 <div><dt>Speed</dt><dd>{Math.round(metrics.wpm)}<small>WPM</small></dd></div>
                 <div><dt>Accuracy</dt><dd>{metrics.accuracy}<small>%</small></dd></div>
@@ -960,10 +1032,11 @@ function PracticeApp({ user, token, online, onSignOut, onCountryChange, onUserna
             <div className={`typing-stage ${isFocused ? 'typing-stage-focused' : ''} ${isComplete ? 'typing-stage-complete' : ''}`} onClick={() => textInput.current?.focus({ preventScroll: true })}>
               <div className="typing-window" ref={typingWindow} aria-hidden="true">
                 <div className="typing-copy" ref={typingCopy} style={{ transform: `translateY(-${typingLineOffset}px)` }}>
+                  {isModesPage && <i className="fx-caret" ref={caret} />}
                   {characterSpans}
                 </div>
               </div>
-              {(isModesPage || isLearningPage) && startedAt === null && !isComplete && (
+              {isLearningPage && startedAt === null && !isComplete && (
                 <div className="mode-start-controls" role={countdownSeconds === null ? 'group' : 'timer'} aria-live="polite">
                   {countdownSeconds === null ? (
                     <>
@@ -1001,11 +1074,12 @@ function PracticeApp({ user, token, online, onSignOut, onCountryChange, onUserna
                 disabled={isComplete || (needsStart && startedAt === null)}
                 rows={1}
               />
-              <div className={`stage-prompt ${input || isFocused || (needsStart && startedAt === null) ? 'stage-prompt-hidden' : ''}`} aria-hidden={Boolean(input || isFocused || (needsStart && startedAt === null))}>
+              <div className={`stage-prompt ${isModesPage || input || isFocused || (needsStart && startedAt === null) ? 'stage-prompt-hidden' : ''}`} aria-hidden={Boolean(input || isFocused || (needsStart && startedAt === null))}>
                 <span className="prompt-key">A</span><span>Start typing to begin</span><ArrowDownRight size={15} />
               </div>
             </div>
             {isLearningPage && !isComplete && <KeyboardGuide character={runText[input.length] ?? ''} showNumbers={/\d/.test(runText)} lessonKeys={lessonKeys} resting={startedAt === null} />}
+            {isModesPage && !isComplete && <FocusHint running={isRunning} onNewText={() => { startNewSentence(); textInput.current?.focus({ preventScroll: true }); }} onRestart={() => resetPractice()} />}
             {isComplete && <LessonResults
               seconds={elapsedSeconds}
               previousBest={!user
@@ -1026,7 +1100,7 @@ function PracticeApp({ user, token, online, onSignOut, onCountryChange, onUserna
               onNext={isModesPage ? () => startNewSentence() : advanceLesson}
               onSelectLesson={selectLesson}
               onShare={isModesPage && metrics.typedCharacters > 0 ? () => setSharingRun(true) : undefined}
-            />}
+            >{isModesPage && <RunGraph samples={runSamples.current} seconds={elapsedSeconds} />}</LessonResults>}
             {sharingRun && (
               <ShareDialog
                 name={user?.name ?? 'A KeyRush typist'}
@@ -1049,6 +1123,7 @@ function PracticeApp({ user, token, online, onSignOut, onCountryChange, onUserna
           </section>
 
 
+          {isModesPage && !isComplete && <FocusStats stats={stats} signedIn={Boolean(user)} mode={typingMode} target={typingMode === 'time' ? timeLimitSeconds : selectedWordCount} />}
           {!isLearningPage && <RecentRuns sessions={sessions} signedIn={Boolean(user)} />}
           {!isLearningPage && <footer className="studio-footer"><span>KEYRUSH <i>©</i> 2025</span><span>LESS PRESSURE. MORE PROGRESS.</span><button onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}>BACK TO TOP <ArrowUpRight size={13} /></button></footer>}
           </>

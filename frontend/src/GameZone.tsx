@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
-import { ArrowLeft, ArrowRight, Clock3, Eye, Flag, LoaderCircle, RotateCcw, Swords, Trophy, Zap } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Clock3, Eye, Flag, LoaderCircle, RotateCcw, Swords, Trophy, Zap, Flame } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { createChallenge, getRace, joinRace, saveSession, updateRaceProgress, type RaceState, type RaceStats } from './api';
 import { calculateMetrics } from './metrics';
@@ -7,7 +7,7 @@ import { calculateKeyStats } from './keyStats';
 import RaceCar from './RaceCar';
 import { Confetti } from './LessonResults';
 import { addGuestRun } from './guestRuns';
-import { MatchList, ordinal, PlaceBadge, winRate } from './RaceRecord';
+import { describeMatch, formatWhen, ordinal, PlaceBadge, winRate } from './RaceRecord';
 import { addSample, buildChallengeRun, type Sample } from './recording';
 import ShareDialog from './ShareDialog';
 
@@ -199,6 +199,8 @@ export default function GameZone({ playerName, token, country, raceStats, onExit
 
   if (!race) {
     const hasRecord = Boolean(token && raceStats && raceStats.races > 0);
+    const recent = raceStats?.recent.slice(0, 5) ?? [];
+    const topSpeed = Math.max(1, ...recent.map((match) => match.wpm));
     return (
       <div className="game-zone lobby">
         <section className="rl-hero">
@@ -236,14 +238,34 @@ export default function GameZone({ playerName, token, country, raceStats, onExit
             </div>
             {hasRecord && raceStats ? (
               <>
-                <div className="rl-stats">
-                  <div className="rl-stat rl-stat-wins"><Trophy size={20} aria-hidden="true" /><strong>{raceStats.wins}</strong><span>{raceStats.wins === 1 ? 'win' : 'wins'}</span></div>
-                  <div className="rl-stat"><strong>{raceStats.races}</strong><span>races</span></div>
-                  <div className="rl-stat"><strong>{winRate(raceStats)}%</strong><span>win rate</span></div>
-                  <div className="rl-stat"><strong>{raceStats.currentWinStreak}</strong><span>win streak</span></div>
-                  <div className="rl-stat"><strong>{Math.round(raceStats.bestWpm)}</strong><span>best WPM</span></div>
+                <div className="rc-summary">
+                  <div className="rc-wins">
+                    <span className="rc-ring" style={{ ['--share' as string]: `${winRate(raceStats) * 3.6}deg` }} role="img" aria-label={`${winRate(raceStats)}% win rate`}>
+                      <b>{winRate(raceStats)}<small>%</small></b>
+                    </span>
+                    <div>
+                      <strong>{raceStats.wins} {raceStats.wins === 1 ? 'win' : 'wins'}</strong>
+                      <span>from {raceStats.races} {raceStats.races === 1 ? 'race' : 'races'}</span>
+                      {/* older races have no saved place, so the rate covers fewer races than the total */}
+                      {raceStats.rankedRaces < raceStats.races && <small>Rate counts the {raceStats.rankedRaces} with a saved place</small>}
+                    </div>
+                  </div>
+                  <dl className="rc-facts">
+                    <div><dd><Flame size={17} aria-hidden="true" />{raceStats.currentWinStreak}</dd><dt>win streak</dt></div>
+                    <div><dd>{Math.round(raceStats.bestWpm)}</dd><dt>best WPM</dt></div>
+                  </dl>
                 </div>
-                <MatchList matches={raceStats.recent} limit={5} />
+                <ol className="rc-list">
+                  {recent.map((match) => (
+                    <li className={match.wpm === topSpeed ? 'rc-top' : ''} key={match.id}>
+                      <PlaceBadge place={match.place} />
+                      <span className="rc-what"><b>{describeMatch(match)}</b><small><time dateTime={match.createdAt}>{formatWhen(match.createdAt)}</time> · {Math.round(match.accuracy)}% accuracy</small></span>
+                      <span className="rc-bar" aria-hidden="true"><i style={{ width: `${(match.wpm / topSpeed) * 100}%` }} /></span>
+                      <span className="rc-speed"><strong>{Math.round(match.wpm)}</strong> WPM</span>
+                      <span className="rc-xp">+{match.xpEarned} XP</span>
+                    </li>
+                  ))}
+                </ol>
               </>
             ) : (
               <div className="lobby-record-empty">
@@ -260,16 +282,18 @@ export default function GameZone({ playerName, token, country, raceStats, onExit
           <aside className="rl-side">
             <section className="pg-card" aria-label="How to win">
               <div className="pg-card-head"><h2>How to win</h2></div>
-              <ol className="rl-steps">
-                <li><span><Eye size={16} /></span><div><strong>Read ahead</strong><p>You get the text during a 5-second countdown.</p></div></li>
-                <li><span><Zap size={16} /></span><div><strong>Type it exactly</strong><p>Wrong letters don’t move your car.</p></div></li>
-                <li><span><Flag size={16} /></span><div><strong>Cross the line</strong><p>If nobody else is online, bots join in seconds.</p></div></li>
+              <ol className="rc-steps">
+                <li><span><Eye size={15} /></span><div><strong>Read ahead</strong><p>You get the text during a 5-second countdown.</p></div></li>
+                <li><span><Zap size={15} /></span><div><strong>Type it exactly</strong><p>Wrong letters don’t move your car.</p></div></li>
+                <li><span><Flag size={15} /></span><div><strong>Cross the line</strong><p>If nobody else is online, bots join in seconds.</p></div></li>
               </ol>
             </section>
-            <section className="pg-card rl-rewards" aria-label="Rewards">
+            <section className="pg-card" aria-label="Rewards">
               <div className="pg-card-head"><h2>Rewards</h2></div>
-              <p><PlaceBadge place={1} /> <strong>+15 bonus XP</strong></p>
-              <p><PlaceBadge place={2} /> <strong>+5 bonus XP</strong></p>
+              <div className="rc-rewards">
+                <p className="rc-first"><PlaceBadge place={1} /><strong>+15</strong><small>bonus XP</small></p>
+                <p><PlaceBadge place={2} /><strong>+5</strong><small>bonus XP</small></p>
+              </div>
               <Link to="/league" className="lobby-record-link">Race XP counts in your league <ArrowRight size={14} /></Link>
             </section>
           </aside>

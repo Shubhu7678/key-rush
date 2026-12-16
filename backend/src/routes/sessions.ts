@@ -235,7 +235,7 @@ router.get('/stats', async (request: AuthRequest, response) => {
     stats: {
       gamesPlayed: summary?.gamesPlayed ?? 0,
       totalDurationSeconds: summary?.totalDurationSeconds ?? 0,
-      averageWpm: Math.round((summary?.averageWpm ?? 0) * 10) / 10,
+      averageWpm: Math.round((summary?.averageWpm ?? 0) * 100) / 100,
       bestWpm: summary?.bestWpm ?? 0,
       averageAccuracy: Math.round((summary?.averageAccuracy ?? 0) * 10) / 10,
       totalMistakes: summary?.totalMistakes ?? 0,
@@ -254,7 +254,7 @@ router.get('/stats', async (request: AuthRequest, response) => {
         mode: record._id.mode,
         target: record._id.target,
         runs: record.runs,
-        averageWpm: Math.round(record.averageWpm * 10) / 10,
+        averageWpm: Math.round(record.averageWpm * 100) / 100,
         bestWpm: record.bestWpm,
         bestAccuracy: record.bestAccuracy,
         bestAt: record.bestAt,

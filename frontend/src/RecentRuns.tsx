@@ -1,3 +1,4 @@
+import { useState, type CSSProperties } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowRight, CalendarDays, Gamepad2, GraduationCap, Keyboard, Quote, Timer, Type } from 'lucide-react';
 import type { SavedSession } from './api';
@@ -5,18 +6,22 @@ import { lessons } from './lessons';
 import { ordinal } from './RaceRecord';
 
 const kinds = {
-  race: { icon: Gamepad2, label: 'Race' },
-  daily: { icon: CalendarDays, label: 'Daily' },
-  time: { icon: Timer, label: 'Timed test' },
-  words: { icon: Type, label: 'Words' },
-  quote: { icon: Quote, label: 'Quote' },
-  lesson: { icon: GraduationCap, label: 'Lesson' },
+  race: { icon: Gamepad2 },
+  daily: { icon: CalendarDays },
+  time: { icon: Timer },
+  words: { icon: Type },
+  quote: { icon: Quote },
+  lesson: { icon: GraduationCap },
 };
 
-function runTitle(session: SavedSession) {
+/** What was played, in a few words: the thing that makes two speeds comparable. */
+function runName(session: SavedSession) {
   if (session.mode === 'daily') return 'Daily challenge';
-  if (session.mode === 'race') return session.racePlace ? `${ordinal(session.racePlace)} place${session.raceSize ? ` of ${session.raceSize}` : ''}` : 'Race online';
-  return session.sentence || lessons.find((item) => item.id === session.lessonId)?.title || session.lessonId;
+  if (session.mode === 'race') return session.racePlace ? `Race · ${ordinal(session.racePlace)} place` : 'Race';
+  if (session.mode === 'lesson' || session.lessonId.startsWith('lesson-')) return lessons.find((item) => item.id === session.lessonId)?.title ?? 'Lesson';
+  if (session.mode === 'time') return `${session.timeLimitSeconds} second test`;
+  if (session.mode === 'words') return `${session.wordCount} word test`;
+  return `${session.quoteLength[0].toUpperCase()}${session.quoteLength.slice(1)} quote`;
 }
 
 function when(value: string) {
@@ -26,52 +31,59 @@ function when(value: string) {
     : date.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
 }
 
-/** Speed over the latest runs, oldest on the left. */
-function Trend({ speeds }: { speeds: number[] }) {
-  const low = Math.min(...speeds);
-  const span = Math.max(...speeds) - low || 1;
-  const points = speeds.map((wpm, index) => `${(index / (speeds.length - 1)) * 116 + 2},${30 - ((wpm - low) / span) * 26}`);
-  const [endX, endY] = points[points.length - 1].split(',');
-  return (
-    <svg className="rr-trend" viewBox="0 0 120 34" width="120" height="34" aria-hidden="true">
-      <polyline points={points.join(' ')} pathLength={1} />
-      <circle cx={endX} cy={endY} r="2.6" />
-    </svg>
-  );
-}
-
 export default function RecentRuns({ sessions, signedIn }: { sessions: SavedSession[]; signedIn: boolean }) {
   const recent = sessions.slice(0, 20);
-  const average = recent.length ? Math.round(recent.reduce((sum, run) => sum + run.wpm, 0) / recent.length) : 0;
+  const average = recent.length ? recent.reduce((sum, run) => sum + run.wpm, 0) / recent.length : 0;
+  const top = Math.max(1, ...recent.map((run) => run.wpm));
+  // The bar under the pointer; its details replace the summary line.
+  const [picked, setPicked] = useState<SavedSession | null>(null);
 
   return (
     <section className="rr" aria-labelledby="rr-title">
       <header className="rr-head">
-        <div>
-          <h2 id="rr-title">Recent runs</h2>
-          <p>{recent.length > 1 ? `${average} WPM average over your last ${recent.length}` : 'A little better, each time.'}</p>
-        </div>
-        {recent.length > 1 && <Trend speeds={recent.map((run) => run.wpm).reverse()} />}
+        <h2 id="rr-title">Recent runs</h2>
         {signedIn
           ? <Link to="/stats" className="rr-all">View all <ArrowRight size={14} aria-hidden="true" /></Link>
           : <Link to="/signup" className="rr-all">Save your progress <ArrowRight size={14} aria-hidden="true" /></Link>}
       </header>
+
+      {recent.length > 1 && (
+        <figure className="rr-chart">
+          <div className="rr-bars" onMouseLeave={() => setPicked(null)} aria-hidden="true">
+            <span className="rr-average" style={{ bottom: `${(average / top) * 100}%` }} />
+            {[...recent].reverse().map((run, index) => (
+              <i key={run._id} className={picked?._id === run._id ? 'rr-picked' : ''} style={{ height: `${(run.wpm / top) * 100}%`, '--i': index } as CSSProperties} onMouseEnter={() => setPicked(run)} />
+            ))}
+          </div>
+          <figcaption>
+            {picked
+              ? <><b>{Math.round(picked.wpm)} WPM</b> · {runName(picked)} · {when(picked.createdAt)}</>
+              : <>Last {recent.length} runs, oldest first. The dashed line is your average, <b>{average.toFixed(2)} WPM</b>.</>}
+          </figcaption>
+        </figure>
+      )}
+
       {sessions.length > 0 ? (
         <ol className="rr-list">
           {sessions.slice(0, 3).map((session) => {
-            const { icon: Icon, label } = kinds[session.mode] ?? kinds.lesson;
+            const { icon: Icon } = kinds[session.mode] ?? kinds.lesson;
+            const change = Math.round(session.wpm) - Math.round(average);
             return (
               <li key={session._id}>
-                <span className="rr-icon"><Icon size={17} aria-hidden="true" /></span>
-                <span className="rr-what">
-                  <strong title={runTitle(session)}>{runTitle(session)}</strong>
-                  <small>{label} · {when(session.createdAt)}</small>
-                </span>
-                <span className="rr-accuracy">
-                  <b>{session.accuracy}%</b>
-                  <small>{session.mistakes === 0 ? 'No mistakes' : `${session.mistakes} ${session.mistakes === 1 ? 'mistake' : 'mistakes'}`}</small>
-                </span>
                 <span className="rr-speed"><b>{Math.round(session.wpm)}</b><small>WPM</small></span>
+                <span className="rr-what">
+                  <strong><Icon size={14} aria-hidden="true" />{runName(session)}</strong>
+                  {session.sentence && <small title={session.sentence}>{session.sentence}</small>}
+                </span>
+                {recent.length > 1 && (
+                  <span className={`rr-change ${change > 0 ? 'rr-up' : change < 0 ? 'rr-down' : ''}`} title="Compared with your recent average">
+                    {change > 0 ? `▲ ${change}` : change < 0 ? `▼ ${-change}` : 'average'}
+                  </span>
+                )}
+                <span className="rr-meta">
+                  <b>{session.accuracy}%</b>
+                  <small>{when(session.createdAt)}</small>
+                </span>
               </li>
             );
           })}
