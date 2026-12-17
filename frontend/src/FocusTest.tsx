@@ -1,4 +1,4 @@
-import { RotateCcw, Trophy } from 'lucide-react';
+import { Play, RotateCcw, Trophy } from 'lucide-react';
 import type { UserStats } from './api';
 import { getGuestRuns } from './guestRuns';
 import type { Sample } from './recording';
@@ -39,7 +39,7 @@ export function FocusHint({ running, onNewText, onRestart }: { running: boolean;
 }
 
 /** Lifetime numbers under the test: from the account, or from this browser for a guest. */
-export function FocusStats({ stats, signedIn, mode, target }: { stats: UserStats | null; signedIn: boolean; mode: string; target: number }) {
+export function FocusStats({ stats, signedIn, mode, target, onStart }: { stats: UserStats | null; signedIn: boolean; mode: string; target: number; onStart: () => void }) {
   const runs = signedIn ? [] : getGuestRuns();
   const tests = signedIn ? stats?.gamesPlayed ?? 0 : runs.length;
   if (!tests) return null;
@@ -49,14 +49,46 @@ export function FocusStats({ stats, signedIn, mode, target }: { stats: UserStats
   const here = signedIn
     ? stats?.modeRecords.find((record) => record.mode === mode && record.target === target)?.averageWpm
     : matching.length ? matching.reduce((sum, run) => sum + run.wpm, 0) / matching.length : undefined;
-  const items = [
-    ['best', Math.round(signedIn ? stats?.bestWpm ?? 0 : Math.max(...runs.map((run) => run.wpm)))],
-    ...(mode === 'quote' ? [] : [[mode === 'time' ? `${target}s average` : `${target}-word average`, here === undefined ? '–' : here.toFixed(2)]]),
-    ['overall average', (signedIn ? stats?.averageWpm ?? 0 : mean('wpm')).toFixed(2)],
-    ['accuracy', `${Math.round(signedIn ? stats?.averageAccuracy ?? 0 : mean('accuracy'))}%`],
+  const best = Math.round(signedIn ? stats?.bestWpm ?? 0 : Math.max(...runs.map((run) => run.wpm)));
+  const overall = signedIn ? stats?.averageWpm ?? 0 : mean('wpm');
+  const accuracy = Math.round(signedIn ? stats?.averageAccuracy ?? 0 : mean('accuracy'));
+  // Quotes have no length, so the overall average takes the lead there.
+  const byLength = mode !== 'quote';
+  const lead = byLength ? here : overall;
+  const label = !byLength ? 'Overall average' : mode === 'time' ? `${target}s average` : `${target}-word average`;
+  // Rounded first, so the difference always agrees with the two numbers on screen.
+  const gap = byLength && lead !== undefined ? Number(lead.toFixed(2)) - Number(overall.toFixed(2)) : 0;
+  const shown = lead === undefined ? undefined : Number(lead.toFixed(2));
+  const [whole, decimals] = shown === undefined ? ['–', ''] : shown.toFixed(2).split('.');
+  // The next round five above the average, and how far into the last five you are.
+  const goal = shown === undefined ? 0 : (Math.floor(shown / 5) + 1) * 5;
+  const filled = shown === undefined ? 0 : ((shown - (goal - 5)) / 5) * 100;
+  const rest = [
+    ['best', best],
+    ...(byLength ? [['overall', overall.toFixed(2)]] : []),
+    ['accuracy', `${accuracy}%`],
     ['tests', tests.toLocaleString()],
   ];
-  return <dl className="fx-stats">{items.map(([label, value]) => <div key={label}><dd>{value}</dd><dt>{label}</dt></div>)}</dl>;
+  return (
+    <section className="fx-stats" aria-label="Your numbers">
+      <div className="fx-average">
+        <p>{label}</p>
+        <p className="fx-value">{whole}{decimals && <small>.{decimals}</small>}<em>wpm</em></p>
+      </div>
+      <div className="fx-goal">
+        {shown === undefined ? <p>Finish one run to set your average.</p> : <>
+          <p><span>Next target <b>{goal}</b></span><span>{(goal - shown).toFixed(2)} to go</span></p>
+          <div className="fx-meter" aria-hidden="true"><i style={{ width: `${filled}%` }} /></div>
+          <p>Beat {shown.toFixed(2)} to raise your average</p>
+        </>}
+      </div>
+      <button type="button" onClick={onStart}><Play size={13} aria-hidden="true" /> {shown === undefined ? 'Start' : 'Play again'}</button>
+      <dl className="fx-rest">
+        {Math.abs(gap) >= 0.005 && <div><dt>vs overall</dt><dd>{gap > 0 ? '+' : '−'}{Math.abs(gap).toFixed(2)}</dd></div>}
+        {rest.map(([name, value]) => <div key={name}><dt>{name}</dt><dd>{value}</dd></div>)}
+      </dl>
+    </section>
+  );
 }
 
 /** Speed over the course of one run, from the keystroke recording. */

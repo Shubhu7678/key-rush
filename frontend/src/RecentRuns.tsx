@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowRight, CalendarDays, Gamepad2, GraduationCap, Keyboard, Quote, Timer, Type } from 'lucide-react';
 import type { SavedSession } from './api';
+import { getGuestRuns } from './guestRuns';
 import { lessons } from './lessons';
 import { ordinal } from './RaceRecord';
 
@@ -67,7 +68,9 @@ function CountUp({ value, run, decimals = 0 }: { value: number; run: boolean; de
 const mean = (runs: SavedSession[]) => runs.reduce((sum, run) => sum + run.wpm, 0) / runs.length;
 
 export default function RecentRuns({ sessions, signedIn }: { sessions: SavedSession[]; signedIn: boolean }) {
-  const recent = sessions.slice(0, 20);
+  // A guest's runs live in this browser, oldest first; the account's arrive newest first.
+  const list: SavedSession[] = signedIn ? sessions : getGuestRuns().reverse().map((run) => ({ ...run, _id: run.playedAt, createdAt: run.playedAt }));
+  const recent = list.slice(0, 20);
   const average = recent.length ? mean(recent) : 0;
   const top = Math.max(1, ...recent.map((run) => run.wpm));
   const oldestFirst = [...recent].reverse();
@@ -115,9 +118,9 @@ export default function RecentRuns({ sessions, signedIn }: { sessions: SavedSess
         </figure>
       )}
 
-      {sessions.length > 0 ? (
+      {list.length > 0 ? (
         <ol className="rr-list">
-          {sessions.slice(0, 3).map((session, row) => {
+          {list.slice(0, 3).map((session, row) => {
             const { icon: Icon } = kinds[session.mode] ?? kinds.lesson;
             const change = Math.round(session.wpm) - Math.round(average);
             return (
@@ -141,7 +144,7 @@ export default function RecentRuns({ sessions, signedIn }: { sessions: SavedSess
           })}
         </ol>
       ) : (
-        <p className="rr-empty"><Keyboard size={18} aria-hidden="true" />{signedIn ? 'Finish your first test and your results will land here.' : 'Your first run is waiting. Sign in to keep your progress.'}</p>
+        <p className="rr-empty"><Keyboard size={18} aria-hidden="true" />Finish your first test and your results will land here.</p>
       )}
     </section>
   );
