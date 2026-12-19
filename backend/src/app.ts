@@ -3,6 +3,8 @@ import cors from 'cors';
 import express from 'express';
 import mongoose from 'mongoose';
 
+import { byEmail, rateLimit } from './middleware/rateLimit.js';
+
 import authRoutes from './routes/auth.js';
 import raceRoutes from './routes/races.js';
 import sessionRoutes from './routes/sessions.js';
@@ -15,6 +17,8 @@ import leagueRoutes from './routes/leagues.js';
 import guestRoutes from './routes/guests.js';
 
 export const app = express();
+
+app.set('trust proxy', 1); // Vercel sits in front, so this gives the visitor's own IP
 
 app.use(cors({ origin: '*' }));
 // A batch of guest runs is bigger than any other request; this has to come before the general parser.
@@ -52,6 +56,18 @@ app.use('/api', async (_request, response, next) => {
 app.get('/api/health', (_request, response) =>
   response.json({ status: 'ok' })
 );
+
+// Race progress and status are left out: they are called several times a second.
+app.post('/api/auth/login', rateLimit('login', 10, 15), rateLimit('login-email', 20, 60, byEmail));
+app.post('/api/auth/google', rateLimit('google', 20, 15));
+app.patch('/api/auth/me', rateLimit('profile', 20, 10));
+app.post('/api/sessions/import', rateLimit('import', 10, 60));
+app.get('/api/public/*', rateLimit('public', 120, 5));
+app.post('/api/races/join', rateLimit('race-join', 30, 5));
+app.post('/api/auth/signup', rateLimit('signup', 5, 60));
+app.post('/api/sessions', rateLimit('sessions', 120, 10));
+app.post(['/api/challenges', '/api/challenges/:code/result'], rateLimit('challenges', 60, 10));
+app.post('/api/guests/runs', rateLimit('guests', 60, 10));
 
 app.use('/api/auth', authRoutes);
 app.use('/api/races', raceRoutes);
