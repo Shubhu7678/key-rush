@@ -427,15 +427,32 @@ function PracticeApp({ user, token, online, onSignOut, onCountryChange, onUserna
   const finishedRun = finishedAt !== null;
   // Read once per page or finished run, not on every keystroke.
   const guestRunCount = useMemo(() => (user ? 0 : getGuestRuns().length), [user, finishedRun, location.pathname]);
+  // Sidebar "Today's goal": the account's numbers when signed in, otherwise this device's guest runs.
+  const sidebarGoal = useMemo(() => {
+    if (user && stats) return { done: stats.todayRuns, goal: Math.max(1, stats.dailyGoal), streak: stats.currentStreak };
+    if (user) return null;
+    const dayKey = (date: Date) => `${date.getFullYear()}-${date.getMonth()}-${date.getDate()}`;
+    const days = new Set(getGuestRuns().map((run) => dayKey(new Date(run.playedAt))));
+    const today = new Date();
+    const done = getGuestRuns().filter((run) => dayKey(new Date(run.playedAt)) === dayKey(today)).length;
+    // A streak still counts if the player has not typed yet today.
+    const cursor = new Date(today);
+    if (!days.has(dayKey(cursor))) cursor.setDate(cursor.getDate() - 1);
+    let streak = 0;
+    while (days.has(dayKey(cursor))) { streak += 1; cursor.setDate(cursor.getDate() - 1); }
+    return { done, goal: 3, streak };
+  }, [user, stats, finishedRun, location.pathname]);
   const guestPlayedDaily = useMemo(() => !user && getGuestRuns().some((run) => run.dailyDate === new Date().toISOString().slice(0, 10)), [user, location.pathname]);
   const playerLevel = stats ? levelInfo(stats.totalXp) : null;
   const accountMenu = useRef<HTMLDetailsElement>(null);
+  const headerMenu = useRef<HTMLDetailsElement>(null);
   // A <details> stays open until its summary is clicked again, so close it the way a menu closes.
   useEffect(() => {
     const close = (event: Event) => {
-      const menu = accountMenu.current;
-      if (!menu?.open) return;
-      if (event instanceof KeyboardEvent ? event.key === 'Escape' : !menu.contains(event.target as Node)) menu.open = false;
+      for (const menu of [accountMenu.current, headerMenu.current]) {
+        if (!menu?.open) continue;
+        if (event instanceof KeyboardEvent ? event.key === 'Escape' : !menu.contains(event.target as Node)) menu.open = false;
+      }
     };
     document.addEventListener('pointerdown', close);
     document.addEventListener('keydown', close);
@@ -730,11 +747,20 @@ function PracticeApp({ user, token, online, onSignOut, onCountryChange, onUserna
             <span className="brand-mark"><Logo size={40} /></span>
             <span className="brand-text"><span className="brand-name">KeyRush<span className="brand-period">.</span></span><span className="brand-plan">Typing studio</span></span>
           </Link>
-          <button type="button" className="nav-toggle" onClick={() => setNavCollapsed((value) => !value)} aria-label={navCollapsed ? 'Expand menu' : 'Collapse menu'} aria-pressed={navCollapsed} title={navCollapsed ? 'Expand menu' : 'Collapse menu'}>
-            {navCollapsed ? <PanelLeftOpen size={16} /> : <PanelLeftClose size={16} />}
-          </button>
         </div>
         <div className="sidebar-scroll">
+        {sidebarGoal && (
+          <Link className="side-goal" to={user ? '/stats' : '/'} aria-label={`Today's goal: ${Math.min(sidebarGoal.done, sidebarGoal.goal)} of ${sidebarGoal.goal} tests, ${sidebarGoal.streak} day streak`}>
+            <span className={sidebarGoal.done >= sidebarGoal.goal ? 'side-goal-ring side-goal-ring-done' : 'side-goal-ring'} style={{ '--p': Math.min(1, sidebarGoal.done / sidebarGoal.goal) } as CSSProperties}>
+              {sidebarGoal.done >= sidebarGoal.goal ? <Check size={16} aria-hidden="true" /> : <b>{sidebarGoal.done}/{sidebarGoal.goal}</b>}
+            </span>
+            <span className="side-goal-copy">
+              <strong>Today’s goal</strong>
+              <span>{sidebarGoal.done >= sidebarGoal.goal ? 'Done for today' : `${sidebarGoal.goal - sidebarGoal.done} more ${sidebarGoal.goal - sidebarGoal.done === 1 ? 'test' : 'tests'}`}</span>
+              <span className="side-goal-streak"><Flame size={12} aria-hidden="true" />{sidebarGoal.streak} day streak</span>
+            </span>
+          </Link>
+        )}
         <nav className="primary-nav" aria-label="Main navigation">
           <span className="nav-group-title">Play</span>
           <Link className={`primary-nav-link ${isDailyPage ? 'primary-nav-link-active' : ''}`} to="/daily" aria-label="Daily challenge" aria-current={isDailyPage ? 'page' : undefined} title="Daily challenge">
@@ -891,6 +917,9 @@ function PracticeApp({ user, token, online, onSignOut, onCountryChange, onUserna
       <main className={`studio-main ${isWidePage ? 'studio-main-stats' : ''} ${isModesPage ? 'studio-main-modes' : ''}`}>
         <header className="topbar">
           <div className="topbar-left">
+            <button type="button" className="nav-toggle nav-toggle-header" onClick={() => setNavCollapsed((value) => !value)} aria-label={navCollapsed ? 'Expand menu' : 'Collapse menu'} aria-pressed={navCollapsed} title={navCollapsed ? 'Expand menu' : 'Collapse menu'}>
+              {navCollapsed ? <PanelLeftOpen size={18} /> : <PanelLeftClose size={18} />}
+            </button>
             {isLearningPage && <button className="mobile-menu-button icon-button" onClick={() => setMobileMenuOpen((open) => !open)} aria-label={mobileMenuOpen ? 'Close lessons' : 'Open lessons'}>
               {mobileMenuOpen ? <X size={16} /> : <ListOrdered size={16} />} Lessons
             </button>}
@@ -904,16 +933,26 @@ function PracticeApp({ user, token, online, onSignOut, onCountryChange, onUserna
             {stats ? (
               <Link className="tb-today" to="/stats" title={`${stats.currentStreak} day streak. ${stats.todayRuns >= stats.dailyGoal ? 'Daily goal done' : `${stats.todayRuns} of ${stats.dailyGoal} runs today`}.`}>
                 <span className={stats.currentStreak > 0 ? 'tb-hot' : ''}><Flame size={14} aria-hidden="true" /><b>{stats.currentStreak}</b><span className="visually-hidden"> day streak</span></span>
-                <span className={stats.todayRuns >= stats.dailyGoal ? 'tb-done' : ''}>{stats.todayRuns >= stats.dailyGoal && <Check size={14} aria-hidden="true" />}<b>{Math.min(stats.todayRuns, stats.dailyGoal)}/{stats.dailyGoal}</b> today</span>
               </Link>
             ) : dailyPending && !isDailyPage && (
-              <Link className="tb-today tb-cta" to="/daily"><CalendarDays size={14} aria-hidden="true" /> Play today’s challenge</Link>
+              <Link className="icon-button tb-daily" to="/daily" aria-label="Play today’s challenge" title="Play today’s challenge"><CalendarDays size={18} aria-hidden="true" /></Link>
             )}
             <ColorThemePicker palette={palette} onPaletteChange={onPaletteChange} />
             <button className="icon-button theme-switch" onClick={onToggleTheme} aria-label={`Switch to ${theme === 'light' ? 'dark' : 'light'} mode`} title="Change appearance">
               {theme === 'light' ? <Moon size={18} /> : <Sun size={18} />}
             </button>
             {!user && <Link className="topbar-signin" to="/login">Sign in <ArrowUpRight size={14} /></Link>}
+            {user && (
+              <details className="tb-profile" ref={headerMenu}>
+                <summary className="tb-avatar" aria-label="Account menu" title={user.name}>{user.name.trim().charAt(0).toUpperCase()}</summary>
+                <div className="tb-profile-pop" onClick={(event) => { if ((event.target as Element).closest('a, button')) event.currentTarget.parentElement?.removeAttribute('open'); }}>
+                  <div className="tb-profile-who"><strong title={user.name}>{user.name}</strong><span>{playerLevel ? `Level ${playerLevel.level}` : 'Signed in'}</span></div>
+                  <Link to={user.username ? `/u/${user.username}` : '/stats'}><UserRound size={16} aria-hidden="true" />View profile</Link>
+                  <Link to="/stats"><BarChart3 size={16} aria-hidden="true" />My progress</Link>
+                  <button type="button" className="tb-signout" onClick={onSignOut}><LogOut size={16} aria-hidden="true" />Sign out</button>
+                </div>
+              </details>
+            )}
           </div>
         </header>
 
