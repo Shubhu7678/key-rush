@@ -1,36 +1,15 @@
 import { Router } from 'express';
 import { randomUUID } from 'node:crypto';
+import type { NextFunction, Request, Response } from 'express';
 import { passages as racePassages } from '../lib/passages.js';
-
-interface Racer {
-  id: string;
-  name: string;
-  isBot: boolean;
-  progress: number;
-  mistakes: number;
-  wpm: number;
-  typedText: string;
-  finishedAt: number | null;
-  botWpm?: number;
-  joinedAt: number;
-}
-
-interface Race {
-  id: string;
-  sentence: string;
-  status: 'waiting' | 'countdown' | 'racing' | 'finished';
-  createdAt: number;
-  startedAt: number | null;
-  racers: Racer[];
-}
+import { RaceModel, type RaceData, type RacerData } from '../models/Race.js';
 
 const router = Router();
-const races = new Map<string, Race>();
-const waitingRaceIds: string[] = [];
 const queueFallbackMs = 7000;
 const maxRaceDurationMs = 180000;
 // Racers see the passage for this long before anyone can type.
 const countdownMs = 5000;
+const raceTtlMs = 30 * 60 * 1000;
 
 // Races work through every passage in a shuffled order before any of them comes round again,
 // and a new round holds back the most recent ones so they never reappear a few races later.
@@ -54,18 +33,12 @@ function createPassage() {
 }
 
 const botNames = ['Milo', 'Nova', 'Pip'];
-const raceTtlMs = 30 * 60 * 1000;
 
-function pruneRaces(now: number) {
-  for (const [id, race] of races) {
-    if (now - race.createdAt > raceTtlMs) races.delete(id);
-  }
-  for (let index = waitingRaceIds.length - 1; index >= 0; index -= 1) {
-    if (!races.has(waitingRaceIds[index])) waitingRaceIds.splice(index, 1);
-  }
-}
+/** Express 4 does not catch a rejected promise, so a failed database call would leave the request hanging. */
+const route = (handler: (request: Request, response: Response) => Promise<unknown>) =>
+  (request: Request, response: Response, next: NextFunction) => { handler(request, response).catch(next); };
 
-function createBot(index: number, now: number): Racer {
+function createBot(index: number, now: number): RacerData {
   const botWpm = 27 + Math.floor(Math.random() * 28);
   return {
     id: `bot-${randomUUID()}`,
@@ -74,150 +47,137 @@ function createBot(index: number, now: number): Racer {
     progress: 0,
     mistakes: Math.floor(Math.random() * 4),
     wpm: botWpm,
-    typedText: '',
     finishedAt: null,
     botWpm,
     joinedAt: now,
   };
 }
 
-function startRace(race: Race, now: number) {
-  race.status = 'countdown';
-  race.startedAt = now + countdownMs;
-  while (race.racers.length < 4) race.racers.push(createBot(race.racers.length - 1, now));
+function createHuman(name: string, now: number): RacerData {
+  return { id: randomUUID(), name, isBot: false, progress: 0, mistakes: 0, wpm: 0, finishedAt: null, joinedAt: now };
 }
 
-function updateBots(race: Race, now: number) {
-  if (race.status === 'countdown' && race.startedAt && now >= race.startedAt) race.status = 'racing';
-  if (race.status !== 'racing' || !race.startedAt) return;
-  if (now - race.startedAt >= maxRaceDurationMs) {
-    for (const racer of race.racers) {
-      if (!racer.finishedAt) racer.finishedAt = now;
-    }
-    race.status = 'finished';
-    return;
-  }
-  const elapsedMinutes = (now - race.startedAt) / 60000;
-  for (const racer of race.racers) {
-    if (!racer.isBot || racer.finishedAt) continue;
-    const targetChars = Math.floor((racer.botWpm ?? racer.wpm) * 5 * elapsedMinutes);
-    racer.progress = Math.min(race.sentence.length, targetChars);
-    if (racer.progress >= race.sentence.length) {
-      racer.progress = race.sentence.length;
-      racer.finishedAt = now;
-    }
-  }
-  if (race.racers.every((racer) => racer.finishedAt !== null)) race.status = 'finished';
+/** A bot's speed is fixed, so where it is and when it finishes follow from the clock alone. Nothing about a bot needs saving. */
+function botFinishTime(race: RaceData, racer: RacerData) {
+  return (race.startedAt ?? 0) + Math.ceil((race.sentence.length / 5 / (racer.botWpm ?? racer.wpm)) * 60000);
 }
 
-function serializeRace(race: Race, now: number) {
-  updateBots(race, now);
-  if (race.status === 'waiting' && now - race.createdAt >= queueFallbackMs) startRace(race, now);
-  updateBots(race, now);
+type Status = 'waiting' | 'countdown' | 'racing' | 'finished';
+
+/** The race as the players see it at `now`, worked out from what is stored. */
+function view(race: RaceData, now: number) {
+  const startedAt = race.startedAt;
+  const cutoff = startedAt === null ? null : startedAt + maxRaceDurationMs;
+  const racers = race.racers.map((racer) => {
+    if (startedAt === null || now < startedAt) return racer;
+    let { progress, finishedAt } = racer;
+    if (racer.isBot) {
+      const finishesAt = botFinishTime(race, racer);
+      if (now >= finishesAt) { progress = race.sentence.length; finishedAt = finishesAt; }
+      else progress = Math.min(race.sentence.length, Math.floor((racer.botWpm ?? racer.wpm) * 5 * ((now - startedAt) / 60000)));
+    }
+    // Nobody is left running past the time limit.
+    if (!finishedAt && cutoff !== null && now >= cutoff) finishedAt = cutoff;
+    return { ...racer, progress, finishedAt };
+  });
+  let status: Status = 'waiting';
+  if (startedAt !== null) status = now < startedAt ? 'countdown' : racers.every((racer) => racer.finishedAt !== null) ? 'finished' : 'racing';
+  return { status, racers };
+}
+
+function serializeRace(race: RaceData, now: number) {
+  const { status, racers } = view(race, now);
   return {
-    id: race.id,
+    id: race._id,
     sentence: race.sentence,
-    status: race.status,
+    status,
     startedAt: race.startedAt,
-    countdownSeconds: race.status === 'countdown' && race.startedAt ? Math.ceil((race.startedAt - now) / 1000) : 0,
+    countdownSeconds: status === 'countdown' && race.startedAt ? Math.ceil((race.startedAt - now) / 1000) : 0,
     elapsedSeconds: race.startedAt ? Math.max(0, Math.floor((now - race.startedAt) / 1000)) : 0,
-    racers: race.racers.map(({ id, name, isBot, progress, mistakes, wpm, finishedAt }) => ({
-      id,
-      name,
-      isBot,
-      progress,
-      mistakes,
-      wpm,
-      finishedAt,
-    })),
+    racers: racers.map(({ id, name, isBot, progress, mistakes, wpm, finishedAt }) => ({ id, name, isBot, progress, mistakes, wpm, finishedAt })),
   };
 }
 
-router.post('/join', (request, response) => {
+/** Opens the countdown and fills the empty lanes with bots. Only the first caller wins, so two requests cannot start it twice. */
+async function startRace(race: RaceData, now: number) {
+  const bots: RacerData[] = [];
+  while (race.racers.length + bots.length < 4) bots.push(createBot(race.racers.length + bots.length - 1, now));
+  const startedAt = now + countdownMs;
+  const started = await RaceModel.findOneAndUpdate(
+    { _id: race._id, startedAt: null, racers: { $size: race.racers.length } },
+    { $set: { startedAt }, $push: { racers: { $each: bots } } },
+    { new: true },
+  ).lean<RaceData>();
+  // Someone else started it, or a player joined meanwhile: read what is stored now.
+  return started ?? RaceModel.findById(race._id).lean<RaceData>();
+}
+
+/** The race, with the waiting period closed out if nobody joined in time. */
+async function loadRace(id: string, now: number) {
+  let race = await RaceModel.findById(id).lean<RaceData>();
+  if (race && race.startedAt === null && now - race.createdAt >= queueFallbackMs) race = await startRace(race, now);
+  return race;
+}
+
+router.post('/join', route(async (request, response) => {
   const playerName = typeof request.body?.name === 'string' ? request.body.name.trim().slice(0, 24) : '';
-  const name = playerName || 'Guest';
+  const player = createHuman(playerName || 'Guest', Date.now());
   const now = Date.now();
-  pruneRaces(now);
 
-  while (waitingRaceIds.length) {
-    const id = waitingRaceIds.shift();
-    const waitingRace = id ? races.get(id) : undefined;
-    if (!waitingRace || waitingRace.status !== 'waiting' || now - waitingRace.createdAt >= queueFallbackMs) continue;
-
-    const player: Racer = {
-      id: randomUUID(),
-      name,
-      isBot: false,
-      progress: 0,
-      mistakes: 0,
-      wpm: 0,
-      typedText: '',
-      finishedAt: null,
-      joinedAt: now,
-    };
-    waitingRace.racers.push(player);
-    startRace(waitingRace, now);
-    return response.status(200).json({ playerId: player.id, race: serializeRace(waitingRace, now) });
+  // Take a seat in the oldest race still waiting. The filter only matches a race with one player, so a seat goes to one joiner.
+  const joined = await RaceModel.findOneAndUpdate(
+    { startedAt: null, createdAt: { $gt: now - queueFallbackMs }, 'racers.1': { $exists: false } },
+    { $push: { racers: player } },
+    { sort: { createdAt: 1 }, new: true },
+  ).lean<RaceData>();
+  if (joined) {
+    const race = (await startRace(joined, now)) ?? joined;
+    return response.status(200).json({ playerId: player.id, race: serializeRace(race, now) });
   }
 
-  const player: Racer = {
-    id: randomUUID(),
-    name,
-    isBot: false,
-    progress: 0,
-    mistakes: 0,
-    wpm: 0,
-    typedText: '',
-    finishedAt: null,
-    joinedAt: now,
-  };
-  const race: Race = {
-    id: randomUUID(),
-    sentence: createPassage(),
-    status: 'waiting',
-    createdAt: now,
-    startedAt: null,
-    racers: [player],
-  };
-  races.set(race.id, race);
-  waitingRaceIds.push(race.id);
+  const race: RaceData = { _id: randomUUID(), sentence: createPassage(), createdAt: now, startedAt: null, racers: [player] };
+  await RaceModel.create({ ...race, expiresAt: new Date(now + raceTtlMs) });
   return response.status(201).json({ playerId: player.id, race: serializeRace(race, now) });
-});
+}));
 
-router.get('/:raceId', (request, response) => {
-  const race = races.get(request.params.raceId);
+router.get('/:raceId', route(async (request, response) => {
+  const now = Date.now();
+  const race = await loadRace(String(request.params.raceId), now);
   if (!race) return response.status(404).json({ message: 'Race not found.' });
-  return response.json({ race: serializeRace(race, Date.now()) });
-});
+  return response.json({ race: serializeRace(race, now) });
+}));
 
-router.post('/:raceId/progress', (request, response) => {
-  const race = races.get(request.params.raceId);
+router.post('/:raceId/progress', route(async (request, response) => {
+  const now = Date.now();
+  const race = await loadRace(String(request.params.raceId), now);
   if (!race) return response.status(404).json({ message: 'Race not found.' });
   const playerId = typeof request.body?.playerId === 'string' ? request.body.playerId : '';
   const typedText = typeof request.body?.typedText === 'string' ? request.body.typedText.slice(0, race.sentence.length) : '';
-  const racer = race.racers.find((item) => item.id === playerId && !item.isBot);
-  if (!racer) return response.status(404).json({ message: 'Racer not found.' });
-  updateBots(race, Date.now());
-  if (race.status !== 'racing' || racer.finishedAt) return response.status(409).json({ message: 'This race has already ended.' });
+  if (!race.racers.some((item) => item.id === playerId && !item.isBot)) return response.status(404).json({ message: 'Racer not found.' });
+  const current = view(race, now);
+  const racer = current.racers.find((item) => item.id === playerId)!;
+  if (current.status !== 'racing' || racer.finishedAt) return response.status(409).json({ message: 'This race has already ended.' });
 
-  const now = Date.now();
-  racer.typedText = typedText;
-  racer.progress = typedText.length;
   let mistakes = 0;
-  for (let index = 0; index < typedText.length; index += 1) {
-    if (typedText[index] !== race.sentence[index]) mistakes += 1;
-  }
-  racer.mistakes = mistakes;
-  const elapsedMinutes = Math.max((now - (race.startedAt ?? now)) / 60000, 1 / 60);
   let correctCharacters = 0;
   for (let index = 0; index < typedText.length; index += 1) {
     if (typedText[index] === race.sentence[index]) correctCharacters += 1;
+    else mistakes += 1;
   }
-  racer.wpm = Math.round(correctCharacters / 5 / elapsedMinutes);
-  if (typedText.length >= race.sentence.length) racer.finishedAt = now;
-  updateBots(race, now);
-  if (race.racers.every((item) => item.finishedAt !== null)) race.status = 'finished';
-  return response.json({ race: serializeRace(race, now) });
-});
+  const elapsedMinutes = Math.max((now - (race.startedAt ?? now)) / 60000, 1 / 60);
+  const update = {
+    progress: typedText.length,
+    mistakes,
+    wpm: Math.round(correctCharacters / 5 / elapsedMinutes),
+    finishedAt: typedText.length >= race.sentence.length ? now : null,
+  };
+  // Only this player's own entry is written, so a poll or another racer's update cannot overwrite it.
+  const saved = await RaceModel.findOneAndUpdate(
+    { _id: race._id, 'racers.id': playerId },
+    { $set: { 'racers.$.progress': update.progress, 'racers.$.mistakes': update.mistakes, 'racers.$.wpm': update.wpm, 'racers.$.finishedAt': update.finishedAt } },
+    { new: true },
+  ).lean<RaceData>();
+  return response.json({ race: serializeRace(saved ?? race, now) });
+}));
 
 export default router;
