@@ -1,8 +1,9 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent, type KeyboardEvent } from 'react';
+import { DailyIcon, RaceIcon, SpeedIcon, LeagueIcon, LeaderboardIcon, LearnIcon, ProgressIcon, DashboardIcon } from './NavIcons';
 import Logo from './Logo';
 import { Link, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { GoogleLogin, GoogleOAuthProvider } from '@react-oauth/google';
-import { ArrowDownRight, ArrowLeft, ArrowRight, ArrowUpRight, BarChart3, BookOpen, Check, ChevronDown, ChevronRight, Clock3, Eye, EyeOff, Flame, Gamepad2, Keyboard, ListOrdered, LogOut, Moon, Palette, Quote, RotateCcw, Sun, Type, Play, Shuffle, Trophy, UserRound, X, Zap, Medal, ChevronUp, ShieldCheck, CalendarDays, Shield, PanelLeftClose, PanelLeftOpen } from 'lucide-react';
+import { ArrowDownRight, ArrowLeft, ArrowRight, ArrowUpRight, BarChart3, BookOpen, Check, ChevronDown, ChevronRight, Clock3, Eye, EyeOff, Flame, ListOrdered, LogOut, Moon, Quote, RotateCcw, Sun, Type, Play, Shuffle, Trophy, UserRound, X, ChevronsUpDown, PanelLeftClose, PanelLeftOpen } from 'lucide-react';
 import {
   getCurrentAccount,
   getSessions,
@@ -49,14 +50,6 @@ import RecentRuns from './RecentRuns';
 import { FocusHint, FocusHud, FocusStats, RunGraph } from './FocusTest';
 
 type Theme = 'light' | 'dark';
-const colorPalettes = [
-  { id: 'coral', label: 'Coral', color: '#e75f48' },
-  { id: 'ocean', label: 'Ocean', color: '#3868c9' },
-  { id: 'forest', label: 'Forest', color: '#27805d' },
-  { id: 'violet', label: 'Violet', color: '#7655c5' },
-  { id: 'amber', label: 'Amber', color: '#aa6810' },
-] as const;
-type ColorPalette = (typeof colorPalettes)[number]['id'];
 type AuthResult = { token: string; user: Account };
 
 function getTypingLineOffset(windowElement: HTMLDivElement | null, copyElement: HTMLDivElement | null) {
@@ -79,10 +72,6 @@ export default function App() {
   const [theme, setTheme] = useState<Theme>(() =>
     localStorage.getItem('keyrush-theme-v2') === 'light' ? 'light' : 'dark',
   );
-  const [palette, setPalette] = useState<ColorPalette>(() => {
-    const savedPalette = localStorage.getItem('keyrush-palette-v3');
-    return colorPalettes.find(({ id }) => id === savedPalette)?.id ?? 'ocean';
-  });
   const [token, setToken] = useState(() => localStorage.getItem('keyrush-token') ?? '');
   const [user, setUser] = useState<Account | null>(null);
   const [checkingAccount, setCheckingAccount] = useState(Boolean(token));
@@ -96,11 +85,6 @@ export default function App() {
     document.documentElement.dataset.theme = theme;
     localStorage.setItem('keyrush-theme-v2', theme);
   }, [theme]);
-
-  useEffect(() => {
-    document.documentElement.dataset.palette = palette;
-    localStorage.setItem('keyrush-palette-v3', palette);
-  }, [palette]);
 
   useEffect(() => {
     if (!token) {
@@ -172,16 +156,16 @@ export default function App() {
       <Route path="/start" element={checkingAccount ? <LoadingScreen /> : <StartTest user={user} token={token} />} />
       <Route
         path="/login"
-        element={<AuthPage mode="login" theme={theme} palette={palette} onPaletteChange={setPalette} onToggleTheme={toggleTheme} onAuth={completeSignIn} />}
+        element={<AuthPage mode="login" theme={theme} onToggleTheme={toggleTheme} onAuth={completeSignIn} />}
       />
       <Route
         path="/signup"
-        element={<AuthPage mode="signup" theme={theme} palette={palette} onPaletteChange={setPalette} onToggleTheme={toggleTheme} onAuth={completeSignIn} />}
+        element={<AuthPage mode="signup" theme={theme} onToggleTheme={toggleTheme} onAuth={completeSignIn} />}
       />
       <Route
         path="*"
         element={checkingAccount ? <LoadingScreen /> : (
-          <PracticeApp user={user} token={token} online={online} onSignOut={signOut} onCountryChange={changeCountry} onUsernameChange={changeUsername} theme={theme} palette={palette} onPaletteChange={setPalette} onToggleTheme={toggleTheme} />
+          <PracticeApp user={user} token={token} online={online} onSignOut={signOut} onCountryChange={changeCountry} onUsernameChange={changeUsername} theme={theme} onToggleTheme={toggleTheme} />
         )}
       />
     </Routes>
@@ -195,13 +179,11 @@ export default function App() {
 interface AuthPageProps {
   mode: 'login' | 'signup';
   theme: Theme;
-  palette: ColorPalette;
-  onPaletteChange: (palette: ColorPalette) => void;
   onToggleTheme: () => void;
   onAuth: (result: AuthResult) => void;
 }
 
-function AuthPage({ mode, theme, palette, onPaletteChange, onToggleTheme, onAuth }: AuthPageProps) {
+function AuthPage({ mode, theme, onToggleTheme, onAuth }: AuthPageProps) {
   const isSignup = mode === 'signup';
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
@@ -269,7 +251,6 @@ function AuthPage({ mode, theme, palette, onPaletteChange, onToggleTheme, onAuth
         <div className="auth-main-top">
           <Link className="auth-back" to="/"><ArrowLeft size={16} /> Back to practice</Link>
           <div className="appearance-controls">
-            <ColorThemePicker palette={palette} onPaletteChange={onPaletteChange} />
             <button className="icon-button theme-switch" onClick={onToggleTheme} aria-label={`Switch to ${theme === 'light' ? 'dark' : 'light'} mode`} title="Change appearance">
               {theme === 'light' ? <Moon size={18} /> : <Sun size={18} />}
             </button>
@@ -339,12 +320,10 @@ interface PracticeAppProps {
   onCountryChange: (country: string) => void;
   onUsernameChange: (username: string) => Promise<string | null>;
   theme: Theme;
-  palette: ColorPalette;
-  onPaletteChange: (palette: ColorPalette) => void;
   onToggleTheme: () => void;
 }
 
-function PracticeApp({ user, token, online, onSignOut, onCountryChange, onUsernameChange, theme, palette, onPaletteChange, onToggleTheme }: PracticeAppProps) {
+function PracticeApp({ user, token, online, onSignOut, onCountryChange, onUsernameChange, theme, onToggleTheme }: PracticeAppProps) {
   const location = useLocation();
   const navigate = useNavigate();
   const [selectedId, setSelectedId] = useState(lessons[0].id);
@@ -421,6 +400,12 @@ function PracticeApp({ user, token, online, onSignOut, onCountryChange, onUserna
   const metrics = calculateMetrics(runText, input, elapsedSeconds);
   const groups = Array.from(new Set(lessons.map((item) => item.group)));
   const lessonKeys = useMemo(() => new Set(Array.from(lesson.text.toLowerCase()).filter((character) => character !== ' ')), [lesson.text]);
+  // "A S D F" style lessons introduce single keys; others ("WORD PRACTICE") name a skill instead.
+  const lessonKeyTokens = useMemo(() => {
+    const tokens = lesson.keys.split(/\s+/).filter(Boolean);
+    return tokens.every((token) => token.length === 1) ? tokens : null;
+  }, [lesson.keys]);
+  const newLessonKeys = useMemo(() => (lessonKeyTokens ? new Set(lessonKeyTokens.map((key) => key.toLowerCase())) : undefined), [lessonKeyTokens]);
   const remainingSeconds = isTimedMode ? Math.max(0, timeLimitSeconds - elapsedSeconds) : elapsedSeconds;
   const countdownSeconds = countdownEndsAt === null ? null : Math.max(0, Math.ceil((countdownEndsAt - now) / 1000));
   const [openStage, setOpenStage] = useState('');
@@ -459,16 +444,16 @@ function PracticeApp({ user, token, online, onSignOut, onCountryChange, onUserna
     return () => { document.removeEventListener('pointerdown', close); document.removeEventListener('keydown', close); };
   }, []);
   const todayKey = new Date().toISOString().slice(0, 10);
-  const page = isStatsPage ? { title: 'My progress', icon: BarChart3, tint: 'stats' }
-    : isDailyPage ? { title: 'Daily challenge', icon: CalendarDays, tint: 'daily' }
-    : isLeaguePage ? { title: 'Weekly league', icon: Shield, tint: 'league' }
-    : isAdminPage ? { title: 'Admin', icon: ShieldCheck, tint: 'other' }
-    : isGameZone ? { title: 'Race online', icon: Gamepad2, tint: 'race' }
-    : isLeaderboardPage ? { title: 'Leaderboard', icon: Medal, tint: 'board' }
+  const page = isStatsPage ? { title: 'My progress', icon: ProgressIcon, tint: 'stats' }
+    : isDailyPage ? { title: 'Daily challenge', icon: DailyIcon, tint: 'daily' }
+    : isLeaguePage ? { title: 'Weekly league', icon: LeagueIcon, tint: 'league' }
+    : isAdminPage ? { title: 'Admin', icon: DashboardIcon, tint: 'other' }
+    : isGameZone ? { title: 'Race online', icon: RaceIcon, tint: 'race' }
+    : isLeaderboardPage ? { title: 'Leaderboard', icon: LeaderboardIcon, tint: 'board' }
     : profileUsername ? { title: 'Profile', icon: UserRound, tint: 'other' }
     : challengeCode ? { title: 'Challenge', icon: Trophy, tint: 'race' }
-    : isModesPage ? { title: 'Speed test', icon: Keyboard, tint: 'test' }
-    : { title: 'Learn to type', icon: BookOpen, tint: 'learn' };
+    : isModesPage ? { title: 'Speed test', icon: SpeedIcon, tint: 'test' }
+    : { title: 'Learn to type', icon: LearnIcon, tint: 'learn' };
   const dailyPending = !(user
     ? sessions.some((session) => session.mode === 'daily' && session.createdAt.slice(0, 10) === todayKey)
     : guestPlayedDaily) && (!user || stats !== null);
@@ -764,36 +749,36 @@ function PracticeApp({ user, token, online, onSignOut, onCountryChange, onUserna
         <nav className="primary-nav" aria-label="Main navigation">
           <span className="nav-group-title">Play</span>
           <Link className={`primary-nav-link ${isDailyPage ? 'primary-nav-link-active' : ''}`} to="/daily" aria-label="Daily challenge" aria-current={isDailyPage ? 'page' : undefined} title="Daily challenge">
-            <CalendarDays size={18} /><span className="nav-copy">Daily challenge</span>
+            <DailyIcon /><span className="nav-copy">Daily challenge</span>
             {dailyPending && <span className="nav-new" title="Today’s challenge is waiting">New</span>}
           </Link>
           <Link className={`primary-nav-link ${isGameZone ? 'primary-nav-link-active' : ''}`} to="/game-zone" aria-label="Race online" aria-current={isGameZone ? 'page' : undefined} title="Race online">
-            <Gamepad2 size={18} /><span className="nav-copy">Race online</span>
+            <RaceIcon /><span className="nav-copy">Race online</span>
             {raceWins > 0 && <span className="nav-meta" title={`${raceWins} races won`}><Trophy size={12} />{raceWins}</span>}
           </Link>
           <Link className={`primary-nav-link ${isModesPage ? 'primary-nav-link-active' : ''}`} to="/" aria-label="Speed test" aria-current={isModesPage ? 'page' : undefined} title="Speed test">
-            <Keyboard size={18} /><span className="nav-copy">Speed test</span>
+            <SpeedIcon /><span className="nav-copy">Speed test</span>
           </Link>
           <span className="nav-group-title">Compete</span>
           <Link className={`primary-nav-link ${isLeaguePage ? 'primary-nav-link-active' : ''}`} to="/league" aria-label="Weekly league" aria-current={isLeaguePage ? 'page' : undefined} title="Weekly league">
-            <Shield size={18} /><span className="nav-copy">Weekly league</span>
+            <LeagueIcon /><span className="nav-copy">Weekly league</span>
           </Link>
           <Link className={`primary-nav-link ${isLeaderboardPage ? 'primary-nav-link-active' : ''}`} to="/leaderboard" aria-label="Leaderboard" aria-current={isLeaderboardPage ? 'page' : undefined} title="Leaderboard">
-            <Medal size={18} /><span className="nav-copy">Leaderboard</span>
+            <LeaderboardIcon /><span className="nav-copy">Leaderboard</span>
           </Link>
           <span className="nav-group-title">Improve</span>
           <Link className={`primary-nav-link ${isLearningPage ? 'primary-nav-link-active' : ''}`} to="/learn" aria-label="Learn to type" aria-current={isLearningPage ? 'page' : undefined} title="Learn to type">
-            <BookOpen size={18} /><span className="nav-copy">Learn to type</span>
+            <LearnIcon /><span className="nav-copy">Learn to type</span>
             {completedLessonIds.size > 0 && <span className="nav-meta">{completedLessonIds.size}/{lessons.length}</span>}
           </Link>
           <Link className={`primary-nav-link ${isStatsPage ? 'primary-nav-link-active' : ''}`} to="/stats" aria-label="My progress" aria-current={isStatsPage ? 'page' : undefined} title="My progress">
-            <BarChart3 size={18} /><span className="nav-copy">My progress</span>
+            <ProgressIcon /><span className="nav-copy">My progress</span>
           </Link>
           {user?.isAdmin && (
             <>
               <span className="nav-group-title">Admin</span>
               <Link className={`primary-nav-link ${isAdminPage ? 'primary-nav-link-active' : ''}`} to="/admin" aria-label="Admin dashboard" aria-current={isAdminPage ? 'page' : undefined} title="Admin dashboard">
-                <ShieldCheck size={18} /><span className="nav-copy">Dashboard</span>
+                <DashboardIcon /><span className="nav-copy">Dashboard</span>
               </Link>
             </>
           )}
@@ -807,14 +792,15 @@ function PracticeApp({ user, token, online, onSignOut, onCountryChange, onUserna
                 <span className="player-avatar" aria-hidden="true">{user.name.trim().charAt(0).toUpperCase()}</span>
                 <span className="player-who">
                   <strong title={user.name}>{user.name}</strong>
-                  <span>{playerLevel ? `Level ${playerLevel.level}` : 'Signed in'}</span>
+                  <span className="player-sub">{playerLevel ? `Level ${playerLevel.level}` : 'Signed in'}</span>
+                  {playerLevel && <span className="player-xp" aria-hidden="true"><i style={{ width: `${playerLevel.fraction * 100}%` }} /></span>}
                 </span>
-                <ChevronUp className="player-chevron" size={16} aria-hidden="true" />
+                <ChevronsUpDown className="player-chevron" size={16} aria-hidden="true" />
               </summary>
               <div className="player-pop" onClick={(event) => { if ((event.target as Element).closest('a, button')) event.currentTarget.parentElement?.removeAttribute('open'); }}>
                 {playerLevel && (
                   <div className="player-level">
-                    <p><strong>{playerLevel.title}</strong><span>Level {playerLevel.level + 1} next</span></p>
+                    <p><strong>{playerLevel.title}</strong><span>{playerLevel.toNext} XP to level {playerLevel.level + 1}</span></p>
                     <div aria-hidden="true"><i style={{ width: `${playerLevel.fraction * 100}%` }} /></div>
                   </div>
                 )}
@@ -834,14 +820,14 @@ function PracticeApp({ user, token, online, onSignOut, onCountryChange, onUserna
       {!isWidePage && (
         <aside className={`lesson-panel ${isModesPage ? 'lesson-panel-modes' : ''} ${mobileMenuOpen ? 'lesson-panel-open' : ''}`}>
           <nav className="mobile-primary-links" aria-label="Main navigation">
-            <Link className="primary-nav-link" to="/game-zone" aria-label="Race online" onClick={() => setMobileMenuOpen(false)}><Gamepad2 size={17} /><span>Race online</span></Link>
-            <Link className="primary-nav-link" to="/daily" aria-label="Daily challenge" onClick={() => setMobileMenuOpen(false)}><CalendarDays size={17} /><span>Daily</span></Link>
-            <Link className={`primary-nav-link ${isModesPage ? 'primary-nav-link-active' : ''}`} to="/" aria-label="Speed test" onClick={() => setMobileMenuOpen(true)}><Keyboard size={17} /><span>Speed test</span></Link>
-            <Link className="primary-nav-link" to="/league" aria-label="Weekly league" onClick={() => setMobileMenuOpen(false)}><Shield size={17} /><span>League</span></Link>
-            <Link className={`primary-nav-link ${isLeaderboardPage ? 'primary-nav-link-active' : ''}`} to="/leaderboard" aria-label="Leaderboard" onClick={() => setMobileMenuOpen(false)}><Medal size={17} /><span>Leaderboard</span></Link>
-            <Link className={`primary-nav-link ${isLearningPage ? 'primary-nav-link-active' : ''}`} to="/learn" aria-label="Learn to type" onClick={() => setMobileMenuOpen(true)}><BookOpen size={17} /><span>Learn to type</span></Link>
-            <Link className="primary-nav-link" to="/stats" aria-label="My progress" onClick={() => setMobileMenuOpen(false)}><BarChart3 size={17} /><span>My progress</span></Link>
-            {user?.isAdmin && <Link className="primary-nav-link" to="/admin" aria-label="Admin dashboard" onClick={() => setMobileMenuOpen(false)}><ShieldCheck size={17} /><span>Admin</span></Link>}
+            <Link className="primary-nav-link" to="/game-zone" aria-label="Race online" onClick={() => setMobileMenuOpen(false)}><RaceIcon size={17} /><span>Race online</span></Link>
+            <Link className="primary-nav-link" to="/daily" aria-label="Daily challenge" onClick={() => setMobileMenuOpen(false)}><DailyIcon size={17} /><span>Daily</span></Link>
+            <Link className={`primary-nav-link ${isModesPage ? 'primary-nav-link-active' : ''}`} to="/" aria-label="Speed test" onClick={() => setMobileMenuOpen(true)}><SpeedIcon size={17} /><span>Speed test</span></Link>
+            <Link className="primary-nav-link" to="/league" aria-label="Weekly league" onClick={() => setMobileMenuOpen(false)}><LeagueIcon size={17} /><span>League</span></Link>
+            <Link className={`primary-nav-link ${isLeaderboardPage ? 'primary-nav-link-active' : ''}`} to="/leaderboard" aria-label="Leaderboard" onClick={() => setMobileMenuOpen(false)}><LeaderboardIcon size={17} /><span>Leaderboard</span></Link>
+            <Link className={`primary-nav-link ${isLearningPage ? 'primary-nav-link-active' : ''}`} to="/learn" aria-label="Learn to type" onClick={() => setMobileMenuOpen(true)}><LearnIcon size={17} /><span>Learn to type</span></Link>
+            <Link className="primary-nav-link" to="/stats" aria-label="My progress" onClick={() => setMobileMenuOpen(false)}><ProgressIcon size={17} /><span>My progress</span></Link>
+            {user?.isAdmin && <Link className="primary-nav-link" to="/admin" aria-label="Admin dashboard" onClick={() => setMobileMenuOpen(false)}><DashboardIcon size={17} /><span>Admin</span></Link>}
           </nav>
           <div className="lesson-panel-heading">
             <div><span className="lesson-panel-kicker">{isModesPage ? 'TYPING MODES' : 'BEGINNER LEARNING'}</span><strong>{isModesPage ? 'Practice setup' : 'Your path'}</strong></div>
@@ -901,14 +887,14 @@ function PracticeApp({ user, token, online, onSignOut, onCountryChange, onUserna
       {isWidePage && mobileMenuOpen && (
         <aside className="mobile-nav-panel">
           <nav className="mobile-primary-links" aria-label="Main navigation">
-            <Link className={`primary-nav-link ${isGameZone ? 'primary-nav-link-active' : ''}`} to="/game-zone" aria-label="Race online" onClick={() => setMobileMenuOpen(true)}><Gamepad2 size={17} /><span>Race online</span></Link>
-            <Link className="primary-nav-link" to="/daily" aria-label="Daily challenge" onClick={() => setMobileMenuOpen(false)}><CalendarDays size={17} /><span>Daily</span></Link>
-            <Link className="primary-nav-link" to="/" aria-label="Speed test" onClick={() => setMobileMenuOpen(true)}><Keyboard size={17} /><span>Speed test</span></Link>
-            <Link className="primary-nav-link" to="/league" aria-label="Weekly league" onClick={() => setMobileMenuOpen(false)}><Shield size={17} /><span>League</span></Link>
-            <Link className={`primary-nav-link ${isLeaderboardPage ? 'primary-nav-link-active' : ''}`} to="/leaderboard" aria-label="Leaderboard" onClick={() => setMobileMenuOpen(false)}><Medal size={17} /><span>Leaderboard</span></Link>
-            <Link className="primary-nav-link" to="/learn" aria-label="Learn to type" onClick={() => setMobileMenuOpen(true)}><BookOpen size={17} /><span>Learn to type</span></Link>
-            <Link className={`primary-nav-link ${isStatsPage ? 'primary-nav-link-active' : ''}`} to="/stats" aria-label="My progress" onClick={() => setMobileMenuOpen(false)}><BarChart3 size={17} /><span>My progress</span></Link>
-            {user?.isAdmin && <Link className="primary-nav-link" to="/admin" aria-label="Admin dashboard" onClick={() => setMobileMenuOpen(false)}><ShieldCheck size={17} /><span>Admin</span></Link>}
+            <Link className={`primary-nav-link ${isGameZone ? 'primary-nav-link-active' : ''}`} to="/game-zone" aria-label="Race online" onClick={() => setMobileMenuOpen(true)}><RaceIcon size={17} /><span>Race online</span></Link>
+            <Link className="primary-nav-link" to="/daily" aria-label="Daily challenge" onClick={() => setMobileMenuOpen(false)}><DailyIcon size={17} /><span>Daily</span></Link>
+            <Link className="primary-nav-link" to="/" aria-label="Speed test" onClick={() => setMobileMenuOpen(true)}><SpeedIcon size={17} /><span>Speed test</span></Link>
+            <Link className="primary-nav-link" to="/league" aria-label="Weekly league" onClick={() => setMobileMenuOpen(false)}><LeagueIcon size={17} /><span>League</span></Link>
+            <Link className={`primary-nav-link ${isLeaderboardPage ? 'primary-nav-link-active' : ''}`} to="/leaderboard" aria-label="Leaderboard" onClick={() => setMobileMenuOpen(false)}><LeaderboardIcon size={17} /><span>Leaderboard</span></Link>
+            <Link className="primary-nav-link" to="/learn" aria-label="Learn to type" onClick={() => setMobileMenuOpen(true)}><LearnIcon size={17} /><span>Learn to type</span></Link>
+            <Link className={`primary-nav-link ${isStatsPage ? 'primary-nav-link-active' : ''}`} to="/stats" aria-label="My progress" onClick={() => setMobileMenuOpen(false)}><ProgressIcon size={17} /><span>My progress</span></Link>
+            {user?.isAdmin && <Link className="primary-nav-link" to="/admin" aria-label="Admin dashboard" onClick={() => setMobileMenuOpen(false)}><DashboardIcon size={17} /><span>Admin</span></Link>}
           </nav>
         </aside>
       )}
@@ -935,9 +921,8 @@ function PracticeApp({ user, token, online, onSignOut, onCountryChange, onUserna
                 <span className={stats.currentStreak > 0 ? 'tb-hot' : ''}><Flame size={14} aria-hidden="true" /><b>{stats.currentStreak}</b><span className="visually-hidden"> day streak</span></span>
               </Link>
             ) : dailyPending && !isDailyPage && (
-              <Link className="icon-button tb-daily" to="/daily" aria-label="Play today’s challenge" title="Play today’s challenge"><CalendarDays size={18} aria-hidden="true" /></Link>
+              <Link className="icon-button tb-daily" to="/daily" aria-label="Play today’s challenge" title="Play today’s challenge"><DailyIcon size={18} /></Link>
             )}
-            <ColorThemePicker palette={palette} onPaletteChange={onPaletteChange} />
             <button className="icon-button theme-switch" onClick={onToggleTheme} aria-label={`Switch to ${theme === 'light' ? 'dark' : 'light'} mode`} title="Change appearance">
               {theme === 'light' ? <Moon size={18} /> : <Sun size={18} />}
             </button>
@@ -948,7 +933,7 @@ function PracticeApp({ user, token, online, onSignOut, onCountryChange, onUserna
                 <div className="tb-profile-pop" onClick={(event) => { if ((event.target as Element).closest('a, button')) event.currentTarget.parentElement?.removeAttribute('open'); }}>
                   <div className="tb-profile-who"><strong title={user.name}>{user.name}</strong><span>{playerLevel ? `Level ${playerLevel.level}` : 'Signed in'}</span></div>
                   <Link to={user.username ? `/u/${user.username}` : '/stats'}><UserRound size={16} aria-hidden="true" />View profile</Link>
-                  <Link to="/stats"><BarChart3 size={16} aria-hidden="true" />My progress</Link>
+                  <Link to="/stats"><ProgressIcon size={16} />My progress</Link>
                   <button type="button" className="tb-signout" onClick={onSignOut}><LogOut size={16} aria-hidden="true" />Sign out</button>
                 </div>
               </details>
@@ -959,20 +944,35 @@ function PracticeApp({ user, token, online, onSignOut, onCountryChange, onUserna
         <div className={`studio-content ${isStatsPage ? 'studio-content-stats' : ''} ${isModesPage ? 'studio-content-modes' : ''}`}>
           {!isWidePage && <section className={`practice-heading ${isModesPage ? 'practice-heading-modes' : ''}`}>
             <div>
-              <p className="eyebrow"><span className="eyebrow-bar" /> {isModesPage ? (typingMode === 'time' ? 'Race the clock' : typingMode === 'words' ? 'Finish a set number of words' : 'Type real sentences') : `Stage ${stages.indexOf(lesson.group) + 1} · Aim for 90% accuracy`}</p>
+              {isModesPage ? (
+                <p className="eyebrow"><span className="eyebrow-bar" /> {typingMode === 'time' ? 'Race the clock' : typingMode === 'words' ? 'Finish a set number of words' : 'Type real sentences'}</p>
+              ) : (() => {
+                const stageLessons = lessons.filter((item) => item.group === lesson.group);
+                const place = stageLessons.indexOf(lesson) + 1;
+                return (
+                  <p className="eyebrow ln-eyebrow">
+                    <span>Stage {stages.indexOf(lesson.group) + 1} · {lesson.group.replace(/^Stage \d+: /, '')}</span>
+                    {/* one segment per lesson in this stage: finished, current, still to come */}
+                    <span className="ln-steps" role="img" aria-label={`Lesson ${place} of ${stageLessons.length} in this stage`}>
+                      {stageLessons.map((item) => <i key={item.id} title={item.title} className={item.id === lesson.id ? 'ln-step-now' : completedLessonIds.has(item.id) ? 'ln-step-done' : ''} />)}
+                    </span>
+                    <span>Lesson {place} of {stageLessons.length}</span>
+                  </p>
+                );
+              })()}
               <h1>{isModesPage ? 'Speed test' : lesson.title}</h1>
             </div>
             {isLearningPage && <div className="ln-tools">
               <div className="ln-nav" role="group" aria-label="Lesson">
-                <button type="button" aria-label="Previous lesson" disabled={lesson.number === 1} onClick={() => selectLesson(lessons[lesson.number - 2].id)}><ArrowLeft size={15} /></button>
-                <span>{lesson.number} of {lessons.length}</span>
-                <button type="button" aria-label="Next lesson" disabled={lesson.number === lessons.length} onClick={() => selectLesson(lessons[lesson.number].id)}><ArrowRight size={15} /></button>
+                <button type="button" aria-label="Previous lesson" title={lesson.number > 1 ? `Previous: ${lessons[lesson.number - 2].title}` : undefined} disabled={lesson.number === 1} onClick={() => selectLesson(lessons[lesson.number - 2].id)}><ArrowLeft size={15} /></button>
+                <span><b>{lesson.number}</b> / {lessons.length}</span>
+                <button type="button" aria-label="Next lesson" title={lesson.number < lessons.length ? `Next: ${lessons[lesson.number].title}` : undefined} disabled={lesson.number === lessons.length} onClick={() => selectLesson(lessons[lesson.number].id)}><ArrowRight size={15} /></button>
               </div>
               <details className="ln-settings" onClick={(event) => {
                 // A length or new text finishes the choice; switching mode keeps the menu open.
                 if ((event.target as HTMLElement).closest('.beginner-run-options button, .ln-new-text')) event.currentTarget.open = false;
               }}>
-                <summary>{beginnerPracticeMode === 'lesson' ? 'Full lesson' : beginnerPracticeMode === 'words' ? `${beginnerWordCount} words` : timeLimitSeconds < 60 ? `${timeLimitSeconds} seconds` : `${timeLimitSeconds / 60} min`}<ChevronDown size={14} aria-hidden="true" /></summary>
+                <summary>{beginnerPracticeMode === 'lesson' ? <BookOpen size={14} aria-hidden="true" /> : beginnerPracticeMode === 'words' ? <Type size={14} aria-hidden="true" /> : <Clock3 size={14} aria-hidden="true" />}{beginnerPracticeMode === 'lesson' ? 'Full lesson' : beginnerPracticeMode === 'words' ? `${beginnerWordCount} words` : timeLimitSeconds < 60 ? `${timeLimitSeconds} seconds` : `${timeLimitSeconds / 60} min`}<ChevronDown size={14} aria-hidden="true" /></summary>
                 <section className="beginner-run-controls" aria-label="Beginner practice mode">
             <div className="beginner-run-modes" role="group" aria-label="Practice mode">
               {(['time', 'lesson', 'words'] as const).map((mode) => (
@@ -1085,23 +1085,26 @@ function PracticeApp({ user, token, online, onSignOut, onCountryChange, onUserna
                 </div>
               </div>
               {isLearningPage && startedAt === null && !isComplete && (
-                <div className="mode-start-controls" role={countdownSeconds === null ? 'group' : 'timer'} aria-live="polite">
+                // A small panel over the (dimmed) text: what this run is, and one way to start it.
+                <div className="ln-start" role={countdownSeconds === null ? 'group' : 'timer'} aria-live="polite" onClick={(event) => event.stopPropagation()}>
                   {countdownSeconds === null ? (
                     <>
-                      <button className="primary-button mode-start-button" onClick={(event) => { event.stopPropagation(); startModePractice(); }}>
-                        <Zap size={16} /> {isModesPage ? 'Start test'
-                          : beginnerPracticeMode === 'time' ? `Start ${timeLimitSeconds < 60 ? `${timeLimitSeconds}-second` : `${timeLimitSeconds / 60}-minute`} practice`
-                            : beginnerPracticeMode === 'words' ? `Start ${beginnerWordCount} words` : 'Start lesson'}
-                      </button>
-                      <span className="mode-start-hint">or press <kbd>Enter</kbd></span>
+                      <span className="ln-start-copy">
+                        <strong>Ready when you are</strong>
+                        <span>{beginnerPracticeMode === 'time' ? (timeLimitSeconds < 60 ? `${timeLimitSeconds} seconds` : `${timeLimitSeconds / 60} ${timeLimitSeconds === 60 ? 'minute' : 'minutes'}`) : beginnerPracticeMode === 'words' ? `${beginnerWordCount} words` : 'Full lesson'} · aim for 90% accuracy</span>
+                      </span>
+                      <span className="ln-start-sep" aria-hidden="true" />
+                      <button type="button" className="ln-start-go" onClick={startModePractice}>Start <kbd>Enter</kbd></button>
                     </>
                   ) : (
                     <>
-                      <strong className="mode-countdown-number">{countdownSeconds}</strong>
-                      <span className="mode-countdown-copy">{isModesPage ? 'Get ready to type' : 'Put your fingers on the home keys'}</span>
-                      <button className="secondary-button mode-countdown-cancel" onClick={(event) => { event.stopPropagation(); resetPractice(selectedId, false, false); }}>
-                        Cancel countdown
-                      </button>
+                      <strong className="ln-start-count">{countdownSeconds}</strong>
+                      <span className="ln-start-copy">
+                        <strong>Get ready</strong>
+                        <span>Fingers on the home row</span>
+                      </span>
+                      <span className="ln-start-sep" aria-hidden="true" />
+                      <button type="button" className="ln-start-cancel" onClick={() => resetPractice(selectedId, false, false)}>Cancel</button>
                     </>
                   )}
                 </div>
@@ -1126,7 +1129,23 @@ function PracticeApp({ user, token, online, onSignOut, onCountryChange, onUserna
                 <span className="prompt-key">A</span><span>Start typing to begin</span><ArrowDownRight size={15} />
               </div>
             </div>
-            {isLearningPage && !isComplete && <KeyboardGuide character={runText[input.length] ?? ''} showNumbers={/\d/.test(runText)} lessonKeys={lessonKeys} resting={startedAt === null} />}
+            {isLearningPage && !isComplete && (() => {
+              const best = user ? lessonBests.get(lesson.id) ?? 0 : guestBest((run) => run.lessonId === lesson.id);
+              return (
+                <div className="ln-foot">
+                  <span className="ln-foot-keys">
+                    {lessonKeyTokens
+                      ? <>New keys <span className="ln-foot-caps">{lessonKeyTokens.map((key) => <kbd key={key}>{key}</kbd>)}</span></>
+                      : <>Practising <b>{lesson.keys.charAt(0) + lesson.keys.slice(1).toLowerCase()}</b></>}
+                  </span>
+                  <span className="ln-foot-meta">
+                    <span>Your best <b>{best ? `${Math.round(best)} WPM` : '—'}</b></span>
+                    <span aria-hidden="true">·</span>
+                    {lesson.group === stages[0] ? <span>Feel the bump on <b>F</b> and <b>J</b></span> : <span>Come back to the home row after each key</span>}
+                  </span>
+                </div>
+              );
+            })()}
             {isModesPage && !isComplete && <FocusHint running={isRunning} onNewText={() => { startNewSentence(); textInput.current?.focus({ preventScroll: true }); }} onRestart={() => resetPractice()} />}
             {isComplete && <LessonResults
               seconds={elapsedSeconds}
@@ -1169,6 +1188,11 @@ function PracticeApp({ user, token, online, onSignOut, onCountryChange, onUserna
             )}
             <div className="board-progress"><span style={{ width: `${isTimedMode ? ((timeLimitSeconds - remainingSeconds) / timeLimitSeconds) * 100 : (input.length / runText.length) * 100}%` }} /></div>
           </section>
+          {isLearningPage && !isComplete && (
+            <div className="ln-keyboard">
+              <KeyboardGuide character={runText[input.length] ?? ''} showNumbers={/\d/.test(runText)} lessonKeys={lessonKeys} newKeys={newLessonKeys} fingerLabels resting={startedAt === null} />
+            </div>
+          )}
 
 
           {isModesPage && !isComplete && <FocusStats stats={stats} signedIn={Boolean(user)} mode={typingMode} target={typingMode === 'time' ? timeLimitSeconds : selectedWordCount} onStart={() => { textInput.current?.focus({ preventScroll: true }); document.querySelector('.fx-hud')?.scrollIntoView({ behavior: 'smooth', block: 'center' }); }} />}
@@ -1180,33 +1204,6 @@ function PracticeApp({ user, token, online, onSignOut, onCountryChange, onUserna
       </main>
       <MobileNav user={user} dailyPending={dailyPending} onSignOut={onSignOut} />
     </div>
-  );
-}
-
-function ColorThemePicker({ palette, onPaletteChange }: { palette: ColorPalette; onPaletteChange: (palette: ColorPalette) => void }) {
-  return (
-    <details className="palette-picker">
-      <summary className="icon-button theme-switch palette-trigger" aria-label="Choose color theme" title="Choose color theme">
-        <Palette size={18} />
-      </summary>
-      <div className="palette-menu" role="group" aria-label="Color themes">
-        <span className="palette-menu-label">COLOR THEME</span>
-        {colorPalettes.map((option) => (
-          <button
-            className="palette-option"
-            data-selected={palette === option.id}
-            key={option.id}
-            type="button"
-            aria-pressed={palette === option.id}
-            onClick={() => onPaletteChange(option.id)}
-          >
-            <span className="palette-swatch" style={{ backgroundColor: option.color }} aria-hidden="true" />
-            <span>{option.label}</span>
-            {palette === option.id && <Check size={15} aria-hidden="true" />}
-          </button>
-        ))}
-      </div>
-    </details>
   );
 }
 

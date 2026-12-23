@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { useEffect, type ReactNode } from 'react';
-import { ArrowRight, BookOpen, Check, Copy, Crown, Pencil, Flame, Footprints, Gauge, Globe2, Lock, Repeat, Target, TrendingDown, TrendingUp, Trophy, Zap, type LucideIcon } from 'lucide-react';
+import { useEffect } from 'react';
+import { ArrowRight, Clock3, Keyboard, BookOpen, Check, ChevronDown, Copy, Crown, Pencil, Flame, Footprints, Gauge, Globe2, Lock, Repeat, Target, TrendingDown, TrendingUp, Trophy, Zap, type LucideIcon } from 'lucide-react';
 import { getRankings, type Account, type RankPlace, type SavedSession, type TestRanking, type UserStats } from './api';
 import { countries, countryFlag, countryName } from './countries';
 import type { ModeRecord } from './keyStats';
@@ -14,6 +14,15 @@ export function formatClock(totalSeconds: number) {
   const minutes = Math.floor(totalSeconds % 3600 / 60);
   const seconds = totalSeconds % 60;
   return [hours, minutes, seconds].map((part) => String(part).padStart(2, '0')).join(':');
+}
+
+/** Time spent typing in words people read at a glance: "2h 10m", "14m", "45s". */
+export function formatDuration(totalSeconds: number) {
+  const hours = Math.floor(totalSeconds / 3600);
+  const minutes = Math.floor(totalSeconds % 3600 / 60);
+  if (hours) return `${hours}h ${minutes}m`;
+  if (minutes) return `${minutes}m`;
+  return `${Math.round(totalSeconds)}s`;
 }
 
 function PublicLink({ username, onUsernameChange }: { username: string | null | undefined; onUsernameChange: (username: string) => Promise<string | null> }) {
@@ -50,41 +59,59 @@ function PublicLink({ username, onUsernameChange }: { username: string | null | 
 export function ProfileHero({ user, stats, onCountryChange, onUsernameChange }: { user: Account; stats: UserStats | null; onCountryChange: (country: string) => void; onUsernameChange: (username: string) => Promise<string | null> }) {
   const xp = stats?.totalXp ?? 0;
   const { level, title, intoLevel, fraction, toNext } = levelInfo(xp);
-  const joined = user.joinedAt ? new Date(user.joinedAt).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) : null;
+  const joined = user.joinedAt ? new Date(user.joinedAt).toLocaleDateString(undefined, { month: 'short', year: 'numeric' }) : null;
+  const seconds = stats?.totalDurationSeconds ?? 0;
+  const races = stats?.raceStats?.races ?? 0;
+  const wins = stats?.raceStats?.wins ?? 0;
+  const totals = [
+    { icon: Keyboard, label: 'Tests', value: (stats?.gamesPlayed ?? 0).toLocaleString() },
+    { icon: Clock3, label: 'Time typing', value: formatDuration(seconds), hint: formatClock(seconds) },
+    { icon: Gauge, label: 'Avg speed', value: (stats?.averageWpm ?? 0).toFixed(1), unit: 'wpm' },
+    // Wins are out of online races, not out of every test, so the count of races goes next to them.
+    races
+      ? { icon: Trophy, label: 'Race wins', value: wins.toLocaleString(), unit: `of ${races.toLocaleString()} ${races === 1 ? 'race' : 'races'}` }
+      : { icon: Trophy, label: 'Race wins', value: '–', unit: 'no races yet' },
+  ];
   return (
-    <section className="pf" aria-label="Your profile">
-      <div className="pf-top">
-        <span className="pg-avatar" aria-hidden="true">
-          {user.name.trim().charAt(0).toUpperCase()}
-          {user.country && <span className="pg-avatar-flag">{countryFlag(user.country)}</span>}
+    <section className="ph" aria-label="Your profile">
+      <div className="ph-id">
+        <span className="ph-avatar-wrap">
+          <span className="pg-avatar ph-avatar" aria-hidden="true">{user.name.trim().charAt(0).toUpperCase()}</span>
+          <span className="ph-avatar-level" aria-hidden="true">Lv {level}</span>
         </span>
-        <div className="pf-who">
+        <div className="ph-who">
           <h1>{user.name}</h1>
-          <span>{joined ? `Joined ${joined}` : 'KeyRush typist'}</span>
-          <div className="pf-chips">
-            <PublicLink username={user.username} onUsernameChange={onUsernameChange} />
-            <label className="pg-country">
+          <div className="ph-meta">
+            <span className="ph-chip ph-chip-handle"><PublicLink username={user.username} onUsernameChange={onUsernameChange} /></span>
+            {/* The country shows as text with its flag; an invisible native picker sits on top, so the chip is only as wide as the name. */}
+            <label className="ph-chip ph-country" title="Change country">
               <span className="visually-hidden">Country</span>
-              <Globe2 size={13} aria-hidden="true" />
+              {user.country ? <span aria-hidden="true">{countryFlag(user.country)}</span> : <Globe2 size={13} aria-hidden="true" />}
+              <span aria-hidden="true">{user.country ? countryName(user.country) : 'Add your country'}</span>
+              <ChevronDown size={12} aria-hidden="true" />
               <select value={user.country ?? ''} onChange={(event) => event.target.value && onCountryChange(event.target.value)}>
-                {!user.country && <option value="">Choose your country</option>}
+                {!user.country && <option value="">Add your country</option>}
                 {countries.map((country) => <option key={country.code} value={country.code}>{country.name}</option>)}
               </select>
             </label>
+            {joined && <span className="ph-joined">Since {joined}</span>}
+          </div>
+          <div className="ph-level" role="progressbar" aria-label={`Level ${level}, ${toNext} XP to level ${level + 1}`} aria-valuemin={0} aria-valuemax={XP_PER_LEVEL} aria-valuenow={intoLevel}>
+            <strong>{title}</strong>
+            <span className="ph-bar"><i style={{ width: `${Math.max(2, fraction * 100)}%` }} /></span>
+            <small><b>{toNext}</b> XP to level {level + 1}</small>
           </div>
         </div>
-        <dl className="pf-stats">
-          <div><dt>Tests</dt><dd>{(stats?.gamesPlayed ?? 0).toLocaleString()}</dd></div>
-          <div><dt>Time typing</dt><dd>{formatClock(stats?.totalDurationSeconds ?? 0)}</dd></div>
-          <div><dt>Avg speed</dt><dd>{(stats?.averageWpm ?? 0).toFixed(2)}<small>wpm</small></dd></div>
-          <div><dt>Races won</dt><dd>{stats?.raceStats?.wins ?? 0}</dd></div>
-        </dl>
       </div>
-      <div className="pf-level" role="progressbar" aria-label={`Level ${level}`} aria-valuemin={0} aria-valuemax={XP_PER_LEVEL} aria-valuenow={intoLevel}>
-        <strong>Level {level} · {title}</strong>
-        <span className="pf-level-bar"><span style={{ width: `${fraction * 100}%` }} /></span>
-        <small>{toNext} XP to level {level + 1}</small>
-      </div>
+      <dl className="ph-stats">
+        {totals.map(({ icon: Icon, label, value, unit, hint }) => (
+          <div key={label} title={hint}>
+            <span className="ph-stat-icon" aria-hidden="true"><Icon size={16} /></span>
+            <dt>{label}</dt>
+            <dd>{value}{unit && <small>{unit}</small>}</dd>
+          </div>
+        ))}
+      </dl>
     </section>
   );
 }
@@ -99,15 +126,18 @@ function gapTo(place: RankPlace | null, best: number) {
   return Math.max(1, Math.floor(place.nextWpm - best) + 1);
 }
 
-function RankStat({ label, place, icon }: { label: string; place: RankPlace | null; icon: ReactNode }) {
+function RankStat({ place }: { place: RankPlace | null }) {
+  const top = place?.rank === 1 && place.total > 1;
   return (
-    <div className={`rc-stat ${place?.rank === 1 && place.total > 1 ? 'rc-stat-top' : ''}`}>
-      <span>{icon}{label}</span>
-      <strong>{place ? <>{place.rank === 1 && <Crown size={16} aria-hidden="true" />}{ordinal(place.rank)}</> : '–'}</strong>
-      <small>{!place ? 'Set your country' : place.total >= 10 ? `${topShare(place)} of ${place.total.toLocaleString()}` : `of ${place.total}`}</small>
-    </div>
+    <span className={`rk-place ${top ? 'rk-place-top' : ''}`} role="cell">
+      {top && <Crown size={13} aria-hidden="true" />}
+      <strong>{place ? ordinal(place.rank) : '–'}</strong>
+      <small>{!place ? 'set country' : place.total >= 10 ? `${topShare(place)} of ${place.total.toLocaleString()}` : `of ${place.total}`}</small>
+    </span>
   );
 }
+
+const DEFEND = 'You’re number one. Defend it!';
 
 function rankHint(test: TestRanking, countryLabel: string | null) {
   if (!test.world || test.best === null) return '';
@@ -117,37 +147,47 @@ function rankHint(test: TestRanking, countryLabel: string | null) {
   if (worldGap !== null) return `+${worldGap} WPM to pass the next typist`;
   const countryGap = gapTo(test.country, test.best);
   if (countryLabel && countryGap !== null) return `World #1. +${countryGap} WPM to climb in ${countryLabel}`;
-  return 'You’re number one. Defend it!';
+  return DEFEND;
 }
 
-/** One card per timed test. `own` adds the prompts that only make sense on your own page. */
+/** True when the player holds first place on every board, so the page can say it once. */
+export function topOfEveryBoard(tests: TestRanking[]) {
+  return tests.length > 0 && tests.every((test) => rankHint(test, null) === DEFEND && (!test.country || test.country.rank === 1));
+}
+
+/** A compact table, one line per timed test. `own` adds the Play links that only make sense on your own page. */
 export function RankCards({ tests, country, own = false }: { tests: TestRanking[]; country: string | null; own?: boolean }) {
   const countryLabel = country ? countryName(country) : null;
   return (
-    <div className="rc-grid">
+    <div className={`rk ${own ? 'rk-own' : ''}`} role="table" aria-label="Leaderboard ranks">
+      <div className="rk-row rk-head" role="row">
+        <span role="columnheader">Test</span>
+        <span role="columnheader">Best</span>
+        <span role="columnheader"><Globe2 size={12} aria-hidden="true" />World</span>
+        <span role="columnheader">{country ? <span aria-hidden="true">{countryFlag(country)}</span> : <Globe2 size={12} aria-hidden="true" />}{countryLabel ?? 'Country'}</span>
+        {own && <span role="columnheader" className="rk-sr">Action</span>}
+      </div>
       {tests.map((test) => {
-        const champion = Boolean(test.world && test.world.rank === 1 && test.world.total > 1);
+        const hint = rankHint(test, countryLabel);
         return (
-          <article className={`rc ${champion ? 'rc-champion' : ''} ${test.best === null ? 'rc-empty' : ''}`} key={test.seconds}>
-            <header>
-              <h3>{test.seconds} seconds</h3>
-              <p>{test.best === null ? <span>Not ranked yet</span> : <><strong>{Math.round(test.best)}</strong> wpm</>}</p>
-            </header>
+          <div className="rk-row" role="row" key={test.seconds}>
+            <span className="rk-test" role="cell">{test.seconds}s</span>
             {test.best === null ? (
-              <p className="rc-invite">{test.players ? `${test.players.toLocaleString()} ${test.players === 1 ? 'typist is' : 'typists are'} on this board.` : 'Nobody is on this board yet.'} One test puts you there.</p>
+              <span className="rk-invite" role="cell">{test.players ? `${test.players.toLocaleString()} on this board.` : 'Nobody here yet.'} One test puts you there.</span>
             ) : (
-              <div className="rc-stats">
-                <RankStat label="World" place={test.world} icon={<Globe2 size={12} aria-hidden="true" />} />
-                <RankStat label={countryLabel ?? 'Country'} place={test.country} icon={country ? <span aria-hidden="true">{countryFlag(country)}</span> : <Globe2 size={12} aria-hidden="true" />} />
-              </div>
+              <>
+                <span className="rk-best" role="cell" title={hint && hint !== DEFEND ? hint : undefined}><strong>{Math.round(test.best)}</strong> wpm</span>
+                <RankStat place={test.world} />
+                <RankStat place={test.country} />
+              </>
             )}
             {own && (
-              <footer>
-                <span>{rankHint(test, countryLabel)}</span>
-                <Link to="/" aria-label={`Play a ${test.seconds} second test`}>Play {test.seconds}s <ArrowRight size={13} /></Link>
-              </footer>
+              <span className="rk-act" role="cell">
+                {hint && hint !== DEFEND && <span className="rk-hint">{hint}</span>}
+                <Link to="/" className="rk-play" aria-label={`Play a ${test.seconds} second test`}>Play <ArrowRight size={13} /></Link>
+              </span>
             )}
-          </article>
+          </div>
         );
       })}
     </div>
@@ -164,7 +204,7 @@ export function Rankings({ token, country, refreshKey }: { token: string; countr
   return (
     <section className="pg-card pg-ranks" aria-labelledby="pg-ranks-title">
       <div className="pg-card-head">
-        <h2 id="pg-ranks-title">All-time leaderboards</h2>
+        <h2 id="pg-ranks-title">All-time leaderboards{tests && topOfEveryBoard(tests) && <span className="rk-crowned"><Crown size={13} aria-hidden="true" />#1 on every board</span>}</h2>
         <Link to="/leaderboard" className="lobby-record-link">Full leaderboard <ArrowRight size={14} /></Link>
       </div>
       {tests === null ? <PageSkeleton shape="rows" label="Loading your rankings" /> : <RankCards tests={tests} country={country} own />}

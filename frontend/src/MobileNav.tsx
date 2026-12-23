@@ -1,13 +1,14 @@
 import { useEffect, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { BarChart3, BookOpen, CalendarDays, ChevronRight, Ellipsis, Gamepad2, Keyboard, LogOut, Medal, Shield, ShieldCheck, UserRound } from 'lucide-react';
+import { ChevronRight, Ellipsis, LogOut, UserRound } from 'lucide-react';
+import { DailyIcon, DashboardIcon, LeaderboardIcon, LeagueIcon, LearnIcon, ProgressIcon, RaceIcon, SpeedIcon } from './NavIcons';
 import type { Account } from './api';
 
 const tabs = [
-  { to: '/', label: 'Test', icon: Keyboard },
-  { to: '/daily', label: 'Daily', icon: CalendarDays },
-  { to: '/game-zone', label: 'Race', icon: Gamepad2 },
-  { to: '/learn', label: 'Learn', icon: BookOpen },
+  { to: '/', label: 'Test', icon: SpeedIcon },
+  { to: '/daily', label: 'Daily', icon: DailyIcon },
+  { to: '/game-zone', label: 'Race', icon: RaceIcon },
+  { to: '/learn', label: 'Learn', icon: LearnIcon },
 ];
 
 /** Phone navigation: a bottom tab bar, with everything else in a sheet. */
@@ -23,11 +24,11 @@ export default function MobileNav({ user, dailyPending, onSignOut }: { user: Acc
   }, [open]);
 
   const more = [
-    { to: '/league', label: 'Weekly league', icon: Shield },
-    { to: '/leaderboard', label: 'Leaderboard', icon: Medal },
-    { to: '/stats', label: 'My progress', icon: BarChart3 },
+    { to: '/league', label: 'Weekly league', icon: LeagueIcon },
+    { to: '/leaderboard', label: 'Leaderboard', icon: LeaderboardIcon },
+    { to: '/stats', label: 'My progress', icon: ProgressIcon },
     ...(user?.username ? [{ to: `/u/${user.username}`, label: 'My profile', icon: UserRound }] : []),
-    ...(user?.isAdmin ? [{ to: '/admin', label: 'Admin dashboard', icon: ShieldCheck }] : []),
+    ...(user?.isAdmin ? [{ to: '/admin', label: 'Admin dashboard', icon: DashboardIcon }] : []),
   ];
   const inMore = more.some((item) => item.to === pathname);
 

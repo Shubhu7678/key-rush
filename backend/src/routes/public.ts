@@ -26,7 +26,10 @@ router.get('/users/:username', async (request, response) => {
       },
     },
   ]);
-  const raceWins = await PracticeSession.countDocuments({ userId, mode: 'race', racePlace: 1 });
+  const [raceWins, races] = await Promise.all([
+    PracticeSession.countDocuments({ userId, mode: 'race', racePlace: 1 }),
+    PracticeSession.countDocuments({ userId, mode: 'race' }),
+  ]);
   const rankings = await rankingsFor(userId);
   return response.json({
     profile: {
@@ -41,6 +44,8 @@ router.get('/users/:username', async (request, response) => {
       averageAccuracy: Math.round((summary?.averageAccuracy ?? 0) * 10) / 10,
       totalXp: summary?.totalXp ?? 0,
       raceWins,
+      // Wins mean little without the races they came from, so the page shows both.
+      races,
       modeRecords: modeRecords.map((record) => ({
         mode: record._id.mode,
         target: record._id.target,

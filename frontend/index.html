@@ -24,7 +24,6 @@
         var root = document.documentElement;
         try {
           root.dataset.theme = localStorage.getItem('keyrush-theme-v2') === 'light' ? 'light' : 'dark';
-          root.dataset.palette = localStorage.getItem('keyrush-palette-v3') || 'ocean';
         } catch (e) {
           root.dataset.theme = 'dark';
         }

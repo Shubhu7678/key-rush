@@ -156,7 +156,10 @@ router.post('/:raceId/progress', route(async (request, response) => {
   if (!race.racers.some((item) => item.id === playerId && !item.isBot)) return response.status(404).json({ message: 'Racer not found.' });
   const current = view(race, now);
   const racer = current.racers.find((item) => item.id === playerId)!;
-  if (current.status !== 'racing' || racer.finishedAt) return response.status(409).json({ message: 'This race has already ended.' });
+  if (current.status === 'countdown') return response.status(409).json({ message: 'The race has not started yet.' });
+  // Updates can arrive out of order: one sent a moment before the last letter may land after it.
+  // That is not an error for the player, so answer with the race as it stands and change nothing.
+  if (current.status !== 'racing' || racer.finishedAt) return response.json({ race: serializeRace(race, now) });
 
   let mistakes = 0;
   let correctCharacters = 0;
@@ -172,12 +175,13 @@ router.post('/:raceId/progress', route(async (request, response) => {
     finishedAt: typedText.length >= race.sentence.length ? now : null,
   };
   // Only this player's own entry is written, so a poll or another racer's update cannot overwrite it.
+  // The filter skips a racer who has already finished, so a late update can never take a finish back.
   const saved = await RaceModel.findOneAndUpdate(
-    { _id: race._id, 'racers.id': playerId },
+    { _id: race._id, racers: { $elemMatch: { id: playerId, finishedAt: null } } },
     { $set: { 'racers.$.progress': update.progress, 'racers.$.mistakes': update.mistakes, 'racers.$.wpm': update.wpm, 'racers.$.finishedAt': update.finishedAt } },
     { new: true },
   ).lean<RaceData>();
-  return response.json({ race: serializeRace(saved ?? race, now) });
+  return response.json({ race: serializeRace(saved ?? (await RaceModel.findById(race._id).lean<RaceData>()) ?? race, now) });
 }));
 
 export default router;

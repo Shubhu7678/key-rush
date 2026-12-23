@@ -6,7 +6,7 @@ import { countryFlag, countryName } from './countries';
 import { buildModeRecords } from './keyStats';
 import { PageSkeleton } from './Loading';
 import { levelInfo, XP_PER_LEVEL } from './progress';
-import { formatClock, PersonalBests, RankCards } from './ProgressExtras';
+import { formatDuration, PersonalBests, RankCards } from './ProgressExtras';
 
 export default function PublicProfilePage({ username, user }: { username: string; user: Account | null }) {
   const [profile, setProfile] = useState<PublicProfile | null>(null);
@@ -56,9 +56,9 @@ export default function PublicProfilePage({ username, user }: { username: string
         </div>
         <dl className="pg-profile-stats">
           <div><dt>Tests completed</dt><dd>{profile.gamesPlayed.toLocaleString()}</dd></div>
-          <div><dt>Time typing</dt><dd>{formatClock(profile.totalDurationSeconds)}</dd></div>
+          <div><dt>Time typing</dt><dd>{formatDuration(profile.totalDurationSeconds)}</dd></div>
           <div><dt>Best speed</dt><dd>{Math.round(profile.bestWpm)}<small>wpm</small></dd></div>
-          <div><dt>Races won</dt><dd>{profile.raceWins}</dd></div>
+          <div><dt>Race wins</dt><dd>{profile.races === 0 ? '–' : profile.raceWins}{profile.races ? <small>of {profile.races.toLocaleString()} {profile.races === 1 ? 'race' : 'races'}</small> : profile.races === 0 ? <small>no races yet</small> : null}</dd></div>
         </dl>
       </section>
 

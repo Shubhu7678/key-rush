@@ -270,6 +270,8 @@ export interface PublicProfile {
   averageAccuracy: number;
   totalXp: number;
   raceWins: number;
+  /** Online races played; missing from servers older than this field. */
+  races?: number;
   modeRecords: ModeStats[];
   rankings: TestRanking[];
 }
