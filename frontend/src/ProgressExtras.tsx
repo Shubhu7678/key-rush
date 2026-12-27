@@ -1,13 +1,14 @@
 import { useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { useEffect } from 'react';
-import { ArrowRight, BookOpen, Check, ChevronDown, Copy, Crown, Pencil, Flame, Footprints, Gauge, Globe2, Lock, Repeat, Target, TrendingDown, TrendingUp, Trophy, Zap, type LucideIcon } from 'lucide-react';
+import { ArrowRight, Check, ChevronDown, Copy, Crown, Pencil, Flame, Gauge, Globe2, Lock, Target, TrendingDown, TrendingUp, type LucideIcon } from 'lucide-react';
 import { getRankings, type Account, type RankPlace, type SavedSession, type TestRanking, type UserStats } from './api';
 import { countries, countryFlag, countryName } from './countries';
 import type { ModeRecord } from './keyStats';
+import { AchievementGlyph, AchievementGold } from './AchievementIcons';
 import { ordinal } from './RaceRecord';
 import { PageSkeleton } from './Loading';
-import { buildAchievements, levelInfo, nextSpeedMilestone, nextStreakMilestone, XP_PER_LEVEL, type Achievement, type AchievementIcon } from './progress';
+import { buildAchievements, levelInfo, nextSpeedMilestone, nextStreakMilestone, XP_PER_LEVEL, type Achievement } from './progress';
 
 export function formatClock(totalSeconds: number) {
   const hours = Math.floor(totalSeconds / 3600);
@@ -359,22 +360,15 @@ export function SpeedChart({ sessions }: { sessions: SavedSession[] }) {
   );
 }
 
-const ACHIEVEMENT_ICONS: Record<AchievementIcon, LucideIcon> = { first: Footprints, speed: Zap, runs: Repeat, streak: Flame, lessons: BookOpen, race: Trophy };
+function AchievementTile({ item }: { item: Achievement }) {
+  return <span className={`ach-icon ${item.unlocked ? 'ach-icon-on' : ''}`} aria-hidden="true">{item.unlocked ? <AchievementGlyph id={item.id} /> : <Lock size={28} strokeWidth={2.4} />}</span>;
+}
 
-function Medal({ item, size = 68 }: { item: Achievement; size?: number }) {
-  const Icon = ACHIEVEMENT_ICONS[item.icon];
-  const ring = 2 * Math.PI * 30;
-  const share = item.progress / item.target;
+function AchievementMeter({ item }: { item: Achievement }) {
   return (
-    <span className={`medal medal-${item.rank} ${item.unlocked ? 'medal-on' : ''}`} style={{ width: size, height: size }}>
-      <svg viewBox="0 0 68 68" aria-hidden="true">
-        <circle cx="34" cy="34" r="30" className="medal-track" />
-        <circle cx="34" cy="34" r="30" className="medal-ring" strokeDasharray={ring} strokeDashoffset={ring * (1 - (item.unlocked ? 1 : share))} />
-      </svg>
-      <span className="medal-face"><Icon size={size * .34} aria-hidden="true" /></span>
-      {item.unlocked
-        ? <span className="medal-mark"><Check size={11} strokeWidth={3.5} aria-hidden="true" /></span>
-        : <span className="medal-mark medal-mark-locked"><Lock size={10} aria-hidden="true" /></span>}
+    <span className="ach-meter">
+      <span className="ach-track"><span style={{ width: `${item.progress / item.target * 100}%` }} /></span>
+      <small>{item.progress} / {item.target}</small>
     </span>
   );
 }
@@ -386,33 +380,36 @@ export function Achievements({ stats }: { stats: UserStats | null }) {
   const next = achievements.filter((item) => !item.unlocked).sort((left, right) => right.progress / right.target - left.progress / left.target)[0];
   return (
     <section className="pg-card ach" aria-labelledby="pg-badges-title">
+      <AchievementGold />
       <div className="ach-head">
-        <h2 id="pg-badges-title">Achievements</h2>
-        <span className="ach-bar" role="progressbar" aria-label="Achievements unlocked" aria-valuemin={0} aria-valuemax={achievements.length} aria-valuenow={unlocked}>
-          <span style={{ width: `${unlocked / achievements.length * 100}%` }} />
-        </span>
-        <span className="ach-count"><strong>{unlocked}</strong> / {achievements.length}</span>
-      </div>
-
-      {next ? (
-        <div className="ach-next">
-          <Medal item={next} size={54} />
-          <div>
-            <small>Next to unlock</small>
-            <strong>{next.title}</strong>
-            <span>{next.description} · {next.target - next.progress} to go</span>
-          </div>
-          <Link to={next.icon === 'lessons' ? '/learn' : next.icon === 'race' ? '/game-zone' : '/'} className="ach-go">Go for it <ArrowRight size={14} /></Link>
+        <span className="ach-trophy"><AchievementGlyph id="wpm-100" size={64} /></span>
+        <div className="ach-title">
+          <h2 id="pg-badges-title">Achievements</h2>
+          <p>{next ? 'Complete challenges and earn badges!' : 'Every badge unlocked. You’re a KeyRush legend.'}</p>
         </div>
-      ) : <p className="ach-done"><Trophy size={16} /> Every badge unlocked. You’re a KeyRush legend.</p>}
+        <div className="ach-summary">
+          <AchievementGlyph id="star" />
+          <div>
+            <span>Your progress</span>
+            <strong>{unlocked} / {achievements.length} unlocked</strong>
+            <span className="ach-track" role="progressbar" aria-label="Achievements unlocked" aria-valuemin={0} aria-valuemax={achievements.length} aria-valuenow={unlocked}>
+              <span style={{ width: `${unlocked / achievements.length * 100}%` }} />
+            </span>
+          </div>
+        </div>
+      </div>
 
       <ul className="ach-wall">
         {achievements.map((item) => (
-          <li className={item.unlocked ? 'ach-on' : ''} key={item.id}>
-            <Medal item={item} />
-            <strong>{item.title}</strong>
-            <span>{item.description}</span>
-            <small className={`ach-tag ach-tag-${item.rank}`}>{item.unlocked ? item.rank : `${item.progress} / ${item.target}`}</small>
+          <li className={`${item.unlocked ? 'ach-on' : ''} ${item === next ? 'ach-is-next' : ''}`} key={item.id}>
+            <AchievementTile item={item} />
+            <div>
+              {/* The next badge is the card to click: it goes where that badge is earned. */}
+              <strong>{item === next ? <Link to={item.icon === 'lessons' ? '/learn' : item.icon === 'race' ? '/game-zone' : '/'}>{item.title}</Link> : item.title}</strong>
+              <span>{item.description}</span>
+              {!item.unlocked && <AchievementMeter item={item} />}
+            </div>
+            <span className="ach-sr">{item.unlocked ? 'Unlocked' : 'Locked'}</span>
           </li>
         ))}
       </ul>
