@@ -174,6 +174,8 @@ router.post('/:raceId/progress', route(async (request, response) => {
     wpm: Math.round(correctCharacters / 5 / elapsedMinutes),
     finishedAt: typedText.length >= race.sentence.length ? now : null,
   };
+  // Nobody types this fast, so the text was pasted or sent by a script.
+  if (update.wpm > 300) return response.json({ race: serializeRace(race, now) });
   // Only this player's own entry is written, so a poll or another racer's update cannot overwrite it.
   // The filter skips a racer who has already finished, so a late update can never take a finish back.
   const saved = await RaceModel.findOneAndUpdate(

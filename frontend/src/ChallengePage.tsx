@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowRight, Flag, RotateCcw, Swords, Trophy } from 'lucide-react';
+import { keySound } from './sound';
 import { createChallenge, getChallenge, reportChallengeResult, saveSession, type Account, type Challenge } from './api';
 import { countryFlag } from './countries';
 import { addGuestRun } from './guestRuns';
@@ -78,6 +79,7 @@ export default function ChallengePage({ code, user, token, onSaved }: { code: st
     if (phase !== 'racing' || !challenge) return;
     const next = event.currentTarget.value.slice(0, passage.length);
     const time = Date.now();
+    keySound(passage, typed, next);
     setTyped(next);
     addSample(samples.current, time - startAt, next.length);
     if (next.length >= passage.length) finish(time, next);

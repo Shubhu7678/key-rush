@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
+import { keySound } from './sound';
 import { calculateMetrics } from './metrics';
 import { addSample, type Sample } from './recording';
 import type { RunResult } from './TypingRun';
@@ -75,6 +76,7 @@ export default function DailyRun({ passage, pace, heading, onFinish }: Props) {
     const time = Date.now();
     const start = startedAt ?? time;
     if (startedAt === null) { setStartedAt(time); setNow(time); }
+    keySound(passage, typed, next);
     setTyped(next);
     addSample(samples.current, time - start, next.length);
     if (next.length >= passage.length) {

@@ -38,3 +38,23 @@ export function rateLimit(name: string, max: number, minutes: number, keyOf: (re
     next();
   };
 }
+
+/**
+ * A cheap cap kept in this server's memory, for routes called so often that a database write per call would cost
+ * more than it saves. Each server instance counts on its own, so it stops floods rather than enforcing an exact total.
+ */
+export function memoryLimit(max: number, minutes: number) {
+  const windowMs = minutes * 60_000;
+  const hits = new Map<string, number>();
+  let slot = 0;
+  return (request: Request, response: Response, next: NextFunction) => {
+    const current = Math.floor(Date.now() / windowMs);
+    if (current !== slot) { slot = current; hits.clear(); }
+    const key = request.ip ?? '';
+    const count = (hits.get(key) ?? 0) + 1;
+    hits.set(key, count);
+    if (count <= max) return next();
+    response.set('Retry-After', String(Math.ceil(((slot + 1) * windowMs - Date.now()) / 1000)));
+    response.status(429).json({ message: 'Too many requests. Please slow down.' });
+  };
+}

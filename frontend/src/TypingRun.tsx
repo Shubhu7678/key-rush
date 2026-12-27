@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { keySound } from './sound';
 import { calculateMetrics, type TypingMetrics } from './metrics';
 import { addSample, type Sample } from './recording';
 
@@ -50,6 +51,7 @@ export default function TypingRun({ passage, limitSeconds, onFinish }: { passage
     const time = Date.now();
     const start = startedAt ?? time;
     if (startedAt === null) { setStartedAt(time); setNow(time); }
+    keySound(passage, typedRef.current, next);
     typedRef.current = next;
     setTyped(next);
     addSample(samples.current, time - start, next.length);

@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { ArrowLeft, ArrowRight, Clock3, Eye, Flag, LoaderCircle, RotateCcw, Swords, Trophy, Zap } from 'lucide-react';
 import { Link } from 'react-router-dom';
+import { keySound } from './sound';
 import { createChallenge, getRace, joinRace, saveSession, updateRaceProgress, type RaceState, type RaceStats } from './api';
 import { calculateMetrics } from './metrics';
 import { calculateKeyStats } from './keyStats';
@@ -231,6 +232,7 @@ export default function GameZone({ playerName, token, country, raceStats, onExit
   function handleTyping(event: FormEvent<HTMLTextAreaElement>) {
     if (!race || race.status !== 'racing') return;
     const next = event.currentTarget.value.slice(0, race.sentence.length);
+    keySound(race.sentence, typedText, next);
     setTypedText(next);
     addSample(raceSamples.current, Date.now() - raceStartLocal.current, next.length);
   }

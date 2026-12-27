@@ -113,6 +113,9 @@ router.post('/google', async (request, response) => {
         }
         user.googleId = claims.sub;
         await user.save();
+        // Sign-up never checked who owns the address, and Google just has. Drop the old password,
+        // so whoever set it cannot keep using the account.
+        await User.updateOne({ _id: user._id }, { $unset: { passwordHash: 1 } });
       } else {
         user = await User.create({
           name: claims.name?.trim() || email.split('@')[0] || 'Google user',

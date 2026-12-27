@@ -40,6 +40,7 @@ import LeaderboardPage from './LeaderboardPage';
 import PublicProfilePage from './PublicProfilePage';
 import ShareDialog from './ShareDialog';
 import { addSample, buildChallengeRun, type Sample } from './recording';
+import { keySound, setSound, soundOn } from './sound';
 import { levelInfo } from './progress';
 import { MatchList, winRate } from './RaceRecord';
 import { Achievements, GoalRow, PersonalBests, ProfileHero, Rankings, SpeedChart } from './ProgressExtras';
@@ -48,6 +49,7 @@ import KeyboardGuide from './KeyboardGuide';
 import LessonResults from './LessonResults';
 import RecentRuns from './RecentRuns';
 import RunReplay from './RunReplay';
+import WeakKeyDrill from './WeakKeyDrill';
 import { addKey, loadReplay, saveReplay, type KeyEvent } from './replay';
 import { FocusHint, FocusHud, FocusStats } from './FocusTest';
 
@@ -364,6 +366,7 @@ function PracticeApp({ user, token, online, onSignOut, onCountryChange, onUserna
   // Keystroke timing for the current run, so it can be sent to a friend as a ghost-car challenge.
   const runSamples = useRef<Sample[]>([]);
   const [sharingRun, setSharingRun] = useState(false);
+  const [sounds, setSounds] = useState(soundOn);
   // What was typed and when, so the latest speed test can be played back.
   const runKeys = useRef<KeyEvent[]>([]);
   const [replaySaves, setReplaySaves] = useState(0);
@@ -675,6 +678,7 @@ function PracticeApp({ user, token, online, onSignOut, onCountryChange, onUserna
     if (nextInput.length > 0 && startedAt === null) setStartedAt(typedAt);
     addSample(runSamples.current, typedAt - (startedAt ?? typedAt), nextInput.length);
     addKey(runKeys.current, typedAt - (startedAt ?? typedAt), input, nextInput);
+    keySound(runText, input, nextInput);
     if (!isTimedMode && nextInput.length >= runText.length) setFinishedAt(Date.now());
   }
 
@@ -1065,6 +1069,7 @@ function PracticeApp({ user, token, online, onSignOut, onCountryChange, onUserna
               <div className="mode-toggles">
                 <label className="mode-toggle"><input type="checkbox" checked={includePunctuation} onChange={(event) => { setIncludePunctuation(event.target.checked); resetPractice(selectedId, false, false); }} /><span className="toggle-track" /><span>Punctuation</span></label>
                 <label className="mode-toggle"><input type="checkbox" checked={includeNumbers} onChange={(event) => { setIncludeNumbers(event.target.checked); resetPractice(selectedId, false, false); }} /><span className="toggle-track" /><span>Numbers</span></label>
+                <label className="mode-toggle"><input type="checkbox" checked={sounds} onChange={(event) => { setSounds(event.target.checked); setSound(event.target.checked); }} /><span className="toggle-track" /><span>Sound</span></label>
               </div>
               <span className="speed-divider" aria-hidden="true" />
               <div className="mode-difficulty" role="group" aria-label="Difficulty"><span>LEVEL</span>
@@ -1182,7 +1187,7 @@ function PracticeApp({ user, token, online, onSignOut, onCountryChange, onUserna
               onNext={isModesPage ? () => startNewSentence() : advanceLesson}
               onSelectLesson={selectLesson}
               onShare={isModesPage && metrics.typedCharacters > 0 ? () => setSharingRun(true) : undefined}
-            >{isModesPage && replay && metrics.typedCharacters > 0 && <RunReplay replay={replay} />}</LessonResults>}
+            >{isModesPage && replay && metrics.typedCharacters > 0 && <><RunReplay replay={replay} /><WeakKeyDrill key={replay.playedAt} replay={replay} /></>}</LessonResults>}
             {sharingRun && (
               <ShareDialog
                 name={user?.name ?? 'A KeyRush typist'}

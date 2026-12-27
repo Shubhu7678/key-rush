@@ -14,7 +14,7 @@ export function authenticate(request: AuthRequest, response: Response, next: Nex
   try {
     const secret = process.env.JWT_SECRET;
     if (!secret) throw new Error('JWT secret is not configured');
-    const payload = jwt.verify(token, secret) as jwt.JwtPayload;
+    const payload = jwt.verify(token, secret, { algorithms: ['HS256'] }) as jwt.JwtPayload;
     if (typeof payload.sub !== 'string') throw new Error('Invalid token subject');
     request.userId = payload.sub;
     request.authProvider = typeof payload.via === 'string' ? payload.via : undefined;
@@ -30,7 +30,7 @@ export function optionalAuth(request: AuthRequest, _response: Response, next: Ne
   const secret = process.env.JWT_SECRET;
   if (token && secret) {
     try {
-      const payload = jwt.verify(token, secret) as jwt.JwtPayload;
+      const payload = jwt.verify(token, secret, { algorithms: ['HS256'] }) as jwt.JwtPayload;
       if (typeof payload.sub === 'string') request.userId = payload.sub;
     } catch {
       // An expired token just means "guest" here.

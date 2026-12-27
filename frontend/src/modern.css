@@ -2788,7 +2788,7 @@ strong, .metric-value { font-weight: 600; }
 #root .speed-bar .mode-toggle { gap: 0; }
 #root .speed-bar .mode-toggle .toggle-track { display: none; }
 #root .speed-bar .mode-toggle:first-child::before { content: '@ '; white-space: pre; }
-#root .speed-bar .mode-toggle:last-child::before { content: '# '; white-space: pre; }
+#root .speed-bar .mode-toggle:nth-child(2)::before { content: '# '; white-space: pre; }
 #root .speed-bar .mode-toggle > span:last-child { text-transform: lowercase; }
 #root .speed-bar .mode-toggle:focus-within { outline: 2px solid var(--fill); outline-offset: 4px; border-radius: 4px; }
 #root .speed-bar .speed-spacer { display: none; }
@@ -3150,3 +3150,13 @@ strong, .metric-value { font-weight: 600; }
 /* My progress: sections sit on the page itself, told apart by space and a rule rather than boxes. */
 #root .pg .pg-card { padding: 22px 0 0; border: 0; border-top: 1px solid var(--line); border-radius: 0; background: none; }
 #root .pg .pg-split { gap: 32px; }
+
+/* Practice on the keys just missed, under the replay on the result screen. */
+.wk { display: flex; width: 100%; max-width: 680px; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; text-align: left; }
+.wk b { color: var(--teal); }
+.wk-open { flex-direction: column; align-items: stretch; }
+.wk-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.wk-head button { border: 0; background: none; color: var(--ink-faint); font: inherit; font-size: 12.5px; cursor: pointer; }
+.wk-head button:hover { color: var(--ink); }
+.wk-done { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
+#root .wk .secondary-button { min-height: 36px; border-radius: var(--radius-sm); font-size: 12.5px; }

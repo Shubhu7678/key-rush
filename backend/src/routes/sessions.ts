@@ -12,6 +12,8 @@ import { countRun, KEPT_RUNS, totalsFor, trimRuns } from '../lib/totalsStore.js'
 import { User } from '../models/User.js';
 
 const router = Router();
+/** Faster than this is a script, not a typist. */
+const MAX_WPM = 300;
 const sessionSchema = z.object({
   lessonId: z.string().min(1).max(60),
   sentence: z.string().max(5000).optional().default(''),
@@ -22,7 +24,7 @@ const sessionSchema = z.object({
   quoteLength: z.enum(['short', 'medium', 'long']).default('short'),
   includePunctuation: z.boolean().default(false),
   includeNumbers: z.boolean().default(false),
-  wpm: z.number().min(0).max(500),
+  wpm: z.number().min(0).max(MAX_WPM),
   accuracy: z.number().min(0).max(100),
   mistakes: z.number().int().min(0),
   durationSeconds: z.number().int().min(0).max(3600),
@@ -34,7 +36,9 @@ const sessionSchema = z.object({
     attempts: z.number().int().min(1).max(5000),
     mistakes: z.number().int().min(0).max(5000),
   }).refine((stat) => stat.mistakes <= stat.attempts, { message: 'Key mistakes cannot exceed attempts.' })).max(80).optional().default([]),
-});
+})
+  // A timed test ends when its clock does; a shorter one did not happen.
+  .refine((run) => run.mode !== 'time' || run.lessonId.startsWith('lesson-') || run.durationSeconds >= run.timeLimitSeconds - 1, { message: 'The test ended too early.' });
 
 router.use(authenticate);
 

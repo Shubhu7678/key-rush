@@ -3,7 +3,7 @@ import cors from 'cors';
 import express from 'express';
 import mongoose from 'mongoose';
 
-import { byEmail, rateLimit } from './middleware/rateLimit.js';
+import { byEmail, memoryLimit, rateLimit } from './middleware/rateLimit.js';
 
 import authRoutes from './routes/auth.js';
 import raceRoutes from './routes/races.js';
@@ -19,6 +19,19 @@ import guestRoutes from './routes/guests.js';
 export const app = express();
 
 app.set('trust proxy', 1); // Vercel sits in front, so this gives the visitor's own IP
+app.disable('x-powered-by');
+app.use((_request, response, next) => {
+  response.set({
+    'X-Content-Type-Options': 'nosniff',
+    'X-Frame-Options': 'DENY',
+    'Referrer-Policy': 'no-referrer',
+    'Strict-Transport-Security': 'max-age=31536000',
+  });
+  next();
+});
+
+// A short secret can be guessed from any one token, and then anyone can sign in as anyone.
+if ((process.env.JWT_SECRET?.length ?? 0) < 32) console.warn('SECURITY: JWT_SECRET is shorter than 32 characters. Replace it with a long random value.');
 
 app.use(cors({ origin: '*' }));
 // A batch of guest runs is bigger than any other request; this has to come before the general parser.
@@ -57,7 +70,13 @@ app.get('/api/health', (_request, response) =>
   response.json({ status: 'ok' })
 );
 
-// Race progress and status are left out: they are called several times a second.
+// Every route has this overall ceiling per visitor, set high because a school or office shares one address.
+// Races are capped separately: they are called several times a second by each racer.
+const overall = rateLimit('all', 1500, 5);
+app.use('/api', (request, response, next) => (/^\/(races|health)(\/|$)/i.test(request.path) ? next() : overall(request, response, next)));
+app.use('/api/races', memoryLimit(3000, 1));
+
+// Tighter limits where a request is costly or worth guessing at.
 app.post('/api/auth/login', rateLimit('login', 10, 15), rateLimit('login-email', 20, 60, byEmail));
 app.post('/api/auth/google', rateLimit('google', 20, 15));
 app.patch('/api/auth/me', rateLimit('profile', 20, 10));
@@ -68,6 +87,9 @@ app.post('/api/auth/signup', rateLimit('signup', 5, 60));
 app.post('/api/sessions', rateLimit('sessions', 120, 10));
 app.post(['/api/challenges', '/api/challenges/:code/result'], rateLimit('challenges', 60, 10));
 app.post('/api/guests/runs', rateLimit('guests', 60, 10));
+
+app.post('/api/presence', rateLimit('presence', 600, 5));
+app.get('/api/daily', rateLimit('daily', 300, 5));
 
 app.use('/api/auth', authRoutes);
 app.use('/api/races', raceRoutes);
