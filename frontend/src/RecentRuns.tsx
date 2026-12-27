@@ -70,7 +70,7 @@ const mean = (runs: SavedSession[]) => runs.reduce((sum, run) => sum + run.wpm, 
 export default function RecentRuns({ sessions, signedIn }: { sessions: SavedSession[]; signedIn: boolean }) {
   // A guest's runs live in this browser, oldest first; the account's arrive newest first.
   const list: SavedSession[] = signedIn ? sessions : getGuestRuns().reverse().map((run) => ({ ...run, _id: run.playedAt, createdAt: run.playedAt }));
-  const recent = list.slice(0, 20);
+  const recent = list.slice(0, 10);
   const average = recent.length ? mean(recent) : 0;
   const top = Math.max(1, ...recent.map((run) => run.wpm));
   const oldestFirst = [...recent].reverse();
@@ -90,18 +90,16 @@ export default function RecentRuns({ sessions, signedIn }: { sessions: SavedSess
 
       {recent.length > 1 && (
         <figure className="rr-chart">
-          <dl className="rr-stats">
-            <div><dt>Average</dt><dd><CountUp value={average} run={seen} decimals={2} /><small>WPM</small></dd></div>
-            <div><dt>Best</dt><dd><CountUp value={top} run={seen} /><small>WPM</small></dd></div>
-            {trend !== null && (
-              <div title="Average of your last 5 runs compared with the 5 before">
-                <dt>Last 5 vs previous 5</dt>
-                <dd className={trend >= 0.005 ? 'rr-up' : trend <= -0.005 ? 'rr-down' : ''}>
-                  {trend >= 0.005 ? '▲ ' : trend <= -0.005 ? '▼ ' : ''}<CountUp value={Math.abs(trend)} run={seen} decimals={2} /><small>WPM</small>
-                </dd>
-              </div>
+          <figcaption>
+            <span>Last {recent.length} runs</span>
+            <span><b><CountUp value={average} run={seen} decimals={2} /></b> average</span>
+            <span><b><CountUp value={top} run={seen} /></b> best</span>
+            {trend !== null && Math.abs(trend) >= 0.005 && (
+              <span className={`rr-trend ${trend > 0 ? 'rr-up' : ''}`} title="Average of your last 5 runs compared with the 5 before">
+                {trend > 0 ? '▲' : '▼'} <CountUp value={Math.abs(trend)} run={seen} decimals={2} /> <small>last 5 vs previous 5</small>
+              </span>
             )}
-          </dl>
+          </figcaption>
           <div className="rr-bars" aria-hidden="true">
             <span className="rr-average" style={{ bottom: `${(average / top) * 100}%` }} />
             {oldestFirst.map((run, index) => (
@@ -114,7 +112,6 @@ export default function RecentRuns({ sessions, signedIn }: { sessions: SavedSess
               </i>
             ))}
           </div>
-          <figcaption>Last {recent.length} runs, oldest first. The dashed line is your average.</figcaption>
         </figure>
       )}
 
@@ -131,7 +128,7 @@ export default function RecentRuns({ sessions, signedIn }: { sessions: SavedSess
                   {session.sentence && <small title={session.sentence}>{session.sentence}</small>}
                 </span>
                 {recent.length > 1 && (
-                  <span className={`rr-change ${change > 0 ? 'rr-up' : change < 0 ? 'rr-down' : ''}`} title="Compared with your recent average">
+                  <span className={`rr-change ${change > 0 ? 'rr-up' : ''}`} title="Compared with your recent average">
                     {change > 0 ? `▲ ${change}` : change < 0 ? `▼ ${-change}` : 'average'}
                   </span>
                 )}

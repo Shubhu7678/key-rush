@@ -1,6 +1,6 @@
 import mongoose from 'mongoose';
 import { LeagueMember } from '../models/LeagueMember.js';
-import { PracticeSession } from '../models/PracticeSession.js';
+import { totalsFor } from './totalsStore.js';
 
 export const TIERS = ['Bronze', 'Silver', 'Gold', 'Sapphire', 'Diamond'];
 export const GROUP_SIZE = 20;
@@ -24,12 +24,12 @@ export function zones(size: number, tier: number) {
 
 /** XP each of these players earned during the week that starts on `week`. */
 export async function weeklyXp(userIds: mongoose.Types.ObjectId[], week: string) {
-  const start = new Date(`${week}T00:00:00.000Z`);
-  const rows: Array<{ _id: mongoose.Types.ObjectId; xp: number }> = await PracticeSession.aggregate([
-    { $match: { userId: { $in: userIds }, createdAt: { $gte: start, $lt: new Date(start.getTime() + WEEK) } } },
-    { $group: { _id: '$userId', xp: { $sum: '$xpEarned' } } },
-  ]);
-  return new Map(rows.map((row) => [String(row._id), row.xp]));
+  const end = new Date(Date.parse(`${week}T00:00:00.000Z`) + WEEK).toISOString().slice(0, 10);
+  const rows = await Promise.all(userIds.map(async (userId) => {
+    const { days } = await totalsFor(userId);
+    return [String(userId), days.filter((day) => day.date >= week && day.date < end).reduce((sum, day) => sum + day.xp, 0)] as const;
+  }));
+  return new Map(rows);
 }
 
 /** A group's members, best first. Ties go to whoever joined first. */

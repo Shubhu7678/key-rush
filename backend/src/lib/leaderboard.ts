@@ -1,22 +1,31 @@
 import mongoose from 'mongoose';
-import { PracticeSession } from '../models/PracticeSession.js';
 import { User } from '../models/User.js';
+import { beats, RANKED_TESTS, type Best } from './totals.js';
+import { allTotals } from './totalsStore.js';
 
-export const RANKED_TESTS = [15, 30, 60] as const;
+export { RANKED_TESTS };
 export type RankedSeconds = (typeof RANKED_TESTS)[number];
 
 export interface BestEntry { userId: mongoose.Types.ObjectId; wpm: number; accuracy: number; at: Date }
 
 /** Each player's single best run on a timed test, fastest first. */
 export async function bestRuns(seconds: number, since?: Date): Promise<BestEntry[]> {
-  return PracticeSession.aggregate([
-    // Lesson drills ("asdf asdf") are far easier than real text, so they never rank.
-    { $match: { mode: 'time', lessonId: { $not: /^lesson-/ }, timeLimitSeconds: seconds, ...(since ? { createdAt: { $gte: since } } : {}) } },
-    { $sort: { wpm: -1, accuracy: -1, createdAt: 1 } },
-    { $group: { _id: '$userId', wpm: { $first: '$wpm' }, accuracy: { $first: '$accuracy' }, at: { $first: '$createdAt' } } },
-    { $sort: { wpm: -1, accuracy: -1, at: 1 } },
-    { $project: { _id: 0, userId: '$_id', wpm: 1, accuracy: 1, at: 1 } },
-  ]);
+  const entries: BestEntry[] = [];
+  for (const { userId, data } of await allTotals()) {
+    let best: Best | undefined;
+    if (since) {
+      for (const day of data.days) {
+        const attempt = day.best[seconds];
+        if (attempt && attempt.at >= since && beats(attempt, best)) best = attempt;
+      }
+    } else {
+      // Lesson drills ("asdf asdf") are far easier than real text, so records never include them.
+      const record = data.records[`time:${seconds}`];
+      if (record) best = { wpm: record.bestWpm, accuracy: record.bestAccuracy, at: record.bestAt };
+    }
+    if (best) entries.push({ userId, ...best });
+  }
+  return entries.sort((left, right) => right.wpm - left.wpm || right.accuracy - left.accuracy || left.at.getTime() - right.at.getTime());
 }
 
 export function placeIn(bests: number[], mine: number) {

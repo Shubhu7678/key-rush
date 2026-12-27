@@ -64,6 +64,7 @@ export interface UserStats {
   totalMistakes: number;
   totalXp: number;
   todayRuns: number;
+  dailyDoneToday?: boolean;
   dailyGoal: number;
   currentStreak: number;
   longestStreak: number;

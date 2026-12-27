@@ -47,7 +47,9 @@ import { detectCountry } from './countries';
 import KeyboardGuide from './KeyboardGuide';
 import LessonResults from './LessonResults';
 import RecentRuns from './RecentRuns';
-import { FocusHint, FocusHud, FocusStats, RunGraph } from './FocusTest';
+import RunReplay from './RunReplay';
+import { addKey, loadReplay, saveReplay, type KeyEvent } from './replay';
+import { FocusHint, FocusHud, FocusStats } from './FocusTest';
 
 type Theme = 'light' | 'dark';
 type AuthResult = { token: string; user: Account };
@@ -257,11 +259,7 @@ function AuthPage({ mode, theme, onToggleTheme, onAuth }: AuthPageProps) {
           </div>
         </div>
         <div className="auth-form-wrap">
-          <div className="auth-mobile-brand"><span className="brand-mark"><Logo size={34} /></span> <span>keyrush<span className="brand-period">.</span></span></div>
-          <nav className="auth-tabs" aria-label="Sign in or create an account">
-            <Link to="/login" state={location.state} aria-current={isSignup ? undefined : 'page'}>Sign in</Link>
-            <Link to="/signup" state={location.state} aria-current={isSignup ? 'page' : undefined}>Create account</Link>
-          </nav>
+          <div className="auth-mark" aria-hidden="true"><Logo size={44} /></div>
           <h2>{isSignup ? 'Create your account' : 'Welcome back'}</h2>
           <p className="auth-subtitle">{isSignup ? 'Free to start. Your progress and streak are saved.' : 'Sign in to continue where you left off.'}</p>
           <form className="auth-form" onSubmit={submit}>
@@ -298,14 +296,19 @@ function AuthPage({ mode, theme, onToggleTheme, onAuth }: AuthPageProps) {
                 onError={() => setError('Google sign-in could not be completed. Please try again.')}
                 text="continue_with"
                 theme={theme === 'dark' ? 'filled_black' : 'outline'}
-                shape="pill"
+                shape="rectangular"
+                logo_alignment="center"
                 size="large"
-                width={Math.min(340, window.innerWidth - 80)}
+                width={Math.min(340, window.innerWidth - 48)}
               />
             </div>
           ) : (
             <p className="google-signin-config">Google sign-in is available after an administrator configures the Google OAuth client.</p>
           )}
+          <p className="auth-switch">
+            {isSignup ? 'Already have an account?' : 'New to KeyRush?'}{' '}
+            <Link to={isSignup ? '/login' : '/signup'} state={location.state}>{isSignup ? 'Sign in' : 'Create an account'}</Link>
+          </p>
         </div>
       </main>
     </div>
@@ -361,6 +364,11 @@ function PracticeApp({ user, token, online, onSignOut, onCountryChange, onUserna
   // Keystroke timing for the current run, so it can be sent to a friend as a ghost-car challenge.
   const runSamples = useRef<Sample[]>([]);
   const [sharingRun, setSharingRun] = useState(false);
+  // What was typed and when, so the latest speed test can be played back.
+  const runKeys = useRef<KeyEvent[]>([]);
+  const [replaySaves, setReplaySaves] = useState(0);
+  const replayOwner = user?.id ?? 'guest';
+  const replay = useMemo(() => loadReplay(replayOwner), [replayOwner, replaySaves]);
   const lesson = lessons.find((item) => item.id === selectedId) ?? lessons[0];
   const isStatsPage = location.pathname === '/stats';
   const isLearningPage = location.pathname === '/learn';
@@ -455,7 +463,7 @@ function PracticeApp({ user, token, online, onSignOut, onCountryChange, onUserna
     : isModesPage ? { title: 'Speed test', icon: SpeedIcon, tint: 'test' }
     : { title: 'Learn to type', icon: LearnIcon, tint: 'learn' };
   const dailyPending = !(user
-    ? sessions.some((session) => session.mode === 'daily' && session.createdAt.slice(0, 10) === todayKey)
+    ? stats?.dailyDoneToday || sessions.some((session) => session.mode === 'daily' && session.createdAt.slice(0, 10) === todayKey)
     : guestPlayedDaily) && (!user || stats !== null);
   useEffect(() => {
     if (location.pathname !== '/' || !user || !stats || stats.gamesPlayed > 0 || localStorage.getItem(STARTED_KEY)) return;
@@ -560,6 +568,11 @@ function PracticeApp({ user, token, online, onSignOut, onCountryChange, onUserna
       durationSeconds: elapsedSeconds,
       keyStats: calculateKeyStats(runText, input),
     };
+    if (isModesPage && startedAt !== null && finishedAt !== null && finishedAt > startedAt) {
+      // A little past the cursor is all the playback ever shows.
+      saveReplay(replayOwner, { text: runText.slice(0, input.length + 120), keys: runKeys.current, seconds: (finishedAt - startedAt) / 1000, playedAt: new Date(finishedAt).toISOString() });
+      setReplaySaves((count) => count + 1);
+    }
     if (!token) {
       addGuestRun(record);
       // Guest runs are read from storage while rendering, so ask for one more render.
@@ -568,7 +581,7 @@ function PracticeApp({ user, token, online, onSignOut, onCountryChange, onUserna
     }
     setSaveMessage('Saving result…');
     saveSession(token, record).then(({ session }) => {
-      setSessions((current) => [session, ...current].slice(0, 20));
+      setSessions((current) => [session, ...current].slice(0, 10));
       setEarnedXp(session.xpEarned ?? 0);
       getStats(token).then(({ stats: accountStats }) => setStats(accountStats)).catch(() => undefined);
       setSaveMessage('Result saved to your practice history.');
@@ -593,6 +606,7 @@ function PracticeApp({ user, token, online, onSignOut, onCountryChange, onUserna
 
   function resetPractice(nextLessonId = selectedId, shouldFocus = true, closePanel = true) {
     runSamples.current = [];
+    runKeys.current = [];
     setSharingRun(false);
     // A run that was started counts as seen, so the next one gets new text.
     if (startedAt !== null) dealNewText();
@@ -660,6 +674,7 @@ function PracticeApp({ user, token, online, onSignOut, onCountryChange, onUserna
     const typedAt = Date.now();
     if (nextInput.length > 0 && startedAt === null) setStartedAt(typedAt);
     addSample(runSamples.current, typedAt - (startedAt ?? typedAt), nextInput.length);
+    addKey(runKeys.current, typedAt - (startedAt ?? typedAt), input, nextInput);
     if (!isTimedMode && nextInput.length >= runText.length) setFinishedAt(Date.now());
   }
 
@@ -1167,7 +1182,7 @@ function PracticeApp({ user, token, online, onSignOut, onCountryChange, onUserna
               onNext={isModesPage ? () => startNewSentence() : advanceLesson}
               onSelectLesson={selectLesson}
               onShare={isModesPage && metrics.typedCharacters > 0 ? () => setSharingRun(true) : undefined}
-            >{isModesPage && <RunGraph samples={runSamples.current} seconds={elapsedSeconds} />}</LessonResults>}
+            >{isModesPage && replay && metrics.typedCharacters > 0 && <RunReplay replay={replay} />}</LessonResults>}
             {sharingRun && (
               <ShareDialog
                 name={user?.name ?? 'A KeyRush typist'}
@@ -1196,8 +1211,8 @@ function PracticeApp({ user, token, online, onSignOut, onCountryChange, onUserna
 
 
           {isModesPage && !isComplete && <FocusStats stats={stats} signedIn={Boolean(user)} mode={typingMode} target={typingMode === 'time' ? timeLimitSeconds : selectedWordCount} onStart={() => { textInput.current?.focus({ preventScroll: true }); document.querySelector('.fx-hud')?.scrollIntoView({ behavior: 'smooth', block: 'center' }); }} />}
+          {isModesPage && !isComplete && replay && <RunReplay replay={replay} />}
           {!isLearningPage && <RecentRuns sessions={sessions} signedIn={Boolean(user)} />}
-          {!isLearningPage && <footer className="studio-footer"><span>KEYRUSH <i>©</i> {new Date().getFullYear()}</span><span>LESS PRESSURE. MORE PROGRESS.</span><button onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}>BACK TO TOP <ArrowUpRight size={13} /></button></footer>}
           </>
           )}
         </div>

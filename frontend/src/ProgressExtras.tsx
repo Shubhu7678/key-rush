@@ -1,7 +1,7 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { useEffect } from 'react';
-import { ArrowRight, Clock3, Keyboard, BookOpen, Check, ChevronDown, Copy, Crown, Pencil, Flame, Footprints, Gauge, Globe2, Lock, Repeat, Target, TrendingDown, TrendingUp, Trophy, Zap, type LucideIcon } from 'lucide-react';
+import { ArrowRight, BookOpen, Check, ChevronDown, Copy, Crown, Pencil, Flame, Footprints, Gauge, Globe2, Lock, Repeat, Target, TrendingDown, TrendingUp, Trophy, Zap, type LucideIcon } from 'lucide-react';
 import { getRankings, type Account, type RankPlace, type SavedSession, type TestRanking, type UserStats } from './api';
 import { countries, countryFlag, countryName } from './countries';
 import type { ModeRecord } from './keyStats';
@@ -64,13 +64,13 @@ export function ProfileHero({ user, stats, onCountryChange, onUsernameChange }: 
   const races = stats?.raceStats?.races ?? 0;
   const wins = stats?.raceStats?.wins ?? 0;
   const totals = [
-    { icon: Keyboard, label: 'Tests', value: (stats?.gamesPlayed ?? 0).toLocaleString() },
-    { icon: Clock3, label: 'Time typing', value: formatDuration(seconds), hint: formatClock(seconds) },
-    { icon: Gauge, label: 'Avg speed', value: (stats?.averageWpm ?? 0).toFixed(1), unit: 'wpm' },
+    { label: 'Tests', value: (stats?.gamesPlayed ?? 0).toLocaleString() },
+    { label: 'Time typing', value: formatDuration(seconds), hint: formatClock(seconds) },
+    { label: 'Avg speed', value: (stats?.averageWpm ?? 0).toFixed(1), unit: 'wpm' },
     // Wins are out of online races, not out of every test, so the count of races goes next to them.
     races
-      ? { icon: Trophy, label: 'Race wins', value: wins.toLocaleString(), unit: `of ${races.toLocaleString()} ${races === 1 ? 'race' : 'races'}` }
-      : { icon: Trophy, label: 'Race wins', value: '–', unit: 'no races yet' },
+      ? { label: 'Race wins', value: wins.toLocaleString(), unit: `of ${races.toLocaleString()} ${races === 1 ? 'race' : 'races'}` }
+      : { label: 'Race wins', value: '–', unit: 'no races yet' },
   ];
   return (
     <section className="ph" aria-label="Your profile">
@@ -104,9 +104,8 @@ export function ProfileHero({ user, stats, onCountryChange, onUsernameChange }: 
         </div>
       </div>
       <dl className="ph-stats">
-        {totals.map(({ icon: Icon, label, value, unit, hint }) => (
+        {totals.map(({ label, value, unit, hint }) => (
           <div key={label} title={hint}>
-            <span className="ph-stat-icon" aria-hidden="true"><Icon size={16} /></span>
             <dt>{label}</dt>
             <dd>{value}{unit && <small>{unit}</small>}</dd>
           </div>
@@ -126,13 +125,17 @@ function gapTo(place: RankPlace | null, best: number) {
   return Math.max(1, Math.floor(place.nextWpm - best) + 1);
 }
 
-function RankStat({ place }: { place: RankPlace | null }) {
+function RankStat({ label, place }: { label: ReactNode; place: RankPlace | null }) {
   const top = place?.rank === 1 && place.total > 1;
   return (
-    <span className={`rk-place ${top ? 'rk-place-top' : ''}`} role="cell">
-      {top && <Crown size={13} aria-hidden="true" />}
-      <strong>{place ? ordinal(place.rank) : '–'}</strong>
-      <small>{!place ? 'set country' : place.total >= 10 ? `${topShare(place)} of ${place.total.toLocaleString()}` : `of ${place.total}`}</small>
+    <span className="rk-place" role="cell">
+      <span className="rk-label">{label}</span>
+      <span className="rk-rank">
+        {top && <Crown size={13} aria-hidden="true" />}
+        <strong>{place ? ordinal(place.rank) : '–'}</strong>
+        {/* A board with only a few players says nothing flattering or useful about its size. */}
+        {!place ? <small>set country</small> : place.total >= 10 && <small>{topShare(place)} of {place.total.toLocaleString()}</small>}
+      </span>
     </span>
   );
 }
@@ -155,37 +158,30 @@ export function topOfEveryBoard(tests: TestRanking[]) {
   return tests.length > 0 && tests.every((test) => rankHint(test, null) === DEFEND && (!test.country || test.country.rank === 1));
 }
 
-/** A compact table, one line per timed test. `own` adds the Play links that only make sense on your own page. */
+/** One column per timed test. `own` adds the Play links that only make sense on your own page. */
 export function RankCards({ tests, country, own = false }: { tests: TestRanking[]; country: string | null; own?: boolean }) {
   const countryLabel = country ? countryName(country) : null;
   return (
-    <div className={`rk ${own ? 'rk-own' : ''}`} role="table" aria-label="Leaderboard ranks">
-      <div className="rk-row rk-head" role="row">
-        <span role="columnheader">Test</span>
-        <span role="columnheader">Best</span>
-        <span role="columnheader"><Globe2 size={12} aria-hidden="true" />World</span>
-        <span role="columnheader">{country ? <span aria-hidden="true">{countryFlag(country)}</span> : <Globe2 size={12} aria-hidden="true" />}{countryLabel ?? 'Country'}</span>
-        {own && <span role="columnheader" className="rk-sr">Action</span>}
-      </div>
+    <div className="rk" role="table" aria-label="Leaderboard ranks">
       {tests.map((test) => {
         const hint = rankHint(test, countryLabel);
         return (
-          <div className="rk-row" role="row" key={test.seconds}>
-            <span className="rk-test" role="cell">{test.seconds}s</span>
+          <div className="rk-tile" role="row" key={test.seconds}>
+            <span className="rk-top">
+              <span className="rk-test" role="cell">{test.seconds}s test</span>
+              {own && <span role="cell"><Link to="/" className="rk-play" aria-label={`Play a ${test.seconds} second test`}>Play <ArrowRight size={13} /></Link></span>}
+            </span>
             {test.best === null ? (
-              <span className="rk-invite" role="cell">{test.players ? `${test.players.toLocaleString()} on this board.` : 'Nobody here yet.'} One test puts you there.</span>
+              <span className="rk-invite" role="cell">{test.players >= 10 ? `${test.players.toLocaleString()} on this board. ` : ''}One test puts you on the board.</span>
             ) : (
               <>
-                <span className="rk-best" role="cell" title={hint && hint !== DEFEND ? hint : undefined}><strong>{Math.round(test.best)}</strong> wpm</span>
-                <RankStat place={test.world} />
-                <RankStat place={test.country} />
+                <span className="rk-best" role="cell"><strong>{Math.round(test.best)}</strong> wpm</span>
+                <span className="rk-places">
+                  <RankStat label="World" place={test.world} />
+                  <RankStat label={countryLabel ?? 'Country'} place={test.country} />
+                </span>
+                {own && hint && hint !== DEFEND && <span className="rk-hint">{hint}</span>}
               </>
-            )}
-            {own && (
-              <span className="rk-act" role="cell">
-                {hint && hint !== DEFEND && <span className="rk-hint">{hint}</span>}
-                <Link to="/" className="rk-play" aria-label={`Play a ${test.seconds} second test`}>Play <ArrowRight size={13} /></Link>
-              </span>
             )}
           </div>
         );

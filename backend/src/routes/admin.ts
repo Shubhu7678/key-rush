@@ -5,7 +5,7 @@ import { Challenge } from '../models/Challenge.js';
 import { ActivityLog } from '../models/ActivityLog.js';
 import { Presence } from '../models/Presence.js';
 import { KEPT_LOGS, ONLINE_WINDOW_MS } from '../lib/activity.js';
-import { PracticeSession } from '../models/PracticeSession.js';
+import { allTotals } from '../lib/totalsStore.js';
 import { GuestSession } from '../models/GuestSession.js';
 import { User } from '../models/User.js';
 
@@ -21,39 +21,48 @@ router.get('/overview', async (_request, response) => {
   const now = Date.now();
   const today = new Date(`${dayKey(new Date(now))}T00:00:00.000Z`);
   const ago = (days: number) => new Date(today.getTime() - (days - 1) * DAY);
-  const activeSince = async (days: number) => (await PracticeSession.distinct('userId', { createdAt: { $gte: ago(days) } })).length;
-
-  const [totalUsers, newToday, newWeek, newMonth, totalRuns, runsToday, activeToday, activeWeek, activeMonth,
-    signups, runs, modes, countries, providers, perUser, speeds, totals, challengeTotals, recentUsers, topUsers] = await Promise.all([
+  const [totalUsers, newToday, newWeek, newMonth, signups, countries, providers, challengeTotals, recentUsers, players] = await Promise.all([
     User.countDocuments(),
     User.countDocuments({ createdAt: { $gte: today } }),
     User.countDocuments({ createdAt: { $gte: ago(7) } }),
     User.countDocuments({ createdAt: { $gte: ago(30) } }),
-    PracticeSession.countDocuments(),
-    PracticeSession.countDocuments({ createdAt: { $gte: today } }),
-    activeSince(1),
-    activeSince(7),
-    activeSince(30),
     User.aggregate([{ $match: { createdAt: { $gte: ago(DAYS) } } }, { $group: { _id: byDay, count: { $sum: 1 } } }]),
-    PracticeSession.aggregate([
-      { $match: { createdAt: { $gte: ago(DAYS) } } },
-      { $group: { _id: byDay, count: { $sum: 1 }, users: { $addToSet: '$userId' } } },
-      { $project: { count: 1, users: { $size: '$users' } } },
-    ]),
-    PracticeSession.aggregate([{ $group: { _id: { $cond: [{ $regexMatch: { input: { $ifNull: ['$lessonId', ''] }, regex: /^lesson-/ } }, 'lesson', { $ifNull: ['$mode', 'lesson'] }] }, count: { $sum: 1 } } }, { $sort: { count: -1 } }]),
     User.aggregate([{ $group: { _id: '$country', count: { $sum: 1 } } }, { $sort: { count: -1 } }]),
     User.aggregate([{ $group: { _id: { $cond: [{ $ifNull: ['$googleId', false] }, 'Google', 'Email'] }, count: { $sum: 1 } } }]),
-    // Per player: runs and distinct practice days, for activation and retention.
-    PracticeSession.aggregate([
-      { $group: { _id: '$userId', runs: { $sum: 1 }, days: { $addToSet: byDay }, best: { $max: '$wpm' } } },
-      { $project: { runs: 1, best: 1, days: { $size: '$days' } } },
-    ]),
-    PracticeSession.aggregate([{ $group: { _id: '$userId', best: { $max: '$wpm' } } }, { $bucket: { groupBy: '$best', boundaries: [0, 20, 30, 40, 50, 60, 70, 80, 100, 1000], default: 1000, output: { count: { $sum: 1 } } } }]),
-    PracticeSession.aggregate([{ $group: { _id: null, seconds: { $sum: '$durationSeconds' }, wpm: { $avg: '$wpm' }, accuracy: { $avg: '$accuracy' }, races: { $sum: { $cond: [{ $eq: ['$mode', 'race'] }, 1, 0] } } } }]),
     Challenge.aggregate([{ $group: { _id: null, created: { $sum: 1 }, plays: { $sum: '$plays' }, beaten: { $sum: '$beaten' } } }]),
     User.find().sort({ createdAt: -1 }).limit(20).select('name email username country googleId createdAt').lean(),
-    PracticeSession.aggregate([{ $group: { _id: '$userId', runs: { $sum: 1 }, best: { $max: '$wpm' }, seconds: { $sum: '$durationSeconds' }, last: { $max: '$createdAt' } } }, { $sort: { runs: -1 } }, { $limit: 10 }]),
+    allTotals(),
   ]);
+
+  // Run figures come from the running totals, because old runs are not kept.
+  const sum = (pick: (data: (typeof players)[number]['data']) => number) => players.reduce((total, player) => total + pick(player.data), 0);
+  const totalRuns = sum((data) => data.runs);
+  const runsOn = new Map<string, { count: number; users: number }>();
+  const kinds = new Map<string, number>();
+  const bands = [0, 20, 30, 40, 50, 60, 70, 80, 100];
+  const bandCounts = new Map<number, number>();
+  for (const { data } of players) {
+    for (const day of data.days) {
+      if (!day.runs) continue;
+      const row = runsOn.get(day.date) ?? { count: 0, users: 0 };
+      runsOn.set(day.date, { count: row.count + day.runs, users: row.users + 1 });
+    }
+    for (const [kind, count] of Object.entries(data.kinds)) kinds.set(kind, (kinds.get(kind) ?? 0) + count);
+    const band = [...bands].reverse().find((from) => data.bestWpm >= from) ?? 0;
+    bandCounts.set(band, (bandCounts.get(band) ?? 0) + 1);
+  }
+  const activeSince = (days: number) => {
+    const from = dayKey(ago(days));
+    return players.filter(({ data }) => data.days.some((day) => day.runs > 0 && day.date >= from)).length;
+  };
+  const runsToday = runsOn.get(dayKey(today))?.count ?? 0;
+  const [activeToday, activeWeek, activeMonth] = [activeSince(1), activeSince(7), activeSince(30)];
+  const modes = [...kinds].map(([_id, count]) => ({ _id, count })).sort((left, right) => right.count - left.count);
+  const speeds = [...bandCounts].sort(([left], [right]) => left - right).map(([_id, count]) => ({ _id, count }));
+  const perUser = players.map(({ userId, data }) => ({ _id: userId, runs: data.runs, best: data.bestWpm, days: data.days.filter((day) => day.runs > 0).length }));
+  const totals = [{ races: sum((data) => data.race.races), seconds: sum((data) => data.durationSeconds), wpm: totalRuns ? sum((data) => data.wpmSum) / totalRuns : 0, accuracy: totalRuns ? sum((data) => data.accuracySum) / totalRuns : 0 }];
+  const topUsers = [...players].sort((left, right) => right.data.runs - left.data.runs).slice(0, 10)
+    .map(({ userId, data }) => ({ _id: userId, runs: data.runs, best: data.bestWpm, seconds: data.durationSeconds, last: data.lastAt }));
 
   const onlineSince = new Date(now - ONLINE_WINDOW_MS);
   const [onlineTotal, onlineSignedIn, logs] = await Promise.all([
@@ -77,10 +86,9 @@ router.get('/overview', async (_request, response) => {
   const topNames = new Map((await User.find({ _id: { $in: topIds } }).select('name email').lean()).map((user) => [String(user._id), user]));
 
   const signupMap = new Map(signups.map((row) => [row._id, row.count]));
-  const runMap = new Map(runs.map((row) => [row._id, row]));
   const daily = Array.from({ length: DAYS }, (_, index) => {
     const date = dayKey(new Date(ago(DAYS).getTime() + index * DAY));
-    return { date, signups: signupMap.get(date) ?? 0, runs: runMap.get(date)?.count ?? 0, activeUsers: runMap.get(date)?.users ?? 0 };
+    return { date, signups: signupMap.get(date) ?? 0, runs: runsOn.get(date)?.count ?? 0, activeUsers: runsOn.get(date)?.users ?? 0 };
   });
 
   return response.json({

@@ -2,8 +2,9 @@ import { Router } from 'express';
 import mongoose from 'mongoose';
 import { optionalAuth, type AuthRequest } from '../middleware/authenticate.js';
 import { bestRuns, rankingsFor, RANKED_TESTS } from '../lib/leaderboard.js';
-import { PracticeSession } from '../models/PracticeSession.js';
 import { User } from '../models/User.js';
+import { average, modeRecords } from '../lib/totals.js';
+import { totalsFor } from '../lib/totalsStore.js';
 
 const router = Router();
 
@@ -12,24 +13,7 @@ router.get('/users/:username', async (request, response) => {
   const user = await User.findOne({ username: String(request.params.username).toLowerCase() }).select('name username country createdAt').lean();
   if (!user) return response.status(404).json({ message: 'No typist with that username.' });
   const userId = user._id as mongoose.Types.ObjectId;
-  const [summary] = await PracticeSession.aggregate([
-    { $match: { userId } },
-    { $group: { _id: null, gamesPlayed: { $sum: 1 }, totalDurationSeconds: { $sum: '$durationSeconds' }, averageWpm: { $avg: '$wpm' }, bestWpm: { $max: '$wpm' }, averageAccuracy: { $avg: '$accuracy' }, totalXp: { $sum: { $ifNull: ['$xpEarned', 0] } } } },
-  ]);
-  const modeRecords = await PracticeSession.aggregate([
-    { $match: { userId, lessonId: { $not: /^lesson-/ }, mode: { $in: ['time', 'words'] } } },
-    { $sort: { wpm: -1, accuracy: -1 } },
-    {
-      $group: {
-        _id: { mode: '$mode', target: { $cond: [{ $eq: ['$mode', 'time'] }, '$timeLimitSeconds', '$wordCount'] } },
-        runs: { $sum: 1 }, averageWpm: { $avg: '$wpm' }, bestWpm: { $max: '$wpm' }, bestAccuracy: { $first: '$accuracy' }, bestAt: { $first: '$createdAt' }, averageAccuracy: { $avg: '$accuracy' },
-      },
-    },
-  ]);
-  const [raceWins, races] = await Promise.all([
-    PracticeSession.countDocuments({ userId, mode: 'race', racePlace: 1 }),
-    PracticeSession.countDocuments({ userId, mode: 'race' }),
-  ]);
+  const totals = await totalsFor(userId);
   const rankings = await rankingsFor(userId);
   return response.json({
     profile: {
@@ -37,25 +21,16 @@ router.get('/users/:username', async (request, response) => {
       username: user.username,
       country: user.country ?? null,
       joinedAt: user.createdAt,
-      gamesPlayed: summary?.gamesPlayed ?? 0,
-      totalDurationSeconds: summary?.totalDurationSeconds ?? 0,
-      averageWpm: Math.round((summary?.averageWpm ?? 0) * 100) / 100,
-      bestWpm: summary?.bestWpm ?? 0,
-      averageAccuracy: Math.round((summary?.averageAccuracy ?? 0) * 10) / 10,
-      totalXp: summary?.totalXp ?? 0,
-      raceWins,
+      gamesPlayed: totals.runs,
+      totalDurationSeconds: totals.durationSeconds,
+      averageWpm: average(totals.wpmSum, totals.runs, 2),
+      bestWpm: totals.bestWpm,
+      averageAccuracy: average(totals.accuracySum, totals.runs, 1),
+      totalXp: totals.xp,
+      raceWins: totals.race.wins,
       // Wins mean little without the races they came from, so the page shows both.
-      races,
-      modeRecords: modeRecords.map((record) => ({
-        mode: record._id.mode,
-        target: record._id.target,
-        runs: record.runs,
-        averageWpm: Math.round(record.averageWpm * 100) / 100,
-        bestWpm: record.bestWpm,
-        bestAccuracy: record.bestAccuracy,
-        bestAt: record.bestAt,
-        averageAccuracy: Math.round(record.averageAccuracy * 10) / 10,
-      })),
+      races: totals.race.races,
+      modeRecords: modeRecords(totals),
       rankings: rankings.tests,
     },
   });

@@ -111,23 +111,29 @@ export default function LessonResults({ lesson, metrics, keyStats, earnedXp, sav
 
       {children}
 
-      {!nothingTyped && before.best > 0 && (
-        <p className={`run-compare ${isRecord ? 'run-compare-up' : ''}`}>
-          {isRecord ? <><TrendingUp size={14} /> {wpm - Math.round(before.best)} WPM faster than your old best of {Math.round(before.best)}</>
-            : gap > 0 ? <>Just <strong>{gap} WPM</strong> from your best of {Math.round(before.best)}. One more try?</>
-              : <>You matched your best of {Math.round(before.best)}. Now beat it!</>}
-        </p>
-      )}
-
-      {level && earnedXp !== null && (
-        <div className="run-xp">
-          <span className="run-xp-gain"><Sparkles size={14} /> +{earnedXp} XP</span>
-          <span className="run-xp-bar"><span style={{ width: `${level.fraction * 100}%`, ['--from' as string]: `${leveledUp ? 0 : levelInfo(before.xp ?? 0).fraction * 100}%` }} /></span>
-          <span className={leveledUp ? 'run-xp-level run-xp-up' : 'run-xp-level'}>{leveledUp ? `Level up! You’re level ${level.level}` : `${level.toNext} XP to level ${level.level + 1}`}</span>
+      {((!nothingTyped && before.best > 0) || (level && earnedXp !== null)) && (
+        <div className="run-next">
+          <div className="run-next-head">
+            {!nothingTyped && before.best > 0 ? (
+              <p className={`run-compare ${isRecord ? 'run-compare-up' : ''}`}>
+                {isRecord ? <><TrendingUp size={14} /> {wpm - Math.round(before.best)} WPM faster than your old best of {Math.round(before.best)}</>
+                  : gap > 0 ? <>Just <strong>{gap} WPM</strong> from your best of {Math.round(before.best)}. One more try?</>
+                    : <>You matched your best of {Math.round(before.best)}. Now beat it!</>}
+              </p>
+            ) : <p className="run-compare">Level {level?.level}</p>}
+            {level && earnedXp !== null && <span className="run-xp-gain"><Sparkles size={14} /> +{earnedXp} XP</span>}
+          </div>
+          {level && earnedXp !== null && (
+            <div className="run-xp">
+              <span className="run-xp-bar"><span style={{ width: `${level.fraction * 100}%`, ['--from' as string]: `${leveledUp ? 0 : levelInfo(before.xp ?? 0).fraction * 100}%` }} /></span>
+              <span className="run-xp-level">Level {level.level}</span>
+              <span className={leveledUp ? 'run-xp-level run-xp-up' : 'run-xp-level'}>{leveledUp ? `Level up! You’re level ${level.level}` : `${level.toNext} XP to level ${level.level + 1}`}</span>
+            </div>
+          )}
         </div>
       )}
 
-      {!nothingTyped && (weakKeys.length ? (
+      {!nothingTyped && weakKeys.length > 0 && (
         <ul aria-label="Keys to work on">
           {weakKeys.map((stat) => {
             const hint = getKeyHint(stat.key);
@@ -139,7 +145,7 @@ export default function LessonResults({ lesson, metrics, keyStats, earnedXp, sav
             );
           })}
         </ul>
-      ) : <p>Every key was right. Keep that rhythm.</p>)}
+      )}
 
       {!passed && !nothingTyped && <p>Aim for {PASSING_ACCURACY}% accuracy before going faster.</p>}
       <div className="run-results-actions">

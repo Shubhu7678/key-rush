@@ -3,6 +3,7 @@ dist/
 .env
 .env.local
 .DS_Store
+runs-backup-*.jsonl
 coverage/
 .env.example
 *.tsbuildinfo

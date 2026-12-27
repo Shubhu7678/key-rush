@@ -52,8 +52,6 @@ export default function LeaderboardPage({ user, token }: { user: Account | null;
   const place = scope === 'world' ? 'the world' : countryName(scope);
   const yourRow = data?.rows.find((row) => row.isYou) ?? data?.me ?? null;
   const above = yourRow && yourRow.rank > 1 ? data?.rows[yourRow.rank - 2] : undefined;
-  // A short board shows the places still open, up to five.
-  const openRanks = data && !data.me ? [1, 2, 3, 4, 5].filter((rank) => rank > data.rows.length) : [];
   const inviteUrl = `${window.location.origin}/leaderboard`;
 
   function copyInvite() {
@@ -90,18 +88,18 @@ export default function LeaderboardPage({ user, token }: { user: Account | null;
             {countries.map((country) => <option key={country.code} value={country.code}>{country.name}</option>)}
           </select>
         </label>
-        {data && <span className="lbt-count">{data.total.toLocaleString()} {data.total === 1 ? 'typist' : 'typists'} ranked</span>}
+        {data && data.total >= 10 && <span className="lbt-count">{data.total.toLocaleString()} typists ranked</span>}
       </div>
 
       <section aria-label="Leaderboard">
+        {data && data.rows.length === 0 && <p className="lbt-none">No times on this board yet. Yours could be the first.</p>}
         {error && <ErrorState message={error} onRetry={() => setAttempt((value) => value + 1)} />}
         {!data && !error && <div className="pg-card"><PageSkeleton shape="table" label="Loading the leaderboard" /></div>}
-        {data && (
+        {data && data.rows.length > 0 && (
           <div className="lbt-table">
             <div className="lbt-head" aria-hidden="true"><span>Rank</span><span>Typist</span><span>Speed</span><span>Accuracy</span><span>Date</span></div>
             <ol className="lbt-rows">
               {data.rows.map((row) => <Row row={row} key={`${row.rank}-${row.username ?? row.name}`} />)}
-              {openRanks.map((rank) => <li className="lbt-vacant" key={rank}><span className="lbt-rank">{rank}</span><span className="lbt-who"><span className="lbt-face" aria-hidden="true" />Waiting for a typist</span></li>)}
               {data.me && <><li className="lbt-skip" aria-hidden="true">⋯</li><Row row={data.me} /></>}
             </ol>
           </div>
@@ -110,10 +108,7 @@ export default function LeaderboardPage({ user, token }: { user: Account | null;
 
       {data && (
         <section className="lbt-invite" aria-labelledby="lbt-invite">
-          <div>
-            <h2 id="lbt-invite">{data.total < 5 ? 'It’s quiet at the top' : 'Know someone faster?'}</h2>
-            <p>{invite === 'manual' ? `Copy this link: ${inviteUrl}` : 'Invite a friend and see who types faster.'}</p>
-          </div>
+          <p id="lbt-invite">{invite === 'manual' ? `Copy this link: ${inviteUrl}` : 'Know someone faster? Invite them and see.'}</p>
           <button type="button" className="secondary-button" onClick={copyInvite}>
             {invite === 'copied' ? <><Check size={15} /> Link copied</> : <><Link2 size={15} /> Copy invite link</>}
           </button>
