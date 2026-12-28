@@ -27,6 +27,11 @@ export function missedFrom(text: string, keys: KeyEvent[]) {
   return { keys: missedKeys, words: [...words].slice(0, MAX_MISSED_WORDS) };
 }
 
+/** Every wrong character typed during a run, the ones later fixed included. */
+export function wrongStrokes(text: string, keys: KeyEvent[]) {
+  return keys.reduce((total, [, keep, added]) => total + Array.from(added).filter((character, offset) => character !== text[keep + offset]).length, 0);
+}
+
 const bankWords = [...new Set(Object.values(sentenceBank).flat().join(' ').toLowerCase().match(/[a-z]{3,}/g) ?? [])];
 
 function shuffled<T>(items: T[], random: () => number) {

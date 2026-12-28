@@ -65,19 +65,15 @@ export function perSecond({ text, keys, seconds }: Replay): Second[] {
 }
 
 /**
- * The sharpest slowdown: three seconds averaged against the three after them. Null when the speed
- * never fell far enough to be worth pointing at.
+ * Where the run was fastest, and the lowest it fell to afterwards. Read from `soFar`, the line the
+ * graph draws. The first seconds are left out: a few quick letters there make a peak that means nothing.
  */
-export function biggestDrop(seconds: Second[]) {
-  const mean = (slice: Second[]) => slice.reduce((sum, item) => sum + item.wpm, 0) / slice.length;
-  let drop: { index: number; from: number; to: number } | null = null;
-  // The first second is the run-up, so it is left out.
-  for (let index = 3; index <= seconds.length - 3; index += 1) {
-    const from = mean(seconds.slice(Math.max(1, index - 3), index));
-    const to = mean(seconds.slice(index, index + 3));
-    if (from - to >= 10 && to <= from * 0.8 && (!drop || from - to > drop.from - drop.to)) drop = { index, from, to };
-  }
-  return drop && { index: drop.index, from: Math.round(drop.from), to: Math.round(drop.to) };
+export function peakOf(seconds: Second[]) {
+  let index = seconds.length > 5 ? 3 : 0;
+  for (let next = index + 1; next < seconds.length; next += 1) if (seconds[next].soFar > seconds[index].soFar) index = next;
+  let low = index;
+  for (let next = index + 1; next < seconds.length; next += 1) if (seconds[next].soFar < seconds[low].soFar) low = next;
+  return { index, wpm: seconds[index].soFar, low: { index: low, wpm: seconds[low].soFar }, end: seconds[seconds.length - 1].soFar };
 }
 
 export function saveReplay(owner: string, replay: Replay) {

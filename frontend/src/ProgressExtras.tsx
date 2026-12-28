@@ -8,7 +8,7 @@ import type { ModeRecord } from './keyStats';
 import { AchievementGlyph, AchievementGold } from './AchievementIcons';
 import { ordinal } from './RaceRecord';
 import { PageSkeleton } from './Loading';
-import { buildAchievements, levelInfo, nextSpeedMilestone, nextStreakMilestone, XP_PER_LEVEL, type Achievement } from './progress';
+import { buildAchievements, levelInfo, nextSpeedMilestone, nextStreakMilestone, type Achievement } from './progress';
 
 export function formatClock(totalSeconds: number) {
   const hours = Math.floor(totalSeconds / 3600);
@@ -59,7 +59,7 @@ function PublicLink({ username, onUsernameChange }: { username: string | null | 
 
 export function ProfileHero({ user, stats, onCountryChange, onUsernameChange }: { user: Account; stats: UserStats | null; onCountryChange: (country: string) => void; onUsernameChange: (username: string) => Promise<string | null> }) {
   const xp = stats?.totalXp ?? 0;
-  const { level, title, intoLevel, fraction, toNext } = levelInfo(xp);
+  const { level, title, intoLevel, levelXp, fraction, toNext } = levelInfo(xp);
   const joined = user.joinedAt ? new Date(user.joinedAt).toLocaleDateString(undefined, { month: 'short', year: 'numeric' }) : null;
   const seconds = stats?.totalDurationSeconds ?? 0;
   const races = stats?.raceStats?.races ?? 0;
@@ -97,7 +97,7 @@ export function ProfileHero({ user, stats, onCountryChange, onUsernameChange }: 
             </label>
             {joined && <span className="ph-joined">Since {joined}</span>}
           </div>
-          <div className="ph-level" role="progressbar" aria-label={`Level ${level}, ${toNext} XP to level ${level + 1}`} aria-valuemin={0} aria-valuemax={XP_PER_LEVEL} aria-valuenow={intoLevel}>
+          <div className="ph-level" role="progressbar" aria-label={`Level ${level}, ${toNext} XP to level ${level + 1}`} aria-valuemin={0} aria-valuemax={levelXp} aria-valuenow={intoLevel}>
             <strong>{title}</strong>
             <span className="ph-bar"><i style={{ width: `${Math.max(2, fraction * 100)}%` }} /></span>
             <small><b>{toNext}</b> XP to level {level + 1}</small>

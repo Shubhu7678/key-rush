@@ -5,7 +5,7 @@ import { getPublicProfile, type Account, type PublicProfile } from './api';
 import { countryFlag, countryName } from './countries';
 import { buildModeRecords } from './keyStats';
 import { PageSkeleton } from './Loading';
-import { levelInfo, XP_PER_LEVEL } from './progress';
+import { levelInfo } from './progress';
 import { formatDuration, PersonalBests, RankCards } from './ProgressExtras';
 
 export default function PublicProfilePage({ username, user }: { username: string; user: Account | null }) {
@@ -25,7 +25,7 @@ export default function PublicProfilePage({ username, user }: { username: string
   if (!profile) return <div className="game-zone"><PageSkeleton shape="profile" label="Loading profile" /></div>;
 
   const isMe = user?.username === profile.username;
-  const { level, title, intoLevel, fraction } = levelInfo(profile.totalXp);
+  const { level, title, intoLevel, levelXp, fraction } = levelInfo(profile.totalXp);
   const firstName = profile.name.split(' ')[0];
   const ranked = profile.rankings.filter((test) => test.best !== null);
   const url = `${window.location.origin}/u/${profile.username}`;
@@ -50,7 +50,7 @@ export default function PublicProfilePage({ username, user }: { username: string
               <span>{profile.country ? `${countryName(profile.country)} · ` : ''}Joined {new Date(profile.joinedAt).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })}</span>
             </div>
           </div>
-          <div className="pg-level" role="progressbar" aria-label={`Level ${level}`} aria-valuemin={0} aria-valuemax={XP_PER_LEVEL} aria-valuenow={intoLevel}>
+          <div className="pg-level" role="progressbar" aria-label={`Level ${level}`} aria-valuemin={0} aria-valuemax={levelXp} aria-valuenow={intoLevel}>
             <strong>{level}</strong><span className="pg-level-bar"><span style={{ width: `${fraction * 100}%` }} /></span><small>{profile.totalXp.toLocaleString()} XP</small>
           </div>
         </div>

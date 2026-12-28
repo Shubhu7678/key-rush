@@ -49,7 +49,6 @@ import KeyboardGuide from './KeyboardGuide';
 import LessonResults from './LessonResults';
 import RecentRuns from './RecentRuns';
 import RunReplay from './RunReplay';
-import WeakKeyDrill from './WeakKeyDrill';
 import { addKey, loadReplay, saveReplay, type KeyEvent } from './replay';
 import { FocusHint, FocusHud, FocusStats } from './FocusTest';
 
@@ -1187,7 +1186,8 @@ function PracticeApp({ user, token, online, onSignOut, onCountryChange, onUserna
               onNext={isModesPage ? () => startNewSentence() : advanceLesson}
               onSelectLesson={selectLesson}
               onShare={isModesPage && metrics.typedCharacters > 0 ? () => setSharingRun(true) : undefined}
-            >{isModesPage && replay && metrics.typedCharacters > 0 && <><RunReplay replay={replay} /><WeakKeyDrill key={replay.playedAt} replay={replay} /></>}</LessonResults>}
+              replay={isModesPage && metrics.typedCharacters > 0 ? replay : null}
+            />}
             {sharingRun && (
               <ShareDialog
                 name={user?.name ?? 'A KeyRush typist'}

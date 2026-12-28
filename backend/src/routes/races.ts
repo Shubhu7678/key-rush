@@ -11,6 +11,13 @@ const maxRaceDurationMs = 180000;
 const countdownMs = 5000;
 const raceTtlMs = 30 * 60 * 1000;
 
+// A race is a sprint: whole sentences from the start of a passage, only until there is enough to type.
+const raceLength = 60;
+function shorten(passage: string) {
+  const sentences = passage.match(/[^.!?]+[.!?]+/g) ?? [passage];
+  return sentences.reduce((text, sentence) => (text.length < raceLength ? text + sentence : text), '').trim();
+}
+
 // Races work through every passage in a shuffled order before any of them comes round again,
 // and a new round holds back the most recent ones so they never reappear a few races later.
 const recentPassageCount = 15;
@@ -135,7 +142,7 @@ router.post('/join', route(async (request, response) => {
     return response.status(200).json({ playerId: player.id, race: serializeRace(race, now) });
   }
 
-  const race: RaceData = { _id: randomUUID(), sentence: createPassage(), createdAt: now, startedAt: null, racers: [player] };
+  const race: RaceData = { _id: randomUUID(), sentence: shorten(createPassage()), createdAt: now, startedAt: null, racers: [player] };
   await RaceModel.create({ ...race, expiresAt: new Date(now + raceTtlMs) });
   return response.status(201).json({ playerId: player.id, race: serializeRace(race, now) });
 }));

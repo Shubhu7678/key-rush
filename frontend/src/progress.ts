@@ -1,17 +1,24 @@
 import type { UserStats } from './api';
 
-export const XP_PER_LEVEL = 250;
+/** XP to finish level 1, and how much more each level after it asks for. */
+const FIRST_LEVEL_XP = 250;
+const XP_STEP = 25;
 const LEVEL_TITLES: Array<[number, string]> = [
   [1, 'Newcomer'], [2, 'Key Finder'], [3, 'Steady Hands'], [4, 'Quick Fingers'], [5, 'Rhythm Keeper'],
   [7, 'Speed Seeker'], [10, 'Flow Typist'], [15, 'Keyboard Pro'], [20, 'Lightning'], [30, 'Legend'],
 ];
 
 export function levelInfo(totalXp: number) {
-  const xp = Math.max(0, Math.floor(totalXp));
-  const level = Math.floor(xp / XP_PER_LEVEL) + 1;
-  const intoLevel = xp % XP_PER_LEVEL;
+  let intoLevel = Math.max(0, Math.floor(totalXp));
+  let level = 1;
+  let levelXp = FIRST_LEVEL_XP;
+  while (intoLevel >= levelXp) {
+    intoLevel -= levelXp;
+    level += 1;
+    levelXp += XP_STEP;
+  }
   const title = [...LEVEL_TITLES].reverse().find(([from]) => level >= from)?.[1] ?? 'Newcomer';
-  return { level, title, intoLevel, toNext: XP_PER_LEVEL - intoLevel, fraction: intoLevel / XP_PER_LEVEL };
+  return { level, title, intoLevel, levelXp, toNext: levelXp - intoLevel, fraction: intoLevel / levelXp };
 }
 
 const SPEED_MILESTONES = [20, 30, 40, 50, 60, 70, 80, 90, 100, 120, 150, 200];

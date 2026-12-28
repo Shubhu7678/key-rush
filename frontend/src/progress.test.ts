@@ -4,8 +4,18 @@ import { buildAchievements, levelInfo, nextSpeedMilestone, nextStreakMilestone }
 describe('progress helpers', () => {
   it('turns XP into a level with progress to the next one', () => {
     expect(levelInfo(0)).toMatchObject({ level: 1, title: 'Newcomer', intoLevel: 0, toNext: 250 });
-    expect(levelInfo(350)).toMatchObject({ level: 2, title: 'Key Finder', intoLevel: 100, toNext: 150 });
-    expect(levelInfo(2227).level).toBe(9);
+    expect(levelInfo(350)).toMatchObject({ level: 2, title: 'Key Finder', intoLevel: 100, toNext: 175 });
+    expect(levelInfo(2227).level).toBe(7);
+  });
+
+  it('asks for more XP at every level than at the one before', () => {
+    let xp = 0;
+    for (let level = 1; level <= 80; level += 1) {
+      const start = levelInfo(xp);
+      expect(start).toMatchObject({ level, intoLevel: 0, levelXp: 250 + 25 * (level - 1) });
+      expect(levelInfo(xp + start.levelXp - 1).level).toBe(level);
+      xp += start.levelXp;
+    }
   });
 
   it('points at the next milestone above the current value', () => {

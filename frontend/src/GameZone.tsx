@@ -1,14 +1,14 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
-import { ArrowLeft, ArrowRight, Clock3, Eye, Flag, LoaderCircle, RotateCcw, Swords, Trophy, Zap } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Clock3, Eye, Flag, Flame, LoaderCircle, RotateCcw, Swords, Trophy, Zap } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { keySound } from './sound';
 import { createChallenge, getRace, joinRace, saveSession, updateRaceProgress, type RaceState, type RaceStats } from './api';
 import { calculateMetrics } from './metrics';
 import { calculateKeyStats } from './keyStats';
 import RaceCar from './RaceCar';
-import { Confetti } from './LessonResults';
+import RaceFinish from './RaceFinish';
 import { addGuestRun } from './guestRuns';
-import { describeMatch, formatWhen, ordinal, PlaceBadge, winRate } from './RaceRecord';
+import { describeMatch, formatWhen, ordinal, winRate } from './RaceRecord';
 import { addSample, buildChallengeRun, type Sample } from './recording';
 import ShareDialog from './ShareDialog';
 
@@ -274,65 +274,61 @@ export default function GameZone({ playerName, token, country, raceStats, onExit
           </div>
         </section>
 
-        <div className="rl-grid">
-          <section className="pg-card rl-record" aria-label="Your race record">
-            <div className="pg-card-head">
-              <h2>Your race record</h2>
-              {hasRecord && <Link to="/stats" className="lobby-record-link">All matches <ArrowRight size={14} /></Link>}
-            </div>
-            {hasRecord && raceStats ? (
-              <>
-                {/* Four figures in one row. The win rate only counts races with a saved place, which the tooltip says. */}
-                <dl className="rr2-stats">
-                  <div className="rr2-rate" title={raceStats.rankedRaces < raceStats.races ? `Based on the ${raceStats.rankedRaces} races with a saved place` : undefined}>
-                    <span className="rc-ring" style={{ ['--share' as string]: `${winRate(raceStats) * 3.6}deg` }} aria-hidden="true"><b>{winRate(raceStats)}<small>%</small></b></span>
-                    <span><dt>Win rate</dt><dd className="visually-hidden">{winRate(raceStats)}%</dd></span>
-                  </div>
-                  <div><dt>Wins</dt><dd>{raceStats.wins}<small>of {raceStats.races} {raceStats.races === 1 ? 'race' : 'races'}</small></dd></div>
-                  <div><dt>Win streak</dt><dd>{raceStats.currentWinStreak}</dd></div>
-                  <div><dt>Best speed</dt><dd>{Math.round(raceStats.bestWpm)}<small>WPM</small></dd></div>
-                </dl>
-                <ol className="rr2-list">
-                  {recent.map((match) => (
-                    <li className={match.wpm === topSpeed ? 'rr2-top' : ''} key={match.id}>
-                      <span className={`rr2-place ${match.place === 1 ? 'rr2-place-win' : ''}`}>{match.place === 1 && <Trophy size={13} aria-hidden="true" />}{match.place ? ordinal(match.place) : '–'}</span>
-                      <span className="rr2-what"><b>{describeMatch(match)}</b><small><time dateTime={match.createdAt}>{formatWhen(match.createdAt)}</time> · {Math.round(match.accuracy)}% accuracy</small></span>
-                      <span className="rr2-bar" aria-hidden="true"><i style={{ width: `${(match.wpm / topSpeed) * 100}%` }} /></span>
-                      <span className="rr2-speed"><strong>{Math.round(match.wpm)}</strong> WPM</span>
-                      <span className="rr2-xp">+{match.xpEarned} XP</span>
-                    </li>
-                  ))}
-                </ol>
-              </>
-            ) : (
-              <div className="lobby-record-empty">
-                <Trophy size={20} />
-                <div>
-                  <strong>{token ? 'Your first win is one race away.' : 'Sign in to keep your wins.'}</strong>
-                  <span>{token ? 'Wins, places and every match you play will show up here.' : 'You can race as a guest, but only signed-in racers get a win record and match history.'}</span>
-                </div>
-                {!token && <Link to="/login" className="secondary-button">Sign in</Link>}
+        {hasRecord && raceStats ? (
+          <>
+            {/* The win rate only counts races with a saved place, which the tooltip says. */}
+            <dl className="rl-stats" aria-label="Your race record">
+              <div className="rl-rate" title={raceStats.rankedRaces < raceStats.races ? `Based on the ${raceStats.rankedRaces} races with a saved place` : undefined}>
+                <span className="rc-ring" style={{ ['--share' as string]: `${winRate(raceStats) * 3.6}deg` }} aria-hidden="true"><b>{winRate(raceStats)}<small>%</small></b></span>
+                <span><dt>Win rate</dt><dd className="visually-hidden">{winRate(raceStats)}%</dd></span>
               </div>
-            )}
-          </section>
+              <div><dt>Wins</dt><dd>{raceStats.wins}<small>of {raceStats.races} {raceStats.races === 1 ? 'race' : 'races'}</small></dd></div>
+              <div><dt>Win streak</dt><dd><Flame size={18} aria-hidden="true" />{raceStats.currentWinStreak}</dd></div>
+              <div><dt>Best speed</dt><dd>{Math.round(raceStats.bestWpm)}<small>WPM</small></dd></div>
+            </dl>
 
-          <aside className="rl-side">
-            {/* How a race works and what a win is worth, in one card */}
-            <section className="pg-card rr2-how" aria-label="How races work">
-              <div className="pg-card-head"><h2>How races work</h2></div>
-              <ol className="rr2-steps">
-                <li><span><Eye size={15} aria-hidden="true" /></span><div><strong>Read ahead</strong><p>The text shows during a 5-second countdown.</p></div></li>
-                <li><span><Zap size={15} aria-hidden="true" /></span><div><strong>Type it exactly</strong><p>Only correct letters count toward your speed.</p></div></li>
-                <li><span><Flag size={15} aria-hidden="true" /></span><div><strong>Cross the line first</strong><p>No one online? Bots fill the lanes in seconds.</p></div></li>
+            <section className="rl-recent" aria-labelledby="rl-recent-title">
+              <header>
+                <h2 id="rl-recent-title">Recent races</h2>
+                <Link to="/stats" className="lobby-record-link">All matches <ArrowRight size={14} /></Link>
+              </header>
+              <ol>
+                {recent.map((match) => (
+                  <li className={match.wpm === topSpeed ? 'rl-top' : ''} key={match.id}>
+                    <span className={`rl-place ${match.place === 1 ? 'rl-place-win' : ''}`} title={describeMatch(match)}>{match.place === 1 && <Trophy size={12} aria-hidden="true" />}{match.place ? ordinal(match.place) : '–'}</span>
+                    <span className="rl-when"><time dateTime={match.createdAt}>{formatWhen(match.createdAt)}</time><small>{Math.round(match.accuracy)}% accuracy</small></span>
+                    <span className="rl-bar" aria-hidden="true"><i style={{ width: `${(match.wpm / topSpeed) * 100}%` }} /></span>
+                    <span className="rl-speed"><strong>{Math.round(match.wpm)}</strong> WPM</span>
+                    <span className="rl-xp">+{match.xpEarned} XP</span>
+                  </li>
+                ))}
               </ol>
-              <div className="rr2-rewards">
-                <p><span><Trophy size={13} aria-hidden="true" />1st place</span><b>+15 XP</b></p>
-                <p><span>2nd place</span><b>+5 XP</b></p>
-                <Link to="/league" className="lobby-record-link">Race XP counts in your league <ArrowRight size={14} /></Link>
-              </div>
             </section>
-          </aside>
-        </div>
+          </>
+        ) : (
+          <>
+            <section className="rl-recent lobby-record-empty" aria-label="Your race record">
+              <Trophy size={20} />
+              <div>
+                <strong>{token ? 'Your first win is one race away.' : 'Sign in to keep your wins.'}</strong>
+                <span>{token ? 'Wins, places and every match you play will show up here.' : 'You can race as a guest, but only signed-in racers get a win record and match history.'}</span>
+              </div>
+              {!token && <Link to="/login" className="secondary-button">Sign in</Link>}
+            </section>
+            {/* Only someone without a record needs the rules spelled out. */}
+            <ol className="rl-steps" aria-label="How races work">
+              <li><Eye size={16} aria-hidden="true" /><div><strong>Read ahead</strong><p>The text shows during a 5-second countdown.</p></div></li>
+              <li><Zap size={16} aria-hidden="true" /><div><strong>Type it exactly</strong><p>Only correct letters count toward your speed.</p></div></li>
+              <li><Flag size={16} aria-hidden="true" /><div><strong>Cross the line first</strong><p>No one online? Bots fill the lanes in seconds.</p></div></li>
+            </ol>
+          </>
+        )}
+
+        <p className="rl-rewards">
+          <span><Trophy size={13} aria-hidden="true" /> 1st place <b>+15 XP</b></span>
+          <span>2nd place <b>+5 XP</b></span>
+          <Link to="/league" className="lobby-record-link">Race XP counts in your league <ArrowRight size={14} /></Link>
+        </p>
       </div>
     );
   }
@@ -348,7 +344,7 @@ export default function GameZone({ playerName, token, country, raceStats, onExit
   const statusText = race.status === 'waiting' ? 'Finding opponents' : isCountdown ? 'Get ready' : hasFinished ? 'You finished' : isFinished ? 'Race complete' : 'Race live';
 
   return (
-    <div className="game-zone race-view rx">
+    <div className={`game-zone race-view rx ${hasFinished ? 'rx-done' : ''}`}>
       <div className="rx-bar">
         <button className="race-back" onClick={leaveRace}><ArrowLeft size={15} /> Leave race</button>
         <span className={`rx-status rx-status-${hasFinished ? 'finished' : race.status}`}><i aria-hidden="true" />{statusText}</span>
@@ -381,81 +377,74 @@ export default function GameZone({ playerName, token, country, raceStats, onExit
       ) : (
         <>
           {error && <p className="arena-error" role="alert">{error}</p>}
-          <section className="rx-track" aria-label="Race track">
-            {lanes.map((racer, index) => {
-              const isYou = racer.id === playerId;
-              const progress = Math.min(1, racer.progress / race.sentence.length);
-              return (
-                <div className={`rx-lane ${isYou ? 'rx-lane-you' : ''}`} key={racer.id}>
-                  <div className="rx-name">
-                    <strong>{racer.name}</strong>
-                    <small>{isYou ? 'You' : racer.isBot ? 'Bot' : 'Racer'}</small>
-                  </div>
-                  <div className="rx-road">
-                    <span className="rx-trail" style={{ width: `calc((100% - 92px) * ${progress})` }} />
-                    <span className="rx-car" style={{ left: `calc((100% - 92px) * ${progress})` }}><RaceCar color={colorOf(racer.id, index)} /></span>
-                    <span className="rx-finish" />
-                  </div>
-                  <div className="rx-score">
-                    <strong>{racer.wpm}<small>WPM</small></strong>
-                    <span className={racer.finishedAt ? `rx-place rx-place-${placeOf(racer.id)}` : 'rx-percent'}>{racer.finishedAt ? `${ordinal(placeOf(racer.id))} place` : `${Math.round(progress * 100)}%`}</span>
-                  </div>
-                </div>
-              );
-            })}
-            {isCountdown && <strong className="rx-countdown" role="timer" aria-live="assertive" key={race.countdownSeconds}>{race.countdownSeconds}</strong>}
-          </section>
-
           {hasFinished ? (
-            <section className={`rx-result ${ownPlace === 1 ? 'rx-result-win' : ''}`} aria-live="polite">
-              {ownPlace === 1 && <Confetti pieces={90} />}
-              <div className="rx-result-title">
-                <PlaceBadge place={ownPlace} large />
-                <div>
-                  <h1>{ownPlace === 1 ? 'You won the race!' : `You finished ${ordinal(ownPlace)}`}</h1>
-                  <p>{ownPlace === 1 ? `First of ${race.racers.length}. Great driving.` : `${ordinal(ownPlace)} of ${race.racers.length}. One more and it’s yours.`} {saveNotice || (!token ? 'Sign in to save results and earn XP.' : 'Saving your result…')}</p>
-                </div>
-              </div>
-              <dl className="rx-result-stats">
-                <div><dt>Speed</dt><dd>{ownRacer?.wpm ?? 0}<small>WPM</small></dd></div>
-                <div><dt>Accuracy</dt><dd>{metrics.accuracy}<small>%</small></dd></div>
-                <div><dt>Mistakes</dt><dd>{ownRacer?.mistakes ?? 0}</dd></div>
-                <div><dt>Earned</dt><dd>{raceXp === null ? '–' : <>+{raceXp}<small>XP</small></>}</dd></div>
-              </dl>
-              <div className="rx-result-actions">
-                <button className="rx-again" onClick={findRace}><RotateCcw size={16} /> Race again <kbd>Enter</kbd></button>
-                <button className="secondary-button" onClick={() => setSharing(true)}><Swords size={15} /> Challenge a friend</button>
-                {token && <Link to="/stats" className="lobby-record-link">My matches <ArrowRight size={14} /></Link>}
-              </div>
-            </section>
+            <RaceFinish
+              standings={standings}
+              playerId={playerId}
+              length={race.sentence.length}
+              colorOf={(racerId) => colorOf(racerId, lanes.findIndex((racer) => racer.id === racerId))}
+              accuracy={metrics.accuracy}
+              xp={raceXp}
+              note={raceXp !== null ? '' : saveNotice || (!token ? 'Sign in to save results and earn XP.' : 'Saving your result…')}
+            >
+              <button className="rx-again" onClick={findRace}><RotateCcw size={16} /> Race again <kbd>Enter</kbd></button>
+              <button className="secondary-button" onClick={() => setSharing(true)}><Swords size={15} /> Challenge a friend</button>
+              {token && <Link to="/stats" className="lobby-record-link">My matches <ArrowRight size={14} /></Link>}
+            </RaceFinish>
           ) : (
-            <section className="rx-type" aria-label="Race text">
-              <div className="rx-type-head">
-                {isRunning ? (
-                  <p className="rx-live">
-                    <span className="rx-live-place"><strong>{ordinal(placeOf(playerId))}</strong> of {race.racers.length}</span>
-                    <span><strong>{ownRacer?.wpm ?? 0}</strong> WPM</span>
-                    <span><strong>{metrics.accuracy}%</strong> accuracy</span>
-                  </p>
-                ) : <h2>{isFinished ? 'Time’s up. This race is over.' : `Read ahead. Typing opens in ${race.countdownSeconds}s.`}</h2>}
-              </div>
-              <div ref={promptRef} className={`race-prompt ${isFinished ? 'race-prompt-finished' : ''} ${isRunning && !inputFocused ? 'race-prompt-paused' : ''}`} onClick={() => inputRef.current?.focus()}>
-                {!isFinished && <span ref={caretRef} className="rx-caret" aria-hidden="true" />}
-                {Array.from(race.sentence).map((character, index) => {
-                  const typed = typedText[index];
-                  const state = typed === undefined ? index === typedText.length && !isFinished ? ' race-char-current' : '' : typed === character ? ' race-char-correct' : ' race-char-wrong';
-                  const inWord = !isFinished && index >= wordStart && index < wordEnd;
-                  return <span className={`race-char${state}${inWord ? ' race-char-word' : ''}`} key={`race-char-${index}`}>{character}</span>;
-                })}
-                <textarea ref={inputRef} className="typing-input" value={typedText} onChange={handleTyping} onKeyDown={handleKeyDown} onFocus={() => setInputFocused(true)} onBlur={() => setInputFocused(false)} aria-label="Type to race" autoCapitalize="off" autoComplete="off" autoCorrect="off" spellCheck={false} disabled={!isRunning} rows={1} />
-              </div>
-              <p className="rx-hint" aria-live="polite">
-                {isCountdown ? 'Rest your fingers on the home row: A S D F and J K L ;'
-                  : isFinished ? 'Press Enter for a new race.'
-                    : !inputFocused ? 'Paused. Click the text to keep typing.'
-                      : `Racing ${rivalsText}. Mistakes turn red; backspace to fix them. Esc pauses.`}
-              </p>
+            <>
+            <section className="rx-track" aria-label="Race track">
+              {lanes.map((racer, index) => {
+                const isYou = racer.id === playerId;
+                const progress = Math.min(1, racer.progress / race.sentence.length);
+                return (
+                  <div className={`rx-lane ${isYou ? 'rx-lane-you' : ''}`} key={racer.id}>
+                    <div className="rx-name">
+                      <strong>{racer.name}</strong>
+                      <small>{isYou ? 'You' : racer.isBot ? 'Bot' : 'Racer'}</small>
+                    </div>
+                    <div className="rx-road">
+                      <span className="rx-trail" style={{ width: `calc((100% - 92px) * ${progress})` }} />
+                      <span className="rx-car" style={{ left: `calc((100% - 92px) * ${progress})` }}><RaceCar color={colorOf(racer.id, index)} /></span>
+                      <span className="rx-finish" />
+                    </div>
+                    <div className="rx-score">
+                      <strong>{racer.wpm}<small>WPM</small></strong>
+                      <span className={racer.finishedAt ? `rx-place rx-place-${placeOf(racer.id)}` : 'rx-percent'}>{racer.finishedAt ? `${ordinal(placeOf(racer.id))} place` : `${Math.round(progress * 100)}%`}</span>
+                    </div>
+                  </div>
+                );
+              })}
+              {isCountdown && <strong className="rx-countdown" role="timer" aria-live="assertive" key={race.countdownSeconds}>{race.countdownSeconds}</strong>}
             </section>
+              <section className="rx-type" aria-label="Race text">
+                <div className="rx-type-head">
+                  {isRunning ? (
+                    <p className="rx-live">
+                      <span className="rx-live-place"><strong>{ordinal(placeOf(playerId))}</strong> of {race.racers.length}</span>
+                      <span><strong>{ownRacer?.wpm ?? 0}</strong> WPM</span>
+                      <span><strong>{metrics.accuracy}%</strong> accuracy</span>
+                    </p>
+                  ) : <h2>{isFinished ? 'Time’s up. This race is over.' : `Read ahead. Typing opens in ${race.countdownSeconds}s.`}</h2>}
+                </div>
+                <div ref={promptRef} className={`race-prompt ${isFinished ? 'race-prompt-finished' : ''} ${isRunning && !inputFocused ? 'race-prompt-paused' : ''}`} onClick={() => inputRef.current?.focus()}>
+                  {!isFinished && <span ref={caretRef} className="rx-caret" aria-hidden="true" />}
+                  {Array.from(race.sentence).map((character, index) => {
+                    const typed = typedText[index];
+                    const state = typed === undefined ? index === typedText.length && !isFinished ? ' race-char-current' : '' : typed === character ? ' race-char-correct' : ' race-char-wrong';
+                    const inWord = !isFinished && index >= wordStart && index < wordEnd;
+                    return <span className={`race-char${state}${inWord ? ' race-char-word' : ''}`} key={`race-char-${index}`}>{character}</span>;
+                  })}
+                  <textarea ref={inputRef} className="typing-input" value={typedText} onChange={handleTyping} onKeyDown={handleKeyDown} onFocus={() => setInputFocused(true)} onBlur={() => setInputFocused(false)} aria-label="Type to race" autoCapitalize="off" autoComplete="off" autoCorrect="off" spellCheck={false} disabled={!isRunning} rows={1} />
+                </div>
+                <p className="rx-hint" aria-live="polite">
+                  {isCountdown ? 'Rest your fingers on the home row: A S D F and J K L ;'
+                    : isFinished ? 'Press Enter for a new race.'
+                      : !inputFocused ? 'Paused. Click the text to keep typing.'
+                        : `Racing ${rivalsText}. Mistakes turn red; backspace to fix them. Esc pauses.`}
+                </p>
+              </section>
+            </>
           )}
         </>
       )}

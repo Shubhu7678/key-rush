@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addKey, biggestDrop, perSecond, typedAt, type KeyEvent, type Second } from './replay';
+import { addKey, peakOf, perSecond, typedAt, type KeyEvent, type Second } from './replay';
 
 describe('replay', () => {
   const keys: KeyEvent[] = [];
@@ -25,9 +25,14 @@ describe('replay', () => {
     expect(perSecond({ text: 'hello', keys, seconds: 2.2, playedAt: '' }).map((item) => item.at)).toEqual([1, 2.2]);
   });
 
-  it('finds where the speed fell, and nothing in a steady run', () => {
-    const run = (speeds: number[]): Second[] => speeds.map((wpm, index) => ({ at: index + 1, wpm, soFar: wpm, mistakes: 0 }));
-    expect(biggestDrop(run([40, 80, 80, 80, 80, 30, 30, 30, 70]))).toEqual({ index: 5, from: 80, to: 30 });
-    expect(biggestDrop(run([40, 80, 82, 78, 80, 81, 79, 80]))).toBeNull();
+  const run = (speeds: number[]): Second[] => speeds.map((soFar, index) => ({ at: index + 1, wpm: soFar, soFar, mistakes: 0 }));
+
+  it('finds the fastest second and how far the run fell after it', () => {
+    // The 150 in the opening seconds is run-up, not a peak.
+    expect(peakOf(run([150, 90, 80, 90, 110, 104, 92, 96]))).toEqual({ index: 4, wpm: 110, low: { index: 6, wpm: 92 }, end: 96 });
+  });
+
+  it('reports no fall for a run that ends at its fastest', () => {
+    expect(peakOf(run([40, 50, 60, 70, 80, 90]))).toEqual({ index: 5, wpm: 90, low: { index: 5, wpm: 90 }, end: 90 });
   });
 });
