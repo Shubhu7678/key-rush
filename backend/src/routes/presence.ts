@@ -3,7 +3,7 @@ import mongoose from 'mongoose';
 import { ONLINE_WINDOW_MS } from '../lib/activity.js';
 import { optionalAuth, type AuthRequest } from '../middleware/authenticate.js';
 import { Presence } from '../models/Presence.js';
-import { describeVisitor } from '../lib/visitor.js';
+import { describeVisitor, isAutomated } from '../lib/visitor.js';
 
 const router = Router();
 const CLIENT_ID = /^[a-z0-9-]{16,64}$/;
@@ -15,13 +15,15 @@ router.post('/', optionalAuth, async (request: AuthRequest, response) => {
   const now = new Date();
   const path = typeof request.body?.path === 'string' && request.body.path.startsWith('/') ? request.body.path.slice(0, 80) : '';
   const about = { lastSeen: now, path, ...describeVisitor(request, request.body?.country) };
-  await Presence.updateOne(
-    { _id: clientId },
-    request.userId
-      ? { $set: { ...about, userId: new mongoose.Types.ObjectId(request.userId) }, $setOnInsert: { firstSeen: now } }
-      : { $set: about, $unset: { userId: 1 }, $setOnInsert: { firstSeen: now } },
-    { upsert: true },
-  );
+  if (!isAutomated(request)) {
+    await Presence.updateOne(
+      { _id: clientId },
+      request.userId
+        ? { $set: { ...about, userId: new mongoose.Types.ObjectId(request.userId) }, $setOnInsert: { firstSeen: now } }
+        : { $set: about, $unset: { userId: 1 }, $setOnInsert: { firstSeen: now } },
+      { upsert: true },
+    );
+  }
   const online = await Presence.countDocuments({ lastSeen: { $gte: new Date(now.getTime() - ONLINE_WINDOW_MS) } });
   return response.json({ online });
 });

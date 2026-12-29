@@ -1,11 +1,9 @@
 import type { ReactNode } from 'react';
 
-// Solid gold icons, one per badge. They share one gradient, which <AchievementGold /> puts on the page.
-const GOLD = 'url(#ach-gold)';
-const line = { fill: 'none', stroke: GOLD, strokeLinecap: 'round', strokeLinejoin: 'round' } as const;
+// One solid icon per badge, in the colour of the text around it.
+const line = { fill: 'none', stroke: 'currentColor', strokeLinecap: 'round', strokeLinejoin: 'round' } as const;
 
 const ICONS: Record<string, ReactNode> = {
-  star: <path d="M12 1.800a1 1 0 0 1 .9.6l2.600 5.6 6.100.8a1 1 0 0 1 .5 1.700l-4.500 4.2 1.200 6a1 1 0 0 1-1.500 1.1L12 18.800l-5.300 3a1 1 0 0 1-1.500-1.100l1.2-6-4.500-4.2a1 1 0 0 1 .5-1.700l6.100-.8 2.6-5.6a1 1 0 0 1 .9-.6Z" />,
   'first-run': <path d="M13.6 1.8 4.4 13.4c-.4.5 0 1.200.6 1.200h5.200l-1.400 7.100c-.2.800.8 1.300 1.300.600l9.500-11.900c.4-.5 0-1.200-.6-1.200h-5.400l1.300-6.800c.1-.8-.8-1.300-1.300-.6Z" />,
   'wpm-10': <path d="M2.500 11.200 21 3.200a.8.8 0 0 1 1.1 1L16.500 20.600a.8.8 0 0 1-1.400.2l-4-5.200 6-7.400-8.200 5.6-6.300-1.200a.8.8 0 0 1-.1-1.400Z" />,
   'wpm-20': <><path {...line} strokeWidth="2.400" d="M3.500 17.500a9 9 0 1 1 17 0M12 14.500l4-5" /><circle cx="12" cy="15" r="2.400" /></>,
@@ -23,19 +21,6 @@ const ICONS: Record<string, ReactNode> = {
   'race-win': <path fillRule="evenodd" d="M12 1.800a7.2 7.200 0 1 1 0 14.400 7.2 7.200 0 0 1 0-14.400Zm0 3.200-1.2 2.500-2.700.4 2 1.9-.5 2.700 2.400-1.300 2.400 1.300-.5-2.700 2-1.900-2.700-.4ZM6.800 15.4a9 9 0 0 0 4 1.8l-2.3 5.3-1.6-2.8-3.200.2ZM17.2 15.4l3.1 4.500-3.2-.2-1.6 2.800-2.300-5.300a9 9 0 0 0 4-1.8Z" />,
 };
 
-export function AchievementGold() {
-  return (
-    <svg width="0" height="0" className="ach-defs" aria-hidden="true">
-      {/* In user space, so that flat strokes are shaded too. */}
-      <linearGradient id="ach-gold" gradientUnits="userSpaceOnUse" x1="8" y1="2" x2="16" y2="22">
-        <stop offset="0" stopColor="#ffe58a" />
-        <stop offset=".5" stopColor="#f7c23c" />
-        <stop offset="1" stopColor="#c98a12" />
-      </linearGradient>
-    </svg>
-  );
-}
-
 export function AchievementGlyph({ id, size = 36 }: { id: string; size?: number }) {
-  return <svg className="ach-glyph" viewBox="0 0 24 24" width={size} height={size} fill={GOLD} aria-hidden="true">{ICONS[id]}</svg>;
+  return <svg className="ach-glyph" viewBox="0 0 24 24" width={size} height={size} fill="currentColor" aria-hidden="true">{ICONS[id]}</svg>;
 }

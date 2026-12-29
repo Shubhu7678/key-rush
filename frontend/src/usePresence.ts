@@ -17,6 +17,8 @@ export function clientId() {
 export function usePresence(token: string) {
   const [online, setOnline] = useState<number | null>(null);
   useEffect(() => {
+    // A browser driven by a script is not a person.
+    if (navigator.webdriver) return;
     const id = clientId();
     let cancelled = false;
     const beat = () => {

@@ -1,14 +1,15 @@
-import { useState, type ReactNode } from 'react';
+import { useState, type CSSProperties, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { useEffect } from 'react';
-import { ArrowRight, Check, ChevronDown, Copy, Crown, Pencil, Flame, Gauge, Globe2, Lock, Target, TrendingDown, TrendingUp, type LucideIcon } from 'lucide-react';
+import { ArrowRight, Check, ChevronDown, Copy, Crown, Pencil, Flame, Gauge, Globe2, Target, TrendingDown, TrendingUp, type LucideIcon } from 'lucide-react';
 import { getRankings, type Account, type RankPlace, type SavedSession, type TestRanking, type UserStats } from './api';
 import { countries, countryFlag, countryName } from './countries';
 import type { ModeRecord } from './keyStats';
-import { AchievementGlyph, AchievementGold } from './AchievementIcons';
+import { AchievementGlyph } from './AchievementIcons';
 import { ordinal } from './RaceRecord';
 import { PageSkeleton } from './Loading';
-import { buildAchievements, levelInfo, nextSpeedMilestone, nextStreakMilestone, type Achievement } from './progress';
+import { useSeen } from './motion';
+import { buildAchievements, levelInfo, nextSpeedMilestone, nextStreakMilestone } from './progress';
 
 export function formatClock(totalSeconds: number) {
   const hours = Math.floor(totalSeconds / 3600);
@@ -360,59 +361,72 @@ export function SpeedChart({ sessions }: { sessions: SavedSession[] }) {
   );
 }
 
-function AchievementTile({ item }: { item: Achievement }) {
-  return <span className={`ach-icon ${item.unlocked ? 'ach-icon-on' : ''}`} aria-hidden="true">{item.unlocked ? <AchievementGlyph id={item.id} /> : <Lock size={28} strokeWidth={2.4} />}</span>;
-}
-
-function AchievementMeter({ item }: { item: Achievement }) {
-  return (
-    <span className="ach-meter">
-      <span className="ach-track"><span style={{ width: `${item.progress / item.target * 100}%` }} /></span>
-      <small>{item.progress} / {item.target}</small>
-    </span>
-  );
-}
+/** Badges that build on each other sit on one line. `goals` are what each badge asks for, in a few words. */
+const BADGE_PATHS: Array<{ name: string; to: string; unit?: string; goals: Record<string, string> }> = [
+  { name: 'Speed', to: '/', unit: 'wpm', goals: { 'wpm-10': '10 wpm', 'wpm-20': '20 wpm', 'wpm-30': '30 wpm', 'wpm-50': '50 wpm', 'wpm-70': '70 wpm', 'wpm-100': '100 wpm' } },
+  { name: 'Practice', to: '/', goals: { 'first-run': 'First run', 'streak-3': '3 days in a row', 'streak-7': '7 days in a row', 'runs-50': '50 runs' } },
+  { name: 'Lessons', to: '/learn', goals: { 'lesson-first': 'First lesson', 'lessons-5': '5 lessons', 'lessons-25': 'All 25 lessons' } },
+  { name: 'Racing', to: '/game-zone', goals: { 'race-first': 'First online race', 'race-win': 'Win a race' } },
+];
 
 export function Achievements({ stats }: { stats: UserStats | null }) {
+  const [ref, seen] = useSeen<HTMLElement>();
   const achievements = buildAchievements(stats);
   const unlocked = achievements.filter((item) => item.unlocked).length;
-  // The locked badge closest to done is the one worth pointing at.
-  const next = achievements.filter((item) => !item.unlocked).sort((left, right) => right.progress / right.target - left.progress / left.target)[0];
+  const wins = stats?.raceStats?.wins ?? 0;
+  const runs = stats?.gamesPlayed ?? 0;
+  const soFar: Record<string, string> = {
+    Speed: stats?.bestWpm ? `Best ${Math.round(stats.bestWpm)} wpm` : 'No runs yet',
+    Practice: `${runs.toLocaleString()} ${runs === 1 ? 'run' : 'runs'}`,
+    Lessons: `${stats?.lessonsCompleted ?? 0} of 25 done`,
+    Racing: `${wins.toLocaleString()} ${wins === 1 ? 'win' : 'wins'}`,
+  };
   return (
-    <section className="pg-card ach" aria-labelledby="pg-badges-title">
-      <AchievementGold />
-      <div className="ach-head">
-        <span className="ach-trophy"><AchievementGlyph id="wpm-100" size={64} /></span>
-        <div className="ach-title">
+    <section ref={ref} className={`pg-card ach ${seen ? 'ach-seen' : ''}`} aria-labelledby="pg-badges-title">
+      <header className="ach-head">
+        <div>
           <h2 id="pg-badges-title">Achievements</h2>
-          <p>{next ? 'Complete challenges and earn badges!' : 'Every badge unlocked. You’re a KeyRush legend.'}</p>
+          <p>{unlocked < achievements.length ? 'Badges you earn as you type, learn and race.' : 'Every badge unlocked. You’re a KeyRush legend.'}</p>
         </div>
-        <div className="ach-summary">
-          <AchievementGlyph id="star" />
-          <div>
-            <span>Your progress</span>
-            <strong>{unlocked} / {achievements.length} unlocked</strong>
-            <span className="ach-track" role="progressbar" aria-label="Achievements unlocked" aria-valuemin={0} aria-valuemax={achievements.length} aria-valuenow={unlocked}>
-              <span style={{ width: `${unlocked / achievements.length * 100}%` }} />
-            </span>
-          </div>
+        <div className="ach-count">
+          <p><strong>{unlocked}</strong> of {achievements.length} unlocked</p>
+          <span aria-hidden="true">{achievements.map((item, index) => <i className={index < unlocked ? 'ach-count-on' : ''} key={item.id} />)}</span>
         </div>
-      </div>
+      </header>
 
-      <ul className="ach-wall">
-        {achievements.map((item) => (
-          <li className={`${item.unlocked ? 'ach-on' : ''} ${item === next ? 'ach-is-next' : ''}`} key={item.id}>
-            <AchievementTile item={item} />
+      {BADGE_PATHS.map((path, row) => {
+        // Earned ones first: a streak and a number of runs can be reached in either order.
+        const badges = Object.keys(path.goals).flatMap((id) => achievements.find((item) => item.id === id) ?? [])
+          .sort((left, right) => Number(right.unlocked) - Number(left.unlocked));
+        const next = badges.find((item) => !item.unlocked);
+        return (
+          <section className="ach-path" key={path.name}>
             <div>
-              {/* The next badge is the card to click: it goes where that badge is earned. */}
-              <strong>{item === next ? <Link to={item.icon === 'lessons' ? '/learn' : item.icon === 'race' ? '/game-zone' : '/'}>{item.title}</Link> : item.title}</strong>
-              <span>{item.description}</span>
-              {!item.unlocked && <AchievementMeter item={item} />}
+              <h3>{path.name}</h3>
+              <p>{soFar[path.name]}</p>
             </div>
-            <span className="ach-sr">{item.unlocked ? 'Unlocked' : 'Locked'}</span>
-          </li>
-        ))}
-      </ul>
+            <ol>
+              {badges.map((item, index) => {
+                const reached = item.unlocked ? 1 : item === next ? item.progress / item.target : 0;
+                return (
+                  <li
+                    className={`${item.unlocked ? 'ach-on' : ''} ${item === next ? 'ach-next' : ''}`}
+                    style={{ '--at': row + index, '--reached': reached } as CSSProperties}
+                    title={item.description}
+                    key={item.id}
+                  >
+                    <span className="ach-badge" aria-hidden="true"><AchievementGlyph id={item.id} size={28} /></span>
+                    {/* The next badge goes to where it is earned. */}
+                    <strong>{item === next ? <Link to={path.to}>{item.title}</Link> : item.title}</strong>
+                    <small>{item === next && item.target > 1 ? `${item.progress} of ${item.target}${path.unit ? ` ${path.unit}` : ''}` : path.goals[item.id]}</small>
+                    <span className="ach-sr">{item.unlocked ? 'Unlocked' : 'Locked'}</span>
+                  </li>
+                );
+              })}
+            </ol>
+          </section>
+        );
+      })}
     </section>
   );
 }

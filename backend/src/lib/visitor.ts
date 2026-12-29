@@ -2,6 +2,11 @@ import type { Request } from 'express';
 
 const header = (request: Request, name: string) => String(request.headers[name] ?? '');
 
+/** Test browsers, link previews, crawlers and the pictures Vercel takes of each new deployment: not people. */
+export function isAutomated(request: Request) {
+  return /headless|bot\b|crawler|spider|screenshot|lighthouse|preview/i.test(header(request, 'user-agent'));
+}
+
 /**
  * Roughly where and on what someone is visiting. The IP address is never read or stored: Vercel turns it
  * into a country and city before the request gets here. Elsewhere the browser's own guess is used.
