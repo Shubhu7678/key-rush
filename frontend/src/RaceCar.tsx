@@ -9,6 +9,8 @@ export default function RaceCar({ color }: { color: string }) {
         <g key={x}>
           <circle cx={x} cy="25" r="6.5" fill="#2b2b31" />
           <circle cx={x} cy="25" r="2.8" fill="#c9c9d1" />
+          {/* spokes, so that a turning wheel can be seen to turn */}
+          <path className="race-wheel" d={`M${x - 5.2} 25h10.4M${x} 19.8v10.4`} stroke="#c9c9d1" strokeWidth="1" opacity=".6" />
         </g>
       ))}
     </svg>

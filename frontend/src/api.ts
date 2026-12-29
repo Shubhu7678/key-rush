@@ -132,11 +132,12 @@ export interface RaceState {
   racers: RaceRacer[];
 }
 
-export async function joinRace(name: string) {
+/** `wpm` is the player's usual speed (0 if unknown) and `races` how many they have run: bots are chosen to match. */
+export async function joinRace(name: string, pace: { wpm: number; races: number }) {
   const response = await fetch(`${API_BASE}/races/join`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ name }),
+    body: JSON.stringify({ name, ...pace }),
   });
   const data = await response.json();
   if (!response.ok) throw new Error(data.message ?? 'Could not find a race.');

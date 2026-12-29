@@ -45,6 +45,12 @@ const QUOTE_SENTENCES: Record<QuoteLength, number> = { short: 3, medium: 3, long
 const TIMED_WORDS = 1000;
 
 export function buildPracticeText(options: PracticeTextOptions) {
+  const text = composeText(options);
+  // Easy without punctuation means no Shift key at all.
+  return options.difficulty === 'easy' && !options.includePunctuation ? text.toLowerCase() : text;
+}
+
+function composeText(options: PracticeTextOptions) {
   const { sentences, difficulty, includePunctuation, includeNumbers } = options;
 
   if (options.mode === 'quote') {

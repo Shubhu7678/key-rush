@@ -1,6 +1,8 @@
-import { Play, RotateCcw, Trophy } from 'lucide-react';
+import type { CSSProperties } from 'react';
+import { RotateCcw, Trophy } from 'lucide-react';
 import type { UserStats } from './api';
 import { getGuestRuns } from './guestRuns';
+import { CountUp } from './motion';
 
 interface HudProps {
   running: boolean;
@@ -38,7 +40,7 @@ export function FocusHint({ running, onNewText, onRestart }: { running: boolean;
 }
 
 /** Lifetime numbers under the test: from the account, or from this browser for a guest. */
-export function FocusStats({ stats, signedIn, mode, target, onStart }: { stats: UserStats | null; signedIn: boolean; mode: string; target: number; onStart: () => void }) {
+export function FocusStats({ stats, signedIn, mode, target }: { stats: UserStats | null; signedIn: boolean; mode: string; target: number }) {
   const runs = signedIn ? [] : getGuestRuns();
   const tests = signedIn ? stats?.gamesPlayed ?? 0 : runs.length;
   if (!tests) return null;
@@ -52,36 +54,38 @@ export function FocusStats({ stats, signedIn, mode, target, onStart }: { stats: 
   const overall = signedIn ? stats?.averageWpm ?? 0 : mean('wpm');
   const accuracy = Math.round(signedIn ? stats?.averageAccuracy ?? 0 : mean('accuracy'));
   // Quotes have no length, so the overall average takes the lead there.
-  const byLength = mode !== 'quote';
-  const lead = byLength ? here : overall;
-  const label = !byLength ? 'Overall average' : mode === 'time' ? `${target}s average` : `${target}-word average`;
-  const shown = lead === undefined ? undefined : Number(lead.toFixed(2));
-  const [whole, decimals] = shown === undefined ? ['–', ''] : shown.toFixed(2).split('.');
-  // The next round five above the average, and how far into the last five you are.
+  const lead = mode !== 'quote' ? here : overall;
+  const label = mode === 'quote' ? 'Your average' : mode === 'time' ? `Your ${target}s average` : `Your ${target}-word average`;
+  // Whole numbers throughout, so the average, the target and the gap always add up.
+  const shown = lead === undefined ? undefined : Math.round(lead);
+  // The next round five above the average: one step for each WPM on the way there.
   const goal = shown === undefined ? 0 : (Math.floor(shown / 5) + 1) * 5;
-  const filled = shown === undefined ? 0 : ((shown - (goal - 5)) / 5) * 100;
+  const done = shown === undefined ? 0 : shown % 5;
   const rest = [
     ['Best', best],
-    ...(byLength ? [['All tests', overall.toFixed(2)]] : []),
     ['Accuracy', `${accuracy}%`],
     ['Tests', tests.toLocaleString()],
   ];
   return (
     <section className="fx-stats" aria-label="Your numbers">
-      <div className="fx-average">
-        <p>{label}</p>
-        <p className="fx-value">{whole}{decimals && <small>.{decimals}</small>}<em>wpm</em></p>
+      <div className="fx-row">
+        <div className="fx-average">
+          <p>{label}</p>
+          <p className="fx-value">
+            {/* Its full width is kept while it counts up, so nothing beside it moves. */}
+            <strong style={{ minWidth: `calc(${String(shown ?? 0).length} * (1ch - .045em))` }}>{shown === undefined ? '–' : <CountUp value={shown} run />}</strong>WPM
+          </p>
+        </div>
+        <div className="fx-goal">
+          {shown === undefined ? <p>Finish one run to set it</p> : <p><span>Next target <b>{goal}</b></span><span>{goal - shown} to go</span></p>}
+          <div className="fx-steps" aria-hidden="true">
+            {Array.from({ length: 5 }, (_, step) => <i key={step} className={step < done ? 'fx-step-done' : ''} style={{ '--i': step } as CSSProperties} />)}
+          </div>
+        </div>
+        <dl className="fx-rest">
+          {rest.map(([name, value]) => <div key={name}><dt>{name}</dt><dd>{value}</dd></div>)}
+        </dl>
       </div>
-      <div className="fx-goal">
-        {shown === undefined ? <p>Finish one run to set your average.</p> : <>
-          <p><span>Next target <b>{goal} wpm</b></span><span>{(goal - shown).toFixed(2)} to go</span></p>
-          <div className="fx-meter" aria-hidden="true"><i style={{ width: `${filled}%` }} /></div>
-        </>}
-      </div>
-      <button type="button" onClick={onStart}><Play size={13} aria-hidden="true" /> {shown === undefined ? 'Start' : 'Play again'}</button>
-      <dl className="fx-rest">
-        {rest.map(([name, value]) => <div key={name}><dt>{name}</dt><dd>{value}</dd></div>)}
-      </dl>
     </section>
   );
 }

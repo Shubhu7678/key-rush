@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { randomUUID } from 'node:crypto';
 import type { NextFunction, Request, Response } from 'express';
+import { botSpeeds, GENTLE_RACES } from '../lib/bots.js';
 import { passages as racePassages } from '../lib/passages.js';
 import { RaceModel, type RaceData, type RacerData } from '../models/Race.js';
 
@@ -45,8 +46,7 @@ const botNames = ['Milo', 'Nova', 'Pip'];
 const route = (handler: (request: Request, response: Response) => Promise<unknown>) =>
   (request: Request, response: Response, next: NextFunction) => { handler(request, response).catch(next); };
 
-function createBot(index: number, now: number): RacerData {
-  const botWpm = 27 + Math.floor(Math.random() * 28);
+function createBot(index: number, now: number, botWpm: number): RacerData {
   return {
     id: `bot-${randomUUID()}`,
     name: botNames[index % botNames.length],
@@ -108,7 +108,11 @@ function serializeRace(race: RaceData, now: number) {
 /** Opens the countdown and fills the empty lanes with bots. Only the first caller wins, so two requests cannot start it twice. */
 async function startRace(race: RaceData, now: number) {
   const bots: RacerData[] = [];
-  while (race.racers.length + bots.length < 4) bots.push(createBot(race.racers.length + bots.length - 1, now));
+  const speeds = botSpeeds(race.pace ?? 0, race.gentle ?? false);
+  while (race.racers.length + bots.length < 4) {
+    const index = race.racers.length + bots.length - 1;
+    bots.push(createBot(index, now, speeds[index % speeds.length]));
+  }
   const startedAt = now + countdownMs;
   const started = await RaceModel.findOneAndUpdate(
     { _id: race._id, startedAt: null, racers: { $size: race.racers.length } },
@@ -142,7 +146,11 @@ router.post('/join', route(async (request, response) => {
     return response.status(200).json({ playerId: player.id, race: serializeRace(race, now) });
   }
 
-  const race: RaceData = { _id: randomUUID(), sentence: shorten(createPassage()), createdAt: now, startedAt: null, racers: [player] };
+  // Only used to choose bots, so the player's own word for it is good enough.
+  const { wpm, races } = request.body ?? {};
+  const pace = typeof wpm === 'number' && wpm > 0 && wpm <= 300 ? Math.round(wpm) : 0;
+  const gentle = typeof races === 'number' && races >= 0 && races < GENTLE_RACES;
+  const race: RaceData = { _id: randomUUID(), sentence: shorten(createPassage()), createdAt: now, startedAt: null, pace, gentle, racers: [player] };
   await RaceModel.create({ ...race, expiresAt: new Date(now + raceTtlMs) });
   return response.status(201).json({ playerId: player.id, race: serializeRace(race, now) });
 }));

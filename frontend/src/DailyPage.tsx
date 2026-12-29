@@ -1,14 +1,15 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState, type CSSProperties } from 'react';
 import ErrorState from './ErrorState';
 import { Link } from 'react-router-dom';
 import { ArrowRight, Check, Flame, RotateCcw, Swords } from 'lucide-react';
 import { createChallenge, getDaily, saveSession, type Account, type DailyChallenge } from './api';
-import { countryFlag } from './countries';
 import DailyRun, { DailyGraph } from './DailyRun';
 import { addGuestRun, guestBest } from './guestRuns';
 import { Confetti } from './LessonResults';
 import { calculateKeyStats } from './keyStats';
+import Lane from './Lane';
 import { PageSkeleton } from './Loading';
+import { CountUp } from './motion';
 import { ordinal } from './RaceRecord';
 import ShareDialog from './ShareDialog';
 import type { RunResult } from './TypingRun';
@@ -49,12 +50,15 @@ export default function DailyPage({ user, token, onSaved }: { user: Account | nu
   // A guest has no server record, so their days come from this browser.
   const week = (daily.week ?? []).map((day) => ({ date: day.date, wpm: user ? day.wpm : guestBest((run) => run.dailyDate === day.date) || null }));
   const myBest = Math.max(daily.you?.wpm ?? 0, user ? 0 : guestBest((run) => run.dailyDate === daily.date), result?.metrics.wpm ?? 0);
+  // Today's bar shows the run just typed, without waiting for it to be saved.
+  for (const day of week) if (day.date === daily.date && myBest > 0) day.wpm = myBest;
   const yesterday = week[week.length - 2]?.wpm ?? null;
   const pace = yesterday ? { wpm: yesterday, label: 'yesterday' } : myBest > 0 ? { wpm: myBest, label: 'your best' } : null;
   const showResults = myBest > 0 && !retrying;
   const score = result?.metrics.wpm ?? myBest;
   const accuracy = result?.metrics.accuracy ?? daily.you?.accuracy ?? null;
   const change = yesterday ? Math.round(score) - Math.round(yesterday) : null;
+  const gain = change !== null && change > 0 ? change : 0;
   // The speed that moves you up one place.
   const nextUp = daily.you && daily.you.rank > 1 ? daily.rows[daily.you.rank - 2] : null;
 
@@ -102,40 +106,48 @@ export default function DailyPage({ user, token, onSaved }: { user: Account | nu
     />
   ) : null;
 
-  const weekStrip = week.length > 0 && (
-    <ol className="dr-week" aria-label="Your last 7 days">
-      {week.map((day) => {
-        const today = day.date === daily.date;
-        return (
-          <li className={`${day.wpm ? 'dr-day-done' : ''} ${today ? 'dr-day-today' : ''}`} key={day.date}>
-            <span>{day.wpm ? Math.round(day.wpm) : <span className="visually-hidden">Not played</span>}</span>
-            <small>{today ? 'Today' : dayLabel(day.date, { weekday: 'short' })}</small>
-          </li>
-        );
-      })}
-    </ol>
+  // Bars start well above zero, so days a few WPM apart still look different. The lowest is over half height.
+  const speeds = week.flatMap((day) => (day.wpm ? [day.wpm] : []));
+  const fastest = Math.max(...speeds, 1);
+  const span = Math.max((fastest - Math.min(...speeds, fastest)) / 0.45, fastest * 0.4);
+  const weekBars = speeds.length > 0 && (
+    <section className="dr-week" aria-labelledby="daily-week">
+      <div className="dr-title"><h2 id="daily-week">Your week</h2><span>{speeds.length} of 7 days</span></div>
+      <ol>
+        {week.map((day, index) => {
+          const today = day.date === daily.date;
+          return (
+            <li className={`${day.wpm ? '' : 'dr-day-empty'} ${today ? 'dr-day-today' : ''}`} style={{ '--share': day.wpm ? 1 - (fastest - day.wpm) / span : 0, '--order': index } as CSSProperties} key={day.date}>
+              <b>{day.wpm ? Math.round(day.wpm) : <span className="visually-hidden">Not played</span>}</b>
+              <i aria-hidden="true" />
+              <small>{today ? 'Today' : dayLabel(day.date, { weekday: 'short' })}</small>
+            </li>
+          );
+        })}
+      </ol>
+    </section>
   );
 
+  const top = Math.max(1, daily.rows[0]?.wpm ?? 1);
+  // Only the top of a long board is sent, so your own lane may have to be added below it.
+  const mine = daily.you && user && !daily.rows.some((row) => row.isYou)
+    ? { ...daily.you, name: user.name, username: user.username ?? null, country: user.country ?? null, isYou: true } : null;
   const board = (
-    <section className="dr-card" aria-labelledby="daily-board">
-      <div className="dr-card-head"><h2 id="daily-board">Today’s board</h2><span>{daily.players} {daily.players === 1 ? 'typist' : 'typists'}</span></div>
+    <section className="dr-board" aria-labelledby="daily-board">
+      <div className="dr-title"><h2 id="daily-board">Today’s board</h2><span>{daily.players} {daily.players === 1 ? 'typist' : 'typists'}</span></div>
       {daily.rows.length > 0 && (
-        <ol className="dr-rows">
-          {daily.rows.map((row) => (
-            <li className={row.isYou ? 'dr-you' : ''} key={`${row.rank}-${row.username ?? row.name}`}>
-              <b>{row.rank}</b>
-              <span>{row.country && `${countryFlag(row.country)} `}{row.username ? <Link to={`/u/${row.username}`}>{row.name}</Link> : row.name}{row.isYou && <small> you</small>}</span>
-              <small>{Math.round(row.accuracy)}%</small>
-              <strong>{Math.round(row.wpm)}</strong>
-            </li>
-          ))}
+        <ol className="lbt-rows">
+          {daily.rows.map((row, index) => <Lane row={row} top={top} order={index} showFlag key={row.username ?? `${row.rank}-${row.name}`} />)}
+          {mine && <><li className="lbt-skip" aria-hidden="true">⋯</li><Lane row={mine} top={top} order={daily.rows.length} showFlag /></>}
         </ol>
       )}
       <p className="dr-note">
         {!user ? <><Link to="/signup">Create a free account</Link> to appear here.</>
-          : nextUp ? <>Type <strong>{Math.floor(nextUp.wpm) + 1} WPM</strong> to pass {nextUp.name.split(' ')[0]}.</>
-            : daily.players > 1 ? 'You’re leading. Hold it until midnight UTC.'
-              : <>Nobody to race yet. <button type="button" onClick={invite}>{copied ? 'Link copied' : 'Invite a friend'}</button></>}
+          : nextUp ? <>Type <strong>{Math.floor(nextUp.wpm) + 1} wpm</strong> to pass {nextUp.name.split(' ')[0]}.</>
+            : mine ? `You are number ${mine.rank} of ${daily.players} today.`
+              : !daily.you ? 'Finish today’s passage to join the board.'
+                : daily.players > 1 ? 'You’re leading. Hold it until midnight UTC.'
+                  : <>Nobody to race yet. <button type="button" onClick={invite}>{copied ? 'Link copied' : 'Invite a friend'}</button></>}
       </p>
     </section>
   );
@@ -151,33 +163,30 @@ export default function DailyPage({ user, token, onSaved }: { user: Account | nu
       {showResults ? (
         <div className="dr-results">
           {result && Math.round(myBest) <= Math.round(result.metrics.wpm) && <Confetti pieces={60} />}
-          <div className="dr-score">
-            <div>
-              <p className="dr-done-tag"><Check size={15} aria-hidden="true" /> Done for today{daily.you && ` · ${ordinal(daily.you.rank)}`}</p>
-              <p className="dr-wpm"><strong>{Math.round(score)}</strong> WPM</p>
-              {change !== null && <p className={`dr-change ${change < 0 ? 'dr-down' : ''}`}>{change === 0 ? 'Level with yesterday' : `${change > 0 ? '▲' : '▼'} ${Math.abs(change)} on yesterday`}</p>}
-              {accuracy !== null && <p className="dr-acc"><strong>{Math.round(accuracy)}%</strong> accuracy{result && ` in ${result.seconds}s`}</p>}
-              {result && Math.round(myBest) > Math.round(result.metrics.wpm) && <p className="dr-acc">Your best today is {Math.round(myBest)} WPM.</p>}
+          <div className="dr-room"><div className="dr-top">
+            <div className="dr-score">
+              <p className="dr-done-tag"><Check size={16} aria-hidden="true" /> Done for today{daily.you && `, ${ordinal(daily.you.rank)} place`}</p>
+              <p className="dr-wpm"><strong><CountUp value={Math.round(score)} run /></strong> WPM</p>
+              <p className="dr-facts">
+                {gain > 0 ? <span><b className="dr-gain">{gain} faster</b> than yesterday</span>
+                  : yesterday ? <span>{change === 0 ? 'Level with yesterday' : <>Yesterday <b>{Math.round(yesterday)}</b></>}</span> : null}
+                {accuracy !== null && <span><b>{Math.round(accuracy)}%</b> accuracy</span>}
+                {result && Math.round(myBest) > Math.round(result.metrics.wpm) && <span>Best today <b>{Math.round(myBest)}</b></span>}
+              </p>
+              <div className="dr-actions">
+                <button type="button" className="primary-button" onClick={retry}><RotateCcw size={15} /> Beat {Math.round(myBest)}</button>
+                {result && <button type="button" className="secondary-button" onClick={() => setSharing(true)}><Swords size={15} /> Challenge a friend</button>}
+                <Link to="/" className="secondary-button">Speed test <ArrowRight size={15} /></Link>
+              </div>
+              {note && <p className="dr-saved" role="status">{note}</p>}
             </div>
-            {result ? <DailyGraph samples={result.samples} seconds={result.seconds} pace={yesterday ? pace : null} /> : <p className="dr-passage">{daily.passage}</p>}
-          </div>
-          {note && <p className="dr-saved" role="status">{note}</p>}
-          <div className="dr-cards">
-            {board}
-            <section className="dr-card">
-              <div className="dr-card-head"><h2>Your week</h2><span>{week.filter((day) => day.wpm).length} of 7 days</span></div>
-              {weekStrip}
-            </section>
-          </div>
-          <div className="dr-actions">
-            <button className="primary-button" onClick={retry}><RotateCcw size={15} /> Beat {Math.round(myBest)}</button>
-            {result && <button className="secondary-button" onClick={() => setSharing(true)}><Swords size={15} /> Challenge a friend</button>}
-            <Link to="/" className="secondary-button">Speed test <ArrowRight size={15} /></Link>
-          </div>
+            {weekBars}
+          </div></div>
+          {result && <DailyGraph samples={result.samples} seconds={result.seconds} pace={yesterday ? pace : null} />}
+          {board}
         </div>
       ) : (
         <div className="dr-ready">
-          {weekStrip}
           <DailyRun
             key={attempt}
             passage={daily.passage}
@@ -190,14 +199,17 @@ export default function DailyPage({ user, token, onSaved }: { user: Account | nu
               </div>
             )}
           />
-          <dl className="dr-strip">
-            <div><dd>{user ? daily.streak : '–'}</dd><dt>day streak</dt></div>
-            <div><dd>{yesterday ? Math.round(yesterday) : '–'}</dd><dt>yesterday</dt></div>
-            <div><dd>{daily.players}</dd><dt>in today</dt></div>
-            <div><dd>{myBest > 0 ? <Check size={20} aria-label="Collected" /> : '+20'}</dd><dt>bonus XP</dt></div>
-          </dl>
-          {retrying ? <button type="button" className="dr-link" onClick={() => setRetrying(false)}>Back to your result</button>
-            : daily.rows.length > 0 && <details className="dr-peek"><summary>See today’s board</summary>{board}</details>}
+          {retrying && <button type="button" className="dr-link" onClick={() => setRetrying(false)}>Back to your result</button>}
+          <div className="dr-room"><div className="dr-top">
+            <dl className="dr-strip">
+              <div><dt>Day streak</dt><dd>{user ? daily.streak : '–'}</dd></div>
+              <div><dt>Yesterday</dt><dd>{yesterday ? <>{Math.round(yesterday)} <small>wpm</small></> : '–'}</dd></div>
+              <div><dt>Played today</dt><dd>{daily.players}</dd></div>
+              <div><dt>Bonus</dt><dd>{myBest > 0 ? <Check size={24} aria-label="Collected" /> : <>20 <small>XP</small></>}</dd></div>
+            </dl>
+            {weekBars}
+          </div></div>
+          {daily.rows.length > 0 && board}
         </div>
       )}
 

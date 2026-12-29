@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { advanceDeck, createSentenceDeck, sentenceBank, sentencesFor } from './sentences';
+import { easySentences } from './easySentences';
+import { advanceDeck, createSentenceDeck, saveSentenceDeck, sentenceBank, sentencesFor } from './sentences';
 
 describe('Typing Modes sentence bank', () => {
   it('provides short, medium, and long sentence collections', () => {
@@ -11,7 +12,42 @@ describe('Typing Modes sentence bank', () => {
 
   it('deals every sentence once, with no duplicates', () => {
     const deck = createSentenceDeck();
-    expect(new Set(deck).size).toBe(Object.values(sentenceBank).flat().length);
+    expect(new Set(deck).size).toBe(Object.values(sentenceBank).flat().length + Object.values(easySentences).flat().length);
+    expect(deck).toHaveLength(new Set(deck).size);
+  });
+
+  it('has at least a hundred sentences of each length, without digits', () => {
+    for (const sentences of Object.values(sentenceBank)) expect(sentences.length).toBeGreaterThanOrEqual(100);
+    expect(Object.values(sentenceBank).flat().join(' ')).not.toMatch(/\d/);
+  });
+
+  it('keeps Easy to short words, and deals it apart from the rest', () => {
+    const easy = Object.values(easySentences).flat();
+    const words = easy.join(' ').toLowerCase().match(/[a-z]+/g)!;
+    expect(words.filter((word) => word.length > 6).length / words.length).toBeLessThan(0.05);
+    expect(Math.max(...words.map((word) => word.length))).toBeLessThanOrEqual(9);
+    expect(easy.join(' ')).not.toMatch(/\d/);
+    const deck = createSentenceDeck();
+    expect(sentencesFor(deck, undefined, true).sort()).toEqual([...easy].sort());
+    expect(sentencesFor(deck).some((sentence) => easy.includes(sentence))).toBe(false);
+  });
+
+  it('carries the order over to the next visit', () => {
+    const next = advanceDeck(createSentenceDeck(), 100);
+    saveSentenceDeck(next);
+    expect(createSentenceDeck()).toEqual(next);
+    localStorage.clear();
+  });
+
+  it('uses every sentence before any comes round again', () => {
+    let deck = createSentenceDeck();
+    const seen = new Set<string>();
+    for (let run = 0; run < 25; run += 1) {
+      const first = sentencesFor(deck)[0];
+      expect(seen.has(first)).toBe(false);
+      seen.add(first);
+      deck = advanceDeck(deck, 250);
+    }
   });
 
   it('does not repeat the previous run\'s opening text on the next run', () => {

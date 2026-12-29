@@ -1,58 +1,49 @@
 import { useEffect, useState } from 'react';
 import ErrorState from './ErrorState';
 import { Link } from 'react-router-dom';
-import { ArrowRight, Check, Globe2, Link2 } from 'lucide-react';
+import { ArrowRight, Check, ChevronDown, Globe2, Link2 } from 'lucide-react';
 import { getLeaderboard, type Account, type LeaderboardRow } from './api';
 import { countries, countryFlag, countryName, detectCountry } from './countries';
+import Lane from './Lane';
 import { PageSkeleton } from './Loading';
 
 const TESTS = [15, 30, 60] as const;
-
-const shortDate = (at: string) => new Date(at).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
-const initial = (name: string) => name.trim().charAt(0).toUpperCase();
-
-function Row({ row }: { row: LeaderboardRow }) {
-  return (
-    <li className={row.isYou ? 'lbt-mine' : ''}>
-      <span className="lbt-rank">{row.rank}</span>
-      <span className="lbt-who">
-        <span className="lbt-face" aria-hidden="true">{initial(row.name)}</span>
-        <span className="lbt-name">
-          {row.country && <span title={countryName(row.country)}>{countryFlag(row.country)}</span>}
-          {row.username ? <Link to={`/u/${row.username}`} title={row.name}>{row.name}</Link> : <span className="lbt-text" title={row.name}>{row.name}</span>}
-          {row.isYou && <small>You</small>}
-        </span>
-      </span>
-      <span className="lbt-num"><strong>{Math.round(row.wpm)}</strong> wpm</span>
-      <span className="lbt-num lbt-extra">{Math.round(row.accuracy)}%</span>
-      <span className="lbt-num lbt-extra">{shortDate(row.at)}</span>
-    </li>
-  );
-}
 
 export default function LeaderboardPage({ user, token }: { user: Account | null; token: string }) {
   const [seconds, setSeconds] = useState<(typeof TESTS)[number]>(30);
   const [period, setPeriod] = useState<'all' | 'week'>('all');
   const [scope, setScope] = useState<string>(() => user?.country ?? detectCountry() ?? 'world');
   const [data, setData] = useState<{ total: number; rows: LeaderboardRow[]; me: LeaderboardRow | null } | null>(null);
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [attempt, setAttempt] = useState(0);
   const [invite, setInvite] = useState<'idle' | 'copied' | 'manual'>('idle');
 
   useEffect(() => {
     let cancelled = false;
-    setData(null);
+    // The board on screen stays (dimmed) until the new one arrives, so a change of filter does not flash.
+    setLoading(true);
     setError('');
     getLeaderboard(token, { seconds, period, country: scope === 'world' ? null : scope })
-      .then((result) => { if (!cancelled) setData(result); })
-      .catch((reason) => { if (!cancelled) setError(reason instanceof Error ? reason.message : 'Could not load the leaderboard.'); });
+      .then((result) => { if (!cancelled) { setData(result); setLoading(false); } })
+      .catch((reason) => { if (!cancelled) { setData(null); setLoading(false); setError(reason instanceof Error ? reason.message : 'Could not load the leaderboard.'); } });
     return () => { cancelled = true; };
   }, [seconds, period, scope, token, attempt]);
 
   const place = scope === 'world' ? 'the world' : countryName(scope);
   const yourRow = data?.rows.find((row) => row.isYou) ?? data?.me ?? null;
   const above = yourRow && yourRow.rank > 1 ? data?.rows[yourRow.rank - 2] : undefined;
+  const top = Math.max(1, data?.rows[0]?.wpm ?? 1);
   const inviteUrl = `${window.location.origin}/leaderboard`;
+
+  function standing() {
+    if (!data) return '\u00a0';
+    if (!yourRow) return `Finish a ${seconds}-second test to join`;
+    if (above) return `Type ${Math.floor(above.wpm) + 1} wpm to pass ${above.name.split(' ')[0]}`;
+    if (yourRow.rank > 1) return `You are number ${yourRow.rank.toLocaleString()} of ${data.total.toLocaleString()}`;
+    const lead = data.rows[1] ? Math.round(yourRow.wpm) - Math.round(data.rows[1].wpm) : 0;
+    return lead > 0 ? `${lead} wpm ahead of ${data.rows[1].name.split(' ')[0]}` : 'You are in the lead';
+  }
 
   function copyInvite() {
     if (!navigator.clipboard) return setInvite('manual');
@@ -63,53 +54,52 @@ export default function LeaderboardPage({ user, token }: { user: Account | null;
     <div className="game-zone lb-page lbt">
       <header className="lb-header">
         <div>
-          <h1>{scope === 'world' ? <Globe2 size={26} /> : <span aria-hidden="true">{countryFlag(scope)}</span>} Leaderboard</h1>
+          <h1>Leaderboard</h1>
           <p>Best {seconds}-second test per typist in {place}, {period === 'week' ? 'over the last 7 days' : 'of all time'}.</p>
         </div>
         <div className="lbt-action">
           <Link to={user ? '/' : '/signup'} className="primary-button lb-cta">{yourRow ? 'Beat your best' : 'Get on the board'} <ArrowRight size={16} /></Link>
-          {above && <small>Type {Math.floor(above.wpm) + 1} wpm to pass {above.name.split(' ')[0]}</small>}
+          {/* always one line, so the page holds still between boards */}
+          <small>{standing()}</small>
         </div>
       </header>
 
-      <div className="lb-controls">
-        <div className="segmented-control" role="group" aria-label="Test length">
-          {TESTS.map((value) => <button key={value} className={seconds === value ? 'segment-active' : ''} aria-pressed={seconds === value} onClick={() => setSeconds(value)}>{value}s</button>)}
+      <div className="lbt-settings">
+        <div role="group" aria-label="Test length" className="lbt-tests">
+          {TESTS.map((value) => <button type="button" key={value} data-label={`${value}s`} aria-pressed={seconds === value} aria-label={`${value} seconds`} onClick={() => setSeconds(value)}>{value}s</button>)}
         </div>
-        <div className="segmented-control" role="group" aria-label="Time period">
-          <button className={period === 'all' ? 'segment-active' : ''} aria-pressed={period === 'all'} onClick={() => setPeriod('all')}>All time</button>
-          <button className={period === 'week' ? 'segment-active' : ''} aria-pressed={period === 'week'} onClick={() => setPeriod('week')}>This week</button>
+        <div role="group" aria-label="Time period">
+          <button type="button" data-label="All time" aria-pressed={period === 'all'} onClick={() => setPeriod('all')}>All time</button>
+          <button type="button" data-label="This week" aria-pressed={period === 'week'} onClick={() => setPeriod('week')}>This week</button>
         </div>
-        <label className="pg-country lb-scope">
+        <label className="lbt-scope">
           <span className="visually-hidden">Region</span>
-          <Globe2 size={13} aria-hidden="true" />
+          {scope === 'world' ? <Globe2 size={15} aria-hidden="true" /> : <span aria-hidden="true">{countryFlag(scope)}</span>}
           <select value={scope} onChange={(event) => setScope(event.target.value)}>
             <option value="world">Whole world</option>
             {countries.map((country) => <option key={country.code} value={country.code}>{country.name}</option>)}
           </select>
+          <ChevronDown size={14} aria-hidden="true" />
         </label>
         {data && data.total >= 10 && <span className="lbt-count">{data.total.toLocaleString()} typists ranked</span>}
       </div>
 
-      <section aria-label="Leaderboard">
+      <section aria-label="Leaderboard" aria-busy={loading} className={loading && data ? 'lbt-loading' : ''}>
         {data && data.rows.length === 0 && <p className="lbt-none">No times on this board yet. Yours could be the first.</p>}
         {error && <ErrorState message={error} onRetry={() => setAttempt((value) => value + 1)} />}
-        {!data && !error && <div className="pg-card"><PageSkeleton shape="table" label="Loading the leaderboard" /></div>}
+        {!data && !error && <PageSkeleton shape="table" label="Loading the leaderboard" />}
         {data && data.rows.length > 0 && (
-          <div className="lbt-table">
-            <div className="lbt-head" aria-hidden="true"><span>Rank</span><span>Typist</span><span>Speed</span><span>Accuracy</span><span>Date</span></div>
-            <ol className="lbt-rows">
-              {data.rows.map((row) => <Row row={row} key={`${row.rank}-${row.username ?? row.name}`} />)}
-              {data.me && <><li className="lbt-skip" aria-hidden="true">⋯</li><Row row={data.me} /></>}
-            </ol>
-          </div>
+          <ol className="lbt-rows">
+            {data.rows.map((row, index) => <Lane row={row} top={top} order={index} showFlag={scope === 'world'} key={row.username ?? `${row.rank}-${row.name}`} />)}
+            {data.me && <><li className="lbt-skip" aria-hidden="true">⋯</li><Lane row={data.me} top={top} order={data.rows.length} showFlag={scope === 'world'} /></>}
+          </ol>
         )}
       </section>
 
       {data && (
         <section className="lbt-invite" aria-labelledby="lbt-invite">
           <p id="lbt-invite">{invite === 'manual' ? `Copy this link: ${inviteUrl}` : 'Know someone faster? Invite them and see.'}</p>
-          <button type="button" className="secondary-button" onClick={copyInvite}>
+          <button type="button" onClick={copyInvite}>
             {invite === 'copied' ? <><Check size={15} /> Link copied</> : <><Link2 size={15} /> Copy invite link</>}
           </button>
         </section>

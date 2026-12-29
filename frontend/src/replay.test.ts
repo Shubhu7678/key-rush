@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addKey, peakOf, perSecond, typedAt, type KeyEvent, type Second } from './replay';
+import { addKey, consistency, peakOf, perSecond, typedAt, type KeyEvent, type Second } from './replay';
 
 describe('replay', () => {
   const keys: KeyEvent[] = [];
@@ -29,10 +29,16 @@ describe('replay', () => {
 
   it('finds the fastest second and how far the run fell after it', () => {
     // The 150 in the opening seconds is run-up, not a peak.
-    expect(peakOf(run([150, 90, 80, 90, 110, 104, 92, 96]))).toEqual({ index: 4, wpm: 110, low: { index: 6, wpm: 92 }, end: 96 });
+    expect(peakOf(run([150, 90, 80, 90, 110, 104, 92, 96]))).toEqual({ index: 4, wpm: 110 });
   });
 
-  it('reports no fall for a run that ends at its fastest', () => {
-    expect(peakOf(run([40, 50, 60, 70, 80, 90]))).toEqual({ index: 5, wpm: 90, low: { index: 5, wpm: 90 }, end: 90 });
+  it('finds the peak of a run that ends at its fastest', () => {
+    expect(peakOf(run([40, 50, 60, 70, 80, 90]))).toEqual({ index: 5, wpm: 90 });
+  });
+
+  it('scores a steady run 100, an uneven one lower, and a tiny one not at all', () => {
+    expect(consistency(run([10, 80, 80, 80, 80]))).toBe(100);
+    expect(consistency(run([10, 40, 120, 40, 120]))).toBe(50);
+    expect(consistency(run([10, 80, 80]))).toBeNull();
   });
 });

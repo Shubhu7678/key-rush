@@ -44,7 +44,7 @@ describe('buildPracticeText', () => {
     const longQuote = buildPracticeText({ ...defaults, sentences: sentenceBank.long, mode: 'quote', quoteLength: 'long' });
     const enhancedQuote = buildPracticeText({ ...defaults, sentences: sentenceBank.medium, mode: 'quote', quoteLength: 'medium', includePunctuation: true, includeNumbers: true });
     expect(longQuote.length).toBeGreaterThan(shortQuote.length);
-    expect(shortQuote).toBe('Small steps build steady habits Clear focus makes practice easier Take a breath and keep going');
+    expect(shortQuote).toBe('small steps build steady habits clear focus makes practice easier take a breath and keep going');
     expect(enhancedQuote).toMatch(/\d/);
     expect(enhancedQuote).toMatch(/[.,]/);
   });
@@ -54,6 +54,15 @@ describe('buildPracticeText', () => {
     expect(text.split(/\s+/)).toHaveLength(10);
     expect(text).toMatch(/\d/);
     expect(text).toMatch(/[,.]/);
+  });
+
+  it('uses no capitals on easy without punctuation, and keeps them otherwise', () => {
+    const sentences = Object.values(sentenceBank).flat();
+    for (const mode of ['time', 'words', 'quote'] as const) {
+      expect(buildPracticeText({ ...defaults, sentences, mode, wordCount: 50 })).not.toMatch(/[A-Z]/);
+    }
+    expect(buildPracticeText({ ...defaults, sentences, includePunctuation: true })).toMatch(/[A-Z]/);
+    expect(buildPracticeText({ ...defaults, sentences, difficulty: 'medium' })).toMatch(/[A-Z]/);
   });
 
   it('removes punctuation and keeps numbers out when those options are off', () => {

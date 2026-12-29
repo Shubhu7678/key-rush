@@ -20,4 +20,10 @@ describe('calculateMetrics', () => {
     });
     expect(calculateMetrics('as', '', 0)).toMatchObject({ accuracy: 100, wpm: 0, mistakes: 0 });
   });
+
+  it('never rounds up to 100% when something is wrong', () => {
+    const passage = 'a'.repeat(224);
+    expect(calculateMetrics(passage, `${'a'.repeat(223)}b`, 30)).toMatchObject({ accuracy: 99, mistakes: 1 });
+    expect(calculateMetrics(passage, passage, 30).accuracy).toBe(100);
+  });
 });

@@ -1,9 +1,10 @@
-import { useEffect, useRef, useState, type CSSProperties } from 'react';
+import type { CSSProperties } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowRight, CalendarDays, Gamepad2, GraduationCap, Keyboard, Quote, Timer, Type } from 'lucide-react';
 import type { SavedSession } from './api';
 import { getGuestRuns } from './guestRuns';
 import { lessons } from './lessons';
+import { CountUp, useSeen } from './motion';
 import { ordinal } from './RaceRecord';
 
 const kinds = {
@@ -32,55 +33,20 @@ function when(value: string) {
     : date.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
 }
 
-const calm = () => typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-
-/** Turns true the first time the element is scrolled to, so the motion is seen rather than played off screen. */
-function useSeen<T extends Element>() {
-  const ref = useRef<T>(null);
-  const [seen, setSeen] = useState(typeof IntersectionObserver === 'undefined');
-  useEffect(() => {
-    if (seen || !ref.current) return;
-    const observer = new IntersectionObserver(([entry]) => { if (entry.isIntersecting) setSeen(true); }, { threshold: 0.2 });
-    observer.observe(ref.current);
-    return () => observer.disconnect();
-  }, [seen]);
-  return [ref, seen] as const;
-}
-
-function CountUp({ value, run, decimals = 0 }: { value: number; run: boolean; decimals?: number }) {
-  const [progress, setProgress] = useState(0);
-  useEffect(() => {
-    if (!run) return;
-    if (calm()) { setProgress(1); return; }
-    let frame = 0;
-    const start = performance.now();
-    const step = (now: number) => {
-      const t = Math.min(1, Math.max(0, (now - start) / 800));
-      setProgress(1 - (1 - t) ** 3);
-      if (t < 1) frame = requestAnimationFrame(step);
-    };
-    frame = requestAnimationFrame(step);
-    return () => cancelAnimationFrame(frame);
-  }, [run]);
-  return <>{(value * progress).toFixed(decimals)}</>;
-}
-
-const mean = (runs: SavedSession[]) => runs.reduce((sum, run) => sum + run.wpm, 0) / runs.length;
-
 export default function RecentRuns({ sessions, signedIn }: { sessions: SavedSession[]; signedIn: boolean }) {
   // A guest's runs live in this browser, oldest first; the account's arrive newest first.
   const list: SavedSession[] = signedIn ? sessions : getGuestRuns().reverse().map((run) => ({ ...run, _id: run.playedAt, createdAt: run.playedAt }));
   const recent = list.slice(0, 10);
-  const average = recent.length ? mean(recent) : 0;
   const top = Math.max(1, ...recent.map((run) => run.wpm));
+  const low = Math.min(top, ...recent.map((run) => run.wpm));
+  // The slowest run keeps a quarter of the height: from zero, ten similar speeds all look the same.
+  const height = (wpm: number) => (top === low ? 100 : 25 + ((wpm - low) / (top - low)) * 75);
   const oldestFirst = [...recent].reverse();
   const best = recent.find((run) => run.wpm === top);
-  // The last five runs against the five before them.
-  const trend = recent.length >= 10 ? mean(recent.slice(0, 5)) - mean(recent.slice(5, 10)) : null;
   const [ref, seen] = useSeen<HTMLElement>();
 
   return (
-    <section ref={ref} className={`rr ${seen ? 'rr-seen' : ''}`} aria-labelledby="rr-title">
+    <section ref={ref} className={`runs ${seen ? 'rr-seen' : ''}`} aria-labelledby="rr-title">
       <header className="rr-head">
         <h2 id="rr-title">Recent runs</h2>
         {signedIn
@@ -89,53 +55,31 @@ export default function RecentRuns({ sessions, signedIn }: { sessions: SavedSess
       </header>
 
       {recent.length > 1 && (
-        <figure className="rr-chart">
-          <figcaption>
-            <span>Last {recent.length} runs</span>
-            <span><b><CountUp value={average} run={seen} decimals={2} /></b> average</span>
-            <span><b><CountUp value={top} run={seen} /></b> best</span>
-            {trend !== null && Math.abs(trend) >= 0.005 && (
-              <span className={`rr-trend ${trend > 0 ? 'rr-up' : ''}`} title="Average of your last 5 runs compared with the 5 before">
-                {trend > 0 ? '▲' : '▼'} <CountUp value={Math.abs(trend)} run={seen} decimals={2} /> <small>last 5 vs previous 5</small>
-              </span>
-            )}
-          </figcaption>
-          <div className="rr-bars" aria-hidden="true">
-            <span className="rr-average" style={{ bottom: `${(average / top) * 100}%` }} />
-            {oldestFirst.map((run, index) => (
-              <i
-                key={run._id}
-                className={`${run.wpm >= average ? 'rr-over' : ''} ${run === best ? 'rr-best' : ''} ${index < oldestFirst.length / 2 ? 'rr-start' : 'rr-end'}`}
-                style={{ height: `${(run.wpm / top) * 100}%`, '--i': index } as CSSProperties}
-              >
-                <span className="rr-tip"><b>{Math.round(run.wpm)} WPM</b>{runName(run)} · {run.accuracy}% · {when(run.createdAt)}</span>
-              </i>
-            ))}
-          </div>
-        </figure>
+        <div className="rr-bars" role="img" aria-label={`Your last ${recent.length} runs in words per minute: ${oldestFirst.map((run) => Math.round(run.wpm)).join(', ')}`}>
+          {oldestFirst.map((run, index) => (
+            <span
+              key={run._id}
+              className={`${run === best ? 'rr-best' : ''} ${index < oldestFirst.length / 2 ? 'rr-start' : 'rr-end'}`}
+              style={{ '--i': index } as CSSProperties}
+            >
+              {Math.round(run.wpm)}
+              <span className="rr-room"><i style={{ height: `${height(run.wpm)}%` }} /></span>
+              <span className="rr-tip"><b>{Math.round(run.wpm)} WPM</b>{runName(run)} · {run.accuracy}% · {when(run.createdAt)}</span>
+            </span>
+          ))}
+        </div>
       )}
 
       {list.length > 0 ? (
         <ol className="rr-list">
           {list.slice(0, 3).map((session, row) => {
             const { icon: Icon } = kinds[session.mode] ?? kinds.lesson;
-            const change = Math.round(session.wpm) - Math.round(average);
             return (
               <li key={session._id} style={{ '--i': row } as CSSProperties}>
-                <span className="rr-speed"><b><CountUp value={session.wpm} run={seen} /></b><small>WPM</small></span>
-                <span className="rr-what">
-                  <strong><Icon size={14} aria-hidden="true" />{runName(session)}</strong>
-                  {session.sentence && <small title={session.sentence}>{session.sentence}</small>}
-                </span>
-                {recent.length > 1 && (
-                  <span className={`rr-change ${change > 0 ? 'rr-up' : ''}`} title="Compared with your recent average">
-                    {change > 0 ? `▲ ${change}` : change < 0 ? `▼ ${-change}` : 'average'}
-                  </span>
-                )}
-                <span className="rr-meta">
-                  <b>{session.accuracy}%</b>
-                  <small>{when(session.createdAt)}</small>
-                </span>
+                <b className="rr-speed"><CountUp value={session.wpm} run={seen} /><span className="visually-hidden"> WPM</span></b>
+                <span className="rr-what"><Icon size={14} aria-hidden="true" /><span>{runName(session)}</span></span>
+                <span className="rr-accuracy">{session.accuracy}%<span className="visually-hidden"> accuracy</span></span>
+                <time dateTime={session.createdAt}>{when(session.createdAt)}</time>
               </li>
             );
           })}

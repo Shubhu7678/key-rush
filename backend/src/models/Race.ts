@@ -20,6 +20,9 @@ const raceSchema = new mongoose.Schema({
   _id: { type: String, required: true },
   sentence: { type: String, required: true },
   createdAt: { type: Number, required: true },
+  // The speed of whoever opened the race, and whether they are new to racing: bots are chosen to match.
+  pace: { type: Number, default: 0 },
+  gentle: { type: Boolean, default: false },
   // Null while the race waits for a second player; set to the moment typing opens.
   startedAt: { type: Number, default: null },
   racers: { type: [racerSchema], default: [] },
@@ -45,6 +48,8 @@ export interface RaceData {
   _id: string;
   sentence: string;
   createdAt: number;
+  pace?: number;
+  gentle?: boolean;
   startedAt: number | null;
   racers: RacerData[];
 }

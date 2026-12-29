@@ -94,7 +94,6 @@ export default function DailyRun({ passage, pace, heading, onFinish }: Props) {
 
   return (
     <section className={`dr-run ${running ? 'dr-running' : ''}`} aria-label="Today’s passage">
-      {running && <div className="dr-progress" aria-hidden="true"><i style={{ width: `${(typed.length / passage.length) * 100}%` }} /></div>}
       {running ? (
         <dl className="dr-live">
           <div className="dr-count"><dd>{Math.floor(elapsed)}</dd><dt>seconds</dt></div>

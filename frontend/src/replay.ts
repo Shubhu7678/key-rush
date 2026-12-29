@@ -65,15 +65,26 @@ export function perSecond({ text, keys, seconds }: Replay): Second[] {
 }
 
 /**
- * Where the run was fastest, and the lowest it fell to afterwards. Read from `soFar`, the line the
- * graph draws. The first seconds are left out: a few quick letters there make a peak that means nothing.
+ * Where the run was fastest, read from `soFar`, the line the graph draws. The first seconds are left
+ * out: a few quick letters there make a peak that means nothing.
  */
 export function peakOf(seconds: Second[]) {
   let index = seconds.length > 5 ? 3 : 0;
   for (let next = index + 1; next < seconds.length; next += 1) if (seconds[next].soFar > seconds[index].soFar) index = next;
-  let low = index;
-  for (let next = index + 1; next < seconds.length; next += 1) if (seconds[next].soFar < seconds[low].soFar) low = next;
-  return { index, wpm: seconds[index].soFar, low: { index: low, wpm: seconds[low].soFar }, end: seconds[seconds.length - 1].soFar };
+  return { index, wpm: seconds[index].soFar };
+}
+
+/**
+ * How steady the speed was, 0 to 100: the less each second strays from the average, the higher.
+ * The first second is the run-up and is left out. Null when the run is too short to judge.
+ */
+export function consistency(seconds: Second[]) {
+  const speeds = seconds.slice(1).map((item) => item.wpm);
+  if (speeds.length < 3) return null;
+  const mean = speeds.reduce((sum, wpm) => sum + wpm, 0) / speeds.length;
+  if (!mean) return null;
+  const spread = Math.sqrt(speeds.reduce((sum, wpm) => sum + (wpm - mean) ** 2, 0) / speeds.length);
+  return Math.max(0, Math.round((1 - spread / mean) * 100));
 }
 
 export function saveReplay(owner: string, replay: Replay) {

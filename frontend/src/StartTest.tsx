@@ -6,7 +6,7 @@ import { addGuestRun } from './guestRuns';
 import { calculateKeyStats } from './keyStats';
 import Logo from './Logo';
 import { nextSpeedMilestone } from './progress';
-import { sentenceBank } from './sentences';
+import { easySentences } from './easySentences';
 import TypingRun, { type RunResult } from './TypingRun';
 
 export const STARTED_KEY = 'keyrush-started';
@@ -14,7 +14,7 @@ const SECONDS = 30;
 
 function makePassage() {
   // Short, easy sentences, and more of them than anyone can finish in 30 seconds.
-  const pool = [...sentenceBank.short];
+  const pool = [...easySentences.short];
   return Array.from({ length: 20 }, () => pool.splice(Math.floor(Math.random() * pool.length), 1)[0]).join(' ');
 }
 

@@ -1,15 +1,16 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowRight, RotateCcw, Sparkles, Swords, TrendingUp, Trophy } from 'lucide-react';
+import { ArrowRight, RotateCcw, Swords, TrendingUp, Trophy } from 'lucide-react';
 import { missedFrom, wrongStrokes } from './drill';
 import { getKeyHint } from './fingers';
 import { recommendLessonForKey, type KeyStat } from './keyStats';
 import { lessons, type Lesson } from './lessons';
 import type { TypingMetrics } from './metrics';
-import { levelInfo } from './progress';
-import type { Replay } from './replay';
+import { levelInfo, nextSpeedMilestone } from './progress';
+import { consistency, perSecond, type Replay } from './replay';
 import { PASSING_ACCURACY, getResultHeadline, getWeakKeys } from './results';
 import RunReplay from './RunReplay';
+import SpeedDial from './SpeedDial';
 import WeakKeyDrill from './WeakKeyDrill';
 
 interface LessonResultsProps {
@@ -24,8 +25,14 @@ interface LessonResultsProps {
   onNext: () => void;
   onSelectLesson: (lessonId: string) => void;
   seconds: number;
+  /** Speed tests only: which test this was, such as "15 seconds · Easy". */
+  testName?: string;
+  /** The run ended on the clock, so its length says nothing new. */
+  timed?: boolean;
   /** The player's record before this run, for this same test or lesson. 0 when there is none. */
   previousBest: number;
+  /** The run before this one of the same test or lesson. 0 when there is none. */
+  lastWpm: number;
   /** XP before this run; null for guests. */
   totalXp: number | null;
   /** Speed tests only: opens the share / challenge dialog. */
@@ -37,21 +44,21 @@ interface LessonResultsProps {
 const reducedMotion = () => typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 /** Counts from 0 up to the result, fast at first and settling at the end. */
-function useCountUp(target: number, duration = 900) {
+function useCountUp(target: number, duration = 1100) {
   const [value, setValue] = useState(() => (reducedMotion() ? target : 0));
   useEffect(() => {
     if (reducedMotion()) { setValue(target); return; }
     let frame = 0;
     const startedAt = performance.now();
     const step = (time: number) => {
-      const share = Math.min(1, (time - startedAt) / duration);
+      const share = Math.max(0, Math.min(1, (time - startedAt) / duration));
       setValue(target * (1 - (1 - share) ** 3));
       if (share < 1) frame = requestAnimationFrame(step);
     };
     frame = requestAnimationFrame(step);
     return () => cancelAnimationFrame(frame);
   }, [target, duration]);
-  return Math.round(value);
+  return value;
 }
 
 const CONFETTI_COLORS = ['#f5c542', '#ffffff', '#5b8def', '#3fb950', '#f0713a'];
@@ -76,8 +83,8 @@ export function Confetti({ pieces }: { pieces: number }) {
 }
 
 /** Takes over the typing box when a run ends. */
-export default function LessonResults({ lesson, metrics, keyStats, earnedXp, saveMessage, signedIn, onRetry, onNext, onSelectLesson, onShare, seconds, previousBest, totalXp, replay }: LessonResultsProps) {
-  const [before] = useState(() => ({ best: previousBest, xp: totalXp }));
+export default function LessonResults({ lesson, metrics, keyStats, earnedXp, saveMessage, signedIn, onRetry, onNext, onSelectLesson, onShare, seconds, testName, timed = false, previousBest, lastWpm, totalXp, replay }: LessonResultsProps) {
+  const [before] = useState(() => ({ best: previousBest, last: lastWpm, xp: totalXp }));
   const weakKeys = getWeakKeys(keyStats);
   const nothingTyped = metrics.typedCharacters === 0;
   const passed = !nothingTyped && metrics.accuracy >= PASSING_ACCURACY;
@@ -87,43 +94,45 @@ export default function LessonResults({ lesson, metrics, keyStats, earnedXp, sav
 
   const wpm = Math.round(metrics.wpm);
   const shownWpm = useCountUp(wpm);
-  const shownAccuracy = useCountUp(Math.round(metrics.accuracy));
   const isRecord = passed && before.best > 0 && wpm > Math.round(before.best);
   const isFirst = passed && before.xp !== null && before.best === 0;
   const gained = earnedXp ?? 0;
   const level = before.xp === null ? null : levelInfo(before.xp + gained);
   const leveledUp = level !== null && level.level > levelInfo(before.xp ?? 0).level;
-  const gap = Math.round(before.best) - wpm;
-  const [tab, setTab] = useState<'speed' | 'keys'>('speed');
+  const steadiness = replay ? consistency(perSecond(replay)) : null;
   const fixed = replay ? Math.max(0, wrongStrokes(replay.text, replay.keys) - metrics.mistakes) : 0;
-  const missed = replay ? missedFrom(replay.text, replay.keys) : null;
-  const missedCount = new Set([...weakKeys.map((stat) => stat.key.toLowerCase()), ...(missed?.keys ?? [])]).size;
+  const missed = useMemo(() => (replay ? missedFrom(replay.text, replay.keys) : null), [replay]);
+  // A test knows every slip, the fixed ones too; a lesson knows only what was left wrong.
+  const missedKeys = missed ? missed.keys : weakKeys.map((stat) => stat.key.toLowerCase());
+  // The dial ends at the next speed worth reaching. When the best is nearly there already, it ends one
+  // step later, so there is always some of it left to fill.
+  const top = Math.max(before.best, wpm);
+  const near = nextSpeedMilestone(top);
+  const dialMax = top / near > 0.93 ? nextSpeedMilestone(near) : near;
+  const [drilling, setDrilling] = useState(false);
 
   const retry = <button key="retry" className={passed ? 'secondary-button' : 'primary-button'} onClick={onRetry}><RotateCcw size={15} /> Try again</button>;
   const next = <button key="next" className={passed ? 'primary-button' : 'secondary-button'} onClick={onNext}>{nextLabel} <ArrowRight size={15} /></button>;
 
-  const keyHelp = (
-    <>
-      {!nothingTyped && weakKeys.length > 0 && (
-        <ul className="rr-keys" aria-label="Keys to work on">
-          {weakKeys.map((stat) => {
-            const hint = getKeyHint(stat.key);
-            return (
-              <li key={stat.key}>
-                <kbd>{stat.key.toUpperCase()}</kbd>
-                <span><strong>Missed {stat.mistakes} of {stat.attempts}</strong>{hint && <small>{hint.hand} {hint.finger}</small>}</span>
-              </li>
-            );
-          })}
-        </ul>
-      )}
-      {replay && <WeakKeyDrill key={replay.playedAt} replay={replay} />}
-      {drill && drill.id !== lesson?.id && (
-        <button className="run-results-drill" onClick={() => onSelectLesson(drill.id)}>
-          Practise {weakKeys[0].key.toUpperCase()} in lesson {drill.number}: {drill.title} <ArrowRight size={14} />
-        </button>
-      )}
-    </>
+  const keysRow = !nothingTyped && (missedKeys.length > 0 || Boolean(missed?.words.length)) && (
+    <div className="rr-keys">
+      <span>{missedKeys.length > 0 ? 'Missed keys' : 'Missed spaces'}</span>
+      {missedKeys.map((key) => {
+        const hint = getKeyHint(key);
+        return <kbd key={key} title={hint ? `${hint.hand} ${hint.finger}` : undefined}>{key.toUpperCase()}</kbd>;
+      })}
+      {missed
+        ? <button type="button" aria-expanded={drilling} onClick={() => setDrilling(!drilling)}>{drilling ? 'Close practice' : <>Practise them <ArrowRight size={15} aria-hidden="true" /></>}</button>
+        : drill && drill.id !== lesson?.id && <button type="button" onClick={() => onSelectLesson(drill.id)}>Practise {weakKeys[0].key.toUpperCase()} in lesson {drill.number} <ArrowRight size={15} aria-hidden="true" /></button>}
+    </div>
+  );
+
+  const xpRow = level && earnedXp !== null && (
+    <div className="run-xp">
+      <span className="run-xp-level">Level {level.level} <b className="run-xp-gain">+{earnedXp} XP</b></span>
+      <span className={leveledUp ? 'run-xp-level run-xp-up' : 'run-xp-level'}>{leveledUp ? `Level up! You’re level ${level.level}` : `${level.toNext} XP to level ${level.level + 1}`}</span>
+      <span className="run-xp-bar"><span style={{ width: `${level.fraction * 100}%`, ['--from' as string]: `${leveledUp ? 0 : levelInfo(before.xp ?? 0).fraction * 100}%` }} /></span>
+    </div>
   );
 
   return (
@@ -131,55 +140,41 @@ export default function LessonResults({ lesson, metrics, keyStats, earnedXp, sav
       {passed && <Confetti pieces={isRecord || leveledUp ? 110 : 45} />}
 
       <div className="rr">
-        <header className="rr-top">
-          <div className="run-score-wpm"><strong>{shownWpm}</strong><span>WPM</span></div>
+        <div className="rr-hero">
           <dl className="rr-stats">
-            <div><dt>Accuracy</dt><dd>{shownAccuracy}%</dd></div>
-            <div><dt>Mistakes</dt><dd>{metrics.mistakes}{fixed > 0 && <small>+{fixed} fixed</small>}</dd></div>
-            <div><dt>Time</dt><dd>{seconds}s</dd></div>
+            <div><dt>Accuracy</dt><dd>{Math.round(metrics.accuracy)}%</dd></div>
+            {steadiness !== null
+              ? <div title="How even your speed was from second to second"><dt>Consistency</dt><dd>{steadiness}%</dd></div>
+              : <div><dt>Time</dt><dd>{seconds}s</dd></div>}
           </dl>
-          <div className="rr-verdict">
-            {(isRecord || isFirst) && (
-              <span className="run-badge"><Trophy size={13} /> {isRecord ? 'New personal best!' : 'First record set!'}</span>
-            )}
-            <h2>{headline}</h2>
-            {!nothingTyped && before.best > 0 && (
-              <p className="run-compare">
-                {isRecord ? <><TrendingUp size={13} /> {wpm - Math.round(before.best)} WPM over your old best of {Math.round(before.best)}</>
-                  : gap > 0 ? <><strong>{gap} WPM</strong> from your best of {Math.round(before.best)}</>
-                    : <>You matched your best of {Math.round(before.best)}</>}
-              </p>
-            )}
-            {!passed && !nothingTyped && <p>Aim for {PASSING_ACCURACY}% accuracy before going faster.</p>}
-          </div>
-        </header>
+          <SpeedDial value={shownWpm} wpm={wpm} best={before.best} max={dialMax} caption={testName} />
+          <dl className="rr-stats">
+            <div><dt>Mistakes</dt><dd>{metrics.mistakes}{fixed > 0 && <small>{fixed} fixed</small>}</dd></div>
+            {steadiness !== null && !timed
+              ? <div><dt>Time</dt><dd>{seconds}s</dd></div>
+              : <div><dt>Characters</dt><dd>{metrics.typedCharacters}</dd></div>}
+          </dl>
+        </div>
+
+        <div className="rr-verdict">
+          {(isRecord || isFirst) && (
+            <span className="run-badge"><Trophy size={13} /> {isRecord ? 'New personal best!' : 'First record set!'}</span>
+          )}
+          <h2>{headline}</h2>
+          {/* Only ever good news: a slower run is not pointed out. */}
+          {isRecord ? <p><TrendingUp size={14} aria-hidden="true" /> <b>{wpm - Math.round(before.best)} WPM</b> over your old best</p>
+            : passed && before.last > 0 && wpm > Math.round(before.last) ? <p><b>{wpm - Math.round(before.last)} WPM faster</b> than last time</p>
+              : !passed && !nothingTyped && <p>Aim for {PASSING_ACCURACY}% accuracy before going faster.</p>}
+        </div>
 
         <div className="run-results-actions">
           {passed ? [next, retry] : [retry, next]}
           {onShare && <button className="secondary-button run-results-share" onClick={onShare}><Swords size={15} /> Challenge a friend</button>}
         </div>
 
-        {level && earnedXp !== null && (
-          <div className="run-xp">
-            <span className="run-xp-level">Level {level.level} <b className="run-xp-gain"><Sparkles size={12} /> +{earnedXp} XP</b></span>
-            <span className={leveledUp ? 'run-xp-level run-xp-up' : 'run-xp-level'}>{leveledUp ? `Level up! You’re level ${level.level}` : `${level.toNext} XP to level ${level.level + 1}`}</span>
-            <span className="run-xp-bar"><span style={{ width: `${level.fraction * 100}%`, ['--from' as string]: `${leveledUp ? 0 : levelInfo(before.xp ?? 0).fraction * 100}%` }} /></span>
-          </div>
-        )}
-
-        {replay ? (
-          <div className="rr-detail">
-            {missedCount > 0 && (
-              <div className="rr-tabs" role="group" aria-label="Result details">
-                <button type="button" aria-pressed={tab === 'speed'} onClick={() => setTab('speed')}>Speed and replay</button>
-                <button type="button" aria-pressed={tab === 'keys'} onClick={() => setTab('keys')}>Missed keys <span>{missedCount}</span></button>
-              </div>
-            )}
-            {/* Both stay mounted, so a half-typed practice survives a look at the graph. */}
-            <div hidden={tab !== 'speed'}><RunReplay replay={replay} /></div>
-            {missedCount > 0 && <div className="rr-panel" hidden={tab !== 'keys'}>{keyHelp}</div>}
-          </div>
-        ) : keyHelp}
+        {replay ? <div className="rr-detail"><RunReplay replay={replay} side={<>{keysRow}{xpRow}</>} /></div>
+          : (keysRow || xpRow) && <div className="rr-detail rr-detail-plain">{keysRow}{xpRow}</div>}
+        {drilling && missed && <WeakKeyDrill missed={missed} onClose={() => setDrilling(false)} />}
 
         <p className="run-results-foot">
           {signedIn ? saveMessage : <><Link to="/signup">Create an account</Link> to save your results, set records and level up.</>}

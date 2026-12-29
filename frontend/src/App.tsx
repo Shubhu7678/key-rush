@@ -3,7 +3,7 @@ import { DailyIcon, RaceIcon, SpeedIcon, LeagueIcon, LeaderboardIcon, LearnIcon,
 import Logo from './Logo';
 import { Link, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { GoogleLogin, GoogleOAuthProvider } from '@react-oauth/google';
-import { ArrowDownRight, ArrowLeft, ArrowRight, ArrowUpRight, BarChart3, BookOpen, Check, ChevronDown, ChevronRight, Clock3, Eye, EyeOff, Flame, ListOrdered, LogOut, Moon, Quote, RotateCcw, Sun, Type, Play, Shuffle, Trophy, UserRound, X, ChevronsUpDown, PanelLeftClose, PanelLeftOpen } from 'lucide-react';
+import { ArrowDownRight, ArrowLeft, ArrowRight, ArrowUpRight, BarChart3, BookOpen, Check, ChevronDown, ChevronRight, ChevronsUpDown, Clock3, Eye, EyeOff, Flame, ListOrdered, LogOut, Moon, PanelLeftClose, PanelLeftOpen, Play, RotateCcw, Shuffle, Sun, Trophy, Type, UserRound, X } from 'lucide-react';
 import {
   getCurrentAccount,
   getSessions,
@@ -24,7 +24,7 @@ import { buildLessonPracticeText, lessons, stages } from './lessons';
 import { buildActivityGrid, buildModeRecords, calculateKeyStats, recommendLessonForKey } from './keyStats';
 import { calculateMetrics } from './metrics';
 import { buildPracticeText, type QuoteLength, type TypingMode } from './practiceText';
-import { advanceDeck, createSentenceDeck, sentencesFor } from './sentences';
+import { advanceDeck, createSentenceDeck, saveSentenceDeck, sentencesFor } from './sentences';
 import GameZone from './GameZone';
 import AdminPage from './AdminPage';
 import { dismissBoot } from './boot';
@@ -32,7 +32,9 @@ import DailyPage from './DailyPage';
 import MobileNav from './MobileNav';
 import LeaguePage from './LeaguePage';
 import StartTest, { STARTED_KEY } from './StartTest';
-import { addGuestRun, getGuestRuns, guestBest, importGuestRuns } from './guestRuns';
+import FirstSteps from './FirstSteps';
+import { addGuestRun, getGuestRuns, guestBest, importGuestRuns, guestStreak, guestSummary } from './guestRuns';
+import { KeepProgress, TypingLine } from './AuthArt';
 import { LoadingScreen } from './Loading';
 import { usePresence } from './usePresence';
 import ChallengePage from './ChallengePage';
@@ -196,6 +198,9 @@ function AuthPage({ mode, theme, onToggleTheme, onAuth }: AuthPageProps) {
   const [loading, setLoading] = useState(false);
   const [googleLoading, setGoogleLoading] = useState(false);
   const location = useLocation();
+  // Read once: signing up moves these runs into the account while this page is still showing.
+  const [saved] = useState(() => guestSummary());
+  const keep = isSignup ? saved : null;
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -235,19 +240,10 @@ function AuthPage({ mode, theme, onToggleTheme, onAuth }: AuthPageProps) {
         <div className="auth-art-top">
           <Link className="brand brand-light" to="/" aria-label="KeyRush home">
             <span className="brand-mark"><Logo size={40} /></span>
-            <span>keyrush<span className="brand-period">.</span></span>
+            <span>KeyRush<span className="brand-period">.</span></span>
           </Link>
         </div>
-        <div className="auth-art-copy">
-          <h1>Learn to type<br />without <span>looking down.</span></h1>
-          <p className="art-description">Short lessons that show you which finger to use, key by key.</p>
-          <div className="auth-preview" aria-hidden="true"><KeyboardGuide character="f" showNumbers={false} /></div>
-          <ul className="auth-benefits">
-            <li><Check size={15} /> {lessons.length} step-by-step lessons, from home row to full sentences</li>
-            <li><Check size={15} /> See your speed, accuracy and weakest keys</li>
-            <li><Check size={15} /> Keep a daily streak and race other typists</li>
-          </ul>
-        </div>
+        <div className="auth-art-copy">{keep ? <KeepProgress summary={keep} /> : <TypingLine />}</div>
       </aside>
 
       <main className="auth-main">
@@ -260,14 +256,31 @@ function AuthPage({ mode, theme, onToggleTheme, onAuth }: AuthPageProps) {
           </div>
         </div>
         <div className="auth-form-wrap">
-          <div className="auth-mark" aria-hidden="true"><Logo size={44} /></div>
-          <h2>{isSignup ? 'Create your account' : 'Welcome back'}</h2>
-          <p className="auth-subtitle">{isSignup ? 'Free to start. Your progress and streak are saved.' : 'Sign in to continue where you left off.'}</p>
+          <div className="auth-mark" aria-hidden="true"><Logo size={40} /></div>
+          <h1 className="auth-title">{isSignup ? 'Create your account' : 'Welcome back'}</h1>
+          <p className="auth-subtitle">{keep ? `Free, and your ${keep.tests === 1 ? 'test comes' : `${keep.tests} tests come`} with you.` : isSignup ? 'Free. It takes less than a minute.' : 'Sign in to continue where you left off.'}</p>
+          {import.meta.env.VITE_GOOGLE_CLIENT_ID && (
+            <>
+              <div className={`google-signin ${googleLoading ? 'google-signin-loading' : ''}`}>
+                <GoogleLogin
+                  onSuccess={({ credential }) => void submitGoogleCredential(credential)}
+                  onError={() => setError('Google sign-in could not be completed. Please try again.')}
+                  text="continue_with"
+                  theme={theme === 'dark' ? 'filled_black' : 'outline'}
+                  shape="rectangular"
+                  logo_alignment="center"
+                  size="large"
+                  width={Math.min(380, window.innerWidth - 48)}
+                />
+              </div>
+              <div className="auth-divider"><span>or use email</span></div>
+            </>
+          )}
           <form className="auth-form" onSubmit={submit}>
             {isSignup && (
               <label className="field-label">
                 Your name
-                <input autoComplete="name" value={name} onChange={(event) => setName(event.target.value)} placeholder="Alex Morgan" required minLength={2} maxLength={60} />
+                <input autoComplete="name" value={name} onChange={(event) => setName(event.target.value)} placeholder="What should we call you?" required minLength={2} maxLength={60} />
               </label>
             )}
             <label className="field-label">
@@ -285,27 +298,9 @@ function AuthPage({ mode, theme, onToggleTheme, onAuth }: AuthPageProps) {
             </div>
             {error && <p className="form-error" role="alert">{error}</p>}
             <button className="primary-button auth-submit" type="submit" disabled={loading}>
-              {loading ? 'One moment…' : isSignup ? 'Create account' : 'Sign in'}
-              {!loading && <ArrowRight size={17} />}
+              {loading ? 'One moment…' : keep ? 'Save my progress' : isSignup ? 'Create account' : 'Sign in'}
             </button>
           </form>
-          <div className="auth-divider"><span>or</span></div>
-          {import.meta.env.VITE_GOOGLE_CLIENT_ID ? (
-            <div className={`google-signin ${googleLoading ? 'google-signin-loading' : ''}`}>
-              <GoogleLogin
-                onSuccess={({ credential }) => void submitGoogleCredential(credential)}
-                onError={() => setError('Google sign-in could not be completed. Please try again.')}
-                text="continue_with"
-                theme={theme === 'dark' ? 'filled_black' : 'outline'}
-                shape="rectangular"
-                logo_alignment="center"
-                size="large"
-                width={Math.min(340, window.innerWidth - 48)}
-              />
-            </div>
-          ) : (
-            <p className="google-signin-config">Google sign-in is available after an administrator configures the Google OAuth client.</p>
-          )}
           <p className="auth-switch">
             {isSignup ? 'Already have an account?' : 'New to KeyRush?'}{' '}
             <Link to={isSignup ? '/login' : '/signup'} state={location.state}>{isSignup ? 'Sign in' : 'Create an account'}</Link>
@@ -331,6 +326,12 @@ function PracticeApp({ user, token, online, onSignOut, onCountryChange, onUserna
   const location = useLocation();
   const navigate = useNavigate();
   const [selectedId, setSelectedId] = useState(lessons[0].id);
+  // Each new page fades up. Restarted by hand, because keying the element would remount the page.
+  const pageRef = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
+    pageRef.current?.animate?.([{ opacity: 0, translate: '0 14px' }, { opacity: 1, translate: '0 0' }], { duration: 280, easing: 'cubic-bezier(.2, .8, .2, 1)' });
+  }, [location.pathname]);
   const [typingMode, setTypingMode] = useState<TypingMode>('time');
   const [beginnerPracticeMode, setBeginnerPracticeMode] = useState<'lesson' | 'time' | 'words'>('time');
   const [beginnerWordCount, setBeginnerWordCount] = useState<10 | 50 | 100>(10);
@@ -389,9 +390,9 @@ function PracticeApp({ user, token, online, onSignOut, onCountryChange, onUserna
     ? Math.max(1, Math.min(500, Number.parseInt(customWordCount, 10) || 1))
     : Number(wordPreset);
   const deckLength = typingMode === 'quote' ? quoteLength : undefined;
-  const currentSentence = sentencesFor(sentenceDeck, deckLength)[0];
+  const currentSentence = sentencesFor(sentenceDeck, deckLength, difficulty === 'easy')[0];
   const runText = useMemo(() => isModesPage ? buildPracticeText({
-    sentences: sentencesFor(sentenceDeck, deckLength),
+    sentences: sentencesFor(sentenceDeck, deckLength, difficulty === 'easy'),
     difficulty,
     mode: typingMode,
     timeLimitSeconds,
@@ -403,6 +404,12 @@ function PracticeApp({ user, token, online, onSignOut, onCountryChange, onUserna
     ? buildLessonPracticeText(lesson, lessonPrompt, beginnerWordCount)
     : lessonPrompt, [isModesPage, sentenceDeck, lessonPrompt, lesson, beginnerPracticeMode, beginnerWordCount, difficulty, typingMode, timeLimitSeconds, selectedWordCount, quoteLength, includePunctuation, includeNumbers]);
   const isComplete = finishedAt !== null;
+  // Saved as it is typed, in coarse steps, so that leaving mid-run or on the result screen still
+  // counts those sentences as seen. The deck on screen only moves on for the next test.
+  const typedSteps = isModesPage && startedAt !== null ? Math.ceil(input.length / 40) : 0;
+  useEffect(() => {
+    saveSentenceDeck(typedSteps ? advanceDeck(sentenceDeck, typedSteps * 40, deckLength, difficulty === 'easy') : sentenceDeck);
+  }, [sentenceDeck, typedSteps, isComplete, deckLength, difficulty]);
   const isTimedMode = isModesPage ? typingMode === 'time' : isLearningPage && beginnerPracticeMode === 'time';
   const elapsedSeconds = startedAt === null
     ? 0
@@ -424,18 +431,26 @@ function PracticeApp({ user, token, online, onSignOut, onCountryChange, onUserna
   const guestRunCount = useMemo(() => (user ? 0 : getGuestRuns().length), [user, finishedRun, location.pathname]);
   // Sidebar "Today's goal": the account's numbers when signed in, otherwise this device's guest runs.
   const sidebarGoal = useMemo(() => {
-    if (user && stats) return { done: stats.todayRuns, goal: Math.max(1, stats.dailyGoal), streak: stats.currentStreak };
+    // The last seven days, oldest first. Accounts count days in UTC, as the server's streak does.
+    if (user && stats) {
+      const active = new Set(stats.activityDays.filter(({ runs }) => runs > 0).map(({ date }) => date));
+      const week = Array.from({ length: 7 }, (_, index) => {
+        const day = new Date(Date.now() - (6 - index) * 86400000);
+        return { letter: 'SMTWTFS'[day.getUTCDay()], played: active.has(day.toISOString().slice(0, 10)) };
+      });
+      return { done: stats.todayRuns, goal: Math.max(1, stats.dailyGoal), streak: stats.currentStreak, week };
+    }
     if (user) return null;
     const dayKey = (date: Date) => `${date.getFullYear()}-${date.getMonth()}-${date.getDate()}`;
     const days = new Set(getGuestRuns().map((run) => dayKey(new Date(run.playedAt))));
     const today = new Date();
     const done = getGuestRuns().filter((run) => dayKey(new Date(run.playedAt)) === dayKey(today)).length;
-    // A streak still counts if the player has not typed yet today.
-    const cursor = new Date(today);
-    if (!days.has(dayKey(cursor))) cursor.setDate(cursor.getDate() - 1);
-    let streak = 0;
-    while (days.has(dayKey(cursor))) { streak += 1; cursor.setDate(cursor.getDate() - 1); }
-    return { done, goal: 3, streak };
+    const streak = guestStreak(getGuestRuns(), today);
+    const week = Array.from({ length: 7 }, (_, index) => {
+      const day = new Date(today.getFullYear(), today.getMonth(), today.getDate() - (6 - index));
+      return { letter: 'SMTWTFS'[day.getDay()], played: days.has(dayKey(day)) };
+    });
+    return { done, goal: 3, streak, week };
   }, [user, stats, finishedRun, location.pathname]);
   const guestPlayedDaily = useMemo(() => !user && getGuestRuns().some((run) => run.dailyDate === new Date().toISOString().slice(0, 10)), [user, location.pathname]);
   const playerLevel = stats ? levelInfo(stats.totalXp) : null;
@@ -467,6 +482,7 @@ function PracticeApp({ user, token, online, onSignOut, onCountryChange, onUserna
   const dailyPending = !(user
     ? stats?.dailyDoneToday || sessions.some((session) => session.mode === 'daily' && session.createdAt.slice(0, 10) === todayKey)
     : guestPlayedDaily) && (!user || stats !== null);
+  const dailyDone = !dailyPending && (!user || stats !== null);
   useEffect(() => {
     if (location.pathname !== '/' || !user || !stats || stats.gamesPlayed > 0 || localStorage.getItem(STARTED_KEY)) return;
     navigate('/start', { replace: true });
@@ -475,6 +491,18 @@ function PracticeApp({ user, token, online, onSignOut, onCountryChange, onUserna
   const lessonBests = new Map((stats?.lessonProgress ?? []).map(({ lessonId, bestWpm }) => [lessonId, bestWpm]));
   const nextChallenge = lessons.find((item) => !completedLessonIds.has(item.id)) ?? lessons[lessons.length - 1];
   const raceWins = stats?.raceStats?.wins ?? 0;
+  // One fact beside the page title, left out until there is something to show.
+  const guestTop = useMemo(() => (user ? 0 : guestBest((run) => run.mode !== 'race')), [user, finishedRun, location.pathname]);
+  const testBest = user ? stats?.bestWpm ?? 0 : guestTop;
+  const raceBest = stats?.raceStats?.bestWpm ?? 0;
+  const pageFact = isModesPage && testBest > 0 ? `Best ${Math.round(testBest)} WPM`
+    : isGameZone && raceBest > 0 ? `Best ${Math.round(raceBest)} WPM`
+    : isLearningPage && completedLessonIds.size > 0 ? `${completedLessonIds.size} of ${lessons.length} lessons`
+    : null;
+  // One thing to do next: today's challenge while it is waiting, otherwise a race. A lesson is its own next step.
+  const nextStep = isLearningPage ? null : dailyPending
+    ? (isDailyPage ? null : { to: '/daily', label: 'Play today’s challenge', icon: DailyIcon })
+    : (isGameZone || (user && !stats) ? null : { to: '/game-zone', label: 'Quick race', icon: RaceIcon });
   const nextStageLessons = lessons.filter((item) => item.group === nextChallenge.group);
 
   // A timed passage is thousands of characters long, far more than fits on screen. Draw only up to a
@@ -494,6 +522,10 @@ function PracticeApp({ user, token, online, onSignOut, onCountryChange, onUserna
     if (!caret.current || !current) return;
     caret.current.style.transform = `translate(${current.offsetLeft}px, ${current.offsetTop}px)`;
     caret.current.style.height = `${current.offsetHeight}px`;
+    // Which line of the box is being typed, so the lines after it can be dimmer. The text scrolls to
+    // keep the cursor on the second line, so past the first line this stays 1.
+    const line = Math.round(current.offsetTop / Number.parseFloat(getComputedStyle(typingCopy.current!).lineHeight));
+    typingWindow.current?.style.setProperty('--typing-line', String(Math.min(line, 1)));
   };
 
   useLayoutEffect(() => {
@@ -640,7 +672,7 @@ function PracticeApp({ user, token, online, onSignOut, onCountryChange, onUserna
     function typeAnywhere(event: globalThis.KeyboardEvent) {
       if (event.key.length !== 1 || event.key === ' ' || event.metaKey || event.ctrlKey || event.altKey) return;
       const target = event.target as HTMLElement;
-      if (target === document.body || target.closest('.speed-bar button, .speed-bar input[type="checkbox"]')) textInput.current?.focus({ preventScroll: true });
+      if (target === document.body || target.closest('.speed-bar button') || (target.closest('.speed-bar input') && !/\d/.test(event.key))) textInput.current?.focus({ preventScroll: true });
     }
     window.addEventListener('keydown', typeAnywhere);
     return () => window.removeEventListener('keydown', typeAnywhere);
@@ -696,7 +728,7 @@ function PracticeApp({ user, token, online, onSignOut, onCountryChange, onUserna
   }
 
   function dealNewText() {
-    setSentenceDeck((deck) => advanceDeck(deck, input.length, deckLength));
+    setSentenceDeck((deck) => advanceDeck(deck, input.length, deckLength, difficulty === 'easy'));
   }
 
   function startNewSentence() {
@@ -747,35 +779,26 @@ function PracticeApp({ user, token, online, onSignOut, onCountryChange, onUserna
       <aside className="sidebar">
         <div className="sidebar-top">
           <Link className="brand" to="/" aria-label="KeyRush home">
-            <span className="brand-mark"><Logo size={40} /></span>
-            <span className="brand-text"><span className="brand-name">KeyRush<span className="brand-period">.</span></span><span className="brand-plan">Typing studio</span></span>
+            <span className="brand-mark"><Logo size={36} /></span>
+            <span className="brand-text"><span className="brand-name">KeyRush<span className="brand-period">.</span></span></span>
           </Link>
+          <button type="button" className="nav-toggle" onClick={() => setNavCollapsed((value) => !value)} aria-label={navCollapsed ? 'Expand menu' : 'Collapse menu'} aria-pressed={navCollapsed} title={navCollapsed ? 'Expand menu' : 'Collapse menu'}>
+            {navCollapsed ? <PanelLeftOpen size={18} /> : <PanelLeftClose size={18} />}
+          </button>
         </div>
         <div className="sidebar-scroll">
-        {sidebarGoal && (
-          <Link className="side-goal" to={user ? '/stats' : '/'} aria-label={`Today's goal: ${Math.min(sidebarGoal.done, sidebarGoal.goal)} of ${sidebarGoal.goal} tests, ${sidebarGoal.streak} day streak`}>
-            <span className={sidebarGoal.done >= sidebarGoal.goal ? 'side-goal-ring side-goal-ring-done' : 'side-goal-ring'} style={{ '--p': Math.min(1, sidebarGoal.done / sidebarGoal.goal) } as CSSProperties}>
-              {sidebarGoal.done >= sidebarGoal.goal ? <Check size={16} aria-hidden="true" /> : <b>{sidebarGoal.done}/{sidebarGoal.goal}</b>}
-            </span>
-            <span className="side-goal-copy">
-              <strong>Today’s goal</strong>
-              <span>{sidebarGoal.done >= sidebarGoal.goal ? 'Done for today' : `${sidebarGoal.goal - sidebarGoal.done} more ${sidebarGoal.goal - sidebarGoal.done === 1 ? 'test' : 'tests'}`}</span>
-              <span className="side-goal-streak"><Flame size={12} aria-hidden="true" />{sidebarGoal.streak} day streak</span>
-            </span>
-          </Link>
-        )}
         <nav className="primary-nav" aria-label="Main navigation">
-          <span className="nav-group-title">Play</span>
-          <Link className={`primary-nav-link ${isDailyPage ? 'primary-nav-link-active' : ''}`} to="/daily" aria-label="Daily challenge" aria-current={isDailyPage ? 'page' : undefined} title="Daily challenge">
-            <DailyIcon /><span className="nav-copy">Daily challenge</span>
-            {dailyPending && <span className="nav-new" title="Today’s challenge is waiting">New</span>}
+          <Link className={`primary-nav-link ${isModesPage ? 'primary-nav-link-active' : ''}`} to="/" aria-label="Speed test" aria-current={isModesPage ? 'page' : undefined} title="Speed test">
+            <SpeedIcon /><span className="nav-copy">Speed test</span>
           </Link>
           <Link className={`primary-nav-link ${isGameZone ? 'primary-nav-link-active' : ''}`} to="/game-zone" aria-label="Race online" aria-current={isGameZone ? 'page' : undefined} title="Race online">
             <RaceIcon /><span className="nav-copy">Race online</span>
-            {raceWins > 0 && <span className="nav-meta" title={`${raceWins} races won`}><Trophy size={12} />{raceWins}</span>}
+            {raceWins > 0 && <span className="nav-meta" title={`${raceWins} races won`}>{raceWins} {raceWins === 1 ? 'win' : 'wins'}</span>}
           </Link>
-          <Link className={`primary-nav-link ${isModesPage ? 'primary-nav-link-active' : ''}`} to="/" aria-label="Speed test" aria-current={isModesPage ? 'page' : undefined} title="Speed test">
-            <SpeedIcon /><span className="nav-copy">Speed test</span>
+          <Link className={`primary-nav-link ${isDailyPage ? 'primary-nav-link-active' : ''}`} to="/daily" aria-label={dailyDone ? 'Daily challenge, done today' : 'Daily challenge'} aria-current={isDailyPage ? 'page' : undefined} title="Daily challenge">
+            <DailyIcon /><span className="nav-copy">Daily challenge</span>
+            {dailyPending && <span className="nav-new" title="Today’s challenge is waiting">New</span>}
+            {dailyDone && <Check className="nav-done" size={16} aria-hidden="true" />}
           </Link>
           <span className="nav-group-title">Compete</span>
           <Link className={`primary-nav-link ${isLeaguePage ? 'primary-nav-link-active' : ''}`} to="/league" aria-label="Weekly league" aria-current={isLeaguePage ? 'page' : undefined} title="Weekly league">
@@ -794,7 +817,7 @@ function PracticeApp({ user, token, online, onSignOut, onCountryChange, onUserna
           </Link>
           {user?.isAdmin && (
             <>
-              <span className="nav-group-title">Admin</span>
+              <span className="nav-rule" aria-hidden="true" />
               <Link className={`primary-nav-link ${isAdminPage ? 'primary-nav-link-active' : ''}`} to="/admin" aria-label="Admin dashboard" aria-current={isAdminPage ? 'page' : undefined} title="Admin dashboard">
                 <DashboardIcon /><span className="nav-copy">Dashboard</span>
               </Link>
@@ -804,6 +827,22 @@ function PracticeApp({ user, token, online, onSignOut, onCountryChange, onUserna
 
         </div>
         <div className="sidebar-bottom">
+          {sidebarGoal && (user || sidebarGoal.week.some((day) => day.played)) && (
+            <Link className="side-week" to={user ? '/stats' : '/'} title={`${sidebarGoal.streak} day streak`} aria-label={`${sidebarGoal.streak} day streak. Today: ${Math.min(sidebarGoal.done, sidebarGoal.goal)} of ${sidebarGoal.goal} tests`}>
+              <span className="side-week-head">
+                <Flame size={16} aria-hidden="true" />
+                <b>{sidebarGoal.streak > 0 ? <>{sidebarGoal.streak}<span> day streak</span></> : <span>Start a streak</span>}</b>
+                <small>{sidebarGoal.done >= sidebarGoal.goal ? 'Goal done' : `${sidebarGoal.done} of ${sidebarGoal.goal} today`}</small>
+              </span>
+              <span className="side-week-days" aria-hidden="true">
+                {sidebarGoal.week.map((day, index) => {
+                  const today = index === 6;
+                  const fill = today ? Math.min(1, sidebarGoal.done / sidebarGoal.goal) : day.played ? 1 : 0;
+                  return <span key={index} className={today ? 'side-week-today' : ''}><i><i style={{ width: `${fill * 100}%` }} /></i>{day.letter}</span>;
+                })}
+              </span>
+            </Link>
+          )}
           {user ? (
             <details className="player-card" ref={accountMenu}>
               <summary className="player-top" aria-label="Account menu" title="Account menu">
@@ -921,9 +960,6 @@ function PracticeApp({ user, token, online, onSignOut, onCountryChange, onUserna
       <main className={`studio-main ${isWidePage ? 'studio-main-stats' : ''} ${isModesPage ? 'studio-main-modes' : ''}`}>
         <header className="topbar">
           <div className="topbar-left">
-            <button type="button" className="nav-toggle nav-toggle-header" onClick={() => setNavCollapsed((value) => !value)} aria-label={navCollapsed ? 'Expand menu' : 'Collapse menu'} aria-pressed={navCollapsed} title={navCollapsed ? 'Expand menu' : 'Collapse menu'}>
-              {navCollapsed ? <PanelLeftOpen size={18} /> : <PanelLeftClose size={18} />}
-            </button>
             {isLearningPage && <button className="mobile-menu-button icon-button" onClick={() => setMobileMenuOpen((open) => !open)} aria-label={mobileMenuOpen ? 'Close lessons' : 'Open lessons'}>
               {mobileMenuOpen ? <X size={16} /> : <ListOrdered size={16} />} Lessons
             </button>}
@@ -931,16 +967,17 @@ function PracticeApp({ user, token, online, onSignOut, onCountryChange, onUserna
               <span aria-hidden="true"><page.icon size={16} /></span>
               <strong>{page.title}</strong>
             </span>
+            {pageFact && <span className="tb-fact">{pageFact}</span>}
           </div>
           <div className="topbar-right">
-            {online !== null && <span className="online-count" title="People using KeyRush right now, guests included"><span aria-hidden="true" />{online.toLocaleString()} online</span>}
-            {stats ? (
+            {/* A lone "1 online" is only the player themselves. */}
+            {online !== null && online > 1 && <span className="online-count" title="People using KeyRush right now, guests included"><span aria-hidden="true" />{online.toLocaleString()} online</span>}
+            {stats && (
               <Link className="tb-today" to="/stats" title={`${stats.currentStreak} day streak. ${stats.todayRuns >= stats.dailyGoal ? 'Daily goal done' : `${stats.todayRuns} of ${stats.dailyGoal} runs today`}.`}>
                 <span className={stats.currentStreak > 0 ? 'tb-hot' : ''}><Flame size={14} aria-hidden="true" /><b>{stats.currentStreak}</b><span className="visually-hidden"> day streak</span></span>
               </Link>
-            ) : dailyPending && !isDailyPage && (
-              <Link className="icon-button tb-daily" to="/daily" aria-label="Play today’s challenge" title="Play today’s challenge"><DailyIcon size={18} /></Link>
             )}
+            {nextStep && <Link className="tb-next" to={nextStep.to}><nextStep.icon size={17} />{nextStep.label}</Link>}
             <button className="icon-button theme-switch" onClick={onToggleTheme} aria-label={`Switch to ${theme === 'light' ? 'dark' : 'light'} mode`} title="Change appearance">
               {theme === 'light' ? <Moon size={18} /> : <Sun size={18} />}
             </button>
@@ -959,7 +996,7 @@ function PracticeApp({ user, token, online, onSignOut, onCountryChange, onUserna
           </div>
         </header>
 
-        <div className={`studio-content ${isStatsPage ? 'studio-content-stats' : ''} ${isModesPage ? 'studio-content-modes' : ''}`}>
+        <div ref={pageRef} className={`studio-content ${isStatsPage ? 'studio-content-stats' : ''} ${isModesPage ? 'studio-content-modes' : ''}`}>
           {!isWidePage && <section className={`practice-heading ${isModesPage ? 'practice-heading-modes' : ''}`}>
             <div>
               {isModesPage ? (
@@ -1023,7 +1060,7 @@ function PracticeApp({ user, token, online, onSignOut, onCountryChange, onUserna
               token={token}
               country={user?.country ?? null}
               raceStats={stats?.raceStats ?? null}
-              onExit={() => navigate('/')}
+              averageWpm={stats?.averageWpm ?? 0}
               onRaceSaved={refreshAccountData}
             />
           ) : isLeaguePage ? (
@@ -1042,39 +1079,33 @@ function PracticeApp({ user, token, online, onSignOut, onCountryChange, onUserna
             <TotalStats user={user} token={token} stats={stats} sessions={sessions} onSelectLesson={selectLesson} onCountryChange={onCountryChange} onUsernameChange={onUsernameChange} />
           ) : (
           <>
-          {isModesPage && <section className="mode-bar speed-bar mode-main-settings-bottom" aria-label="Typing mode options">
-              <div className="speed-modes" role="group" aria-label="Typing mode">
-                {(['time', 'words', 'quote'] as const).map((mode) => (
-                  <button key={mode} className={typingMode === mode ? 'speed-mode speed-mode-active' : 'speed-mode'} aria-pressed={typingMode === mode} onClick={() => {
-                    setTypingMode(mode);
-                    resetPractice(selectedId, false, false);
-                  }}>
-                    {mode === 'time' ? <Clock3 size={15} /> : mode === 'words' ? <Type size={15} /> : <Quote size={15} />}{mode === 'time' ? 'Time' : mode === 'words' ? 'Words' : 'Quote'}
-                  </button>
-                ))}
-              </div>
-              <span className="speed-divider" aria-hidden="true" />
-                {typingMode === 'time' && <div className="segmented-control" role="group" aria-label="Time duration">
-                  {([15, 30, 60, 120] as const).map((seconds) => <button key={seconds} className={timeLimitSeconds === seconds ? 'segment-active' : ''} aria-pressed={timeLimitSeconds === seconds} onClick={() => { setTimeLimitSeconds(seconds); resetPractice(selectedId, false, false); }}>{seconds < 60 ? `${seconds}s` : `${seconds / 60} min`}</button>)}
-                </div>}
-                {typingMode === 'words' && <div className="word-count-options" role="group" aria-label="Word count">
-                  {['10', '25', '50', '100', 'custom'].map((count) => <button key={count} className={wordPreset === count ? 'mode-chip mode-chip-active' : 'mode-chip'} aria-pressed={wordPreset === count} onClick={() => { setWordPreset(count); if (count !== 'custom') setCustomWordCount(count); resetPractice(selectedId, false, false); }}>{count === 'custom' ? 'Custom' : count}</button>)}
-                  {wordPreset === 'custom' && <label className="custom-word-input"><span className="visually-hidden">Custom word count</span><input type="number" min="1" max="500" value={customWordCount} onChange={(event) => { setCustomWordCount(event.target.value); resetPractice(selectedId, false, false); }} /></label>}
-                </div>}
-                {typingMode === 'quote' && <div className="segmented-control" role="group" aria-label="Quote length">
-                  {(['short', 'medium', 'long'] as const).map((length) => <button key={length} className={quoteLength === length ? 'segment-active' : ''} aria-pressed={quoteLength === length} onClick={() => { setQuoteLength(length); resetPractice(selectedId, false, false); }}>{length}</button>)}
-                </div>}
-              <span className="speed-spacer" aria-hidden="true" />
-              <div className="mode-toggles">
-                <label className="mode-toggle"><input type="checkbox" checked={includePunctuation} onChange={(event) => { setIncludePunctuation(event.target.checked); resetPractice(selectedId, false, false); }} /><span className="toggle-track" /><span>Punctuation</span></label>
-                <label className="mode-toggle"><input type="checkbox" checked={includeNumbers} onChange={(event) => { setIncludeNumbers(event.target.checked); resetPractice(selectedId, false, false); }} /><span className="toggle-track" /><span>Numbers</span></label>
-                <label className="mode-toggle"><input type="checkbox" checked={sounds} onChange={(event) => { setSounds(event.target.checked); setSound(event.target.checked); }} /><span className="toggle-track" /><span>Sound</span></label>
-              </div>
-              <span className="speed-divider" aria-hidden="true" />
-              <div className="mode-difficulty" role="group" aria-label="Difficulty"><span>LEVEL</span>
-                {(['easy', 'medium', 'hard'] as const).map((level) => <button key={level} className={difficulty === level ? 'difficulty-choice difficulty-choice-active' : 'difficulty-choice'} aria-pressed={difficulty === level} onClick={() => { setDifficulty(level); resetPractice(selectedId, false, false); }}>{level}</button>)}
-              </div>
-          </section>}
+          {isModesPage && !isComplete && <div className="speed-room">{/* A click here keeps the cursor in the test, so nothing around the text changes. */}
+            <section className="speed-bar" aria-label="Test settings" onMouseDown={(event) => { if (!(event.target instanceof HTMLInputElement)) event.preventDefault(); }}>
+            <div role="group" aria-label="Test type">
+              {(['time', 'words', 'quote'] as const).map((mode) => <button type="button" key={mode} data-label={mode} aria-pressed={typingMode === mode} onClick={() => { setTypingMode(mode); resetPractice(selectedId, false, false); }}>{mode}</button>)}
+            </div>
+            {typingMode === 'time' && <div role="group" aria-label="Time">
+              {([15, 30, 60, 120] as const).map((seconds) => <button type="button" key={seconds} data-label={seconds < 60 ? `${seconds}s` : `${seconds / 60} min`} aria-pressed={timeLimitSeconds === seconds} aria-label={`${seconds} seconds`} onClick={() => { setTimeLimitSeconds(seconds); resetPractice(selectedId, false, false); }}>{seconds < 60 ? `${seconds}s` : `${seconds / 60} min`}</button>)}
+            </div>}
+            {typingMode === 'words' && <div role="group" aria-label="Number of words">
+              {['10', '25', '50', '100'].map((count) => <button type="button" key={count} data-label={count} aria-pressed={wordPreset === count} onClick={() => { setWordPreset(count); setCustomWordCount(count); resetPractice(selectedId, false, false); }}>{count}</button>)}
+              {/* Picking Custom turns the button into the box, so the bar stays on one line. */}
+              {wordPreset === 'custom'
+                ? <input type="number" min="1" max="500" aria-label="Your own number of words" autoFocus value={customWordCount} onChange={(event) => { setCustomWordCount(event.target.value); resetPractice(selectedId, false, false); }} />
+                : <button type="button" data-label="custom" aria-pressed={false} onClick={() => { setWordPreset('custom'); resetPractice(selectedId, false, false); }}>custom</button>}
+            </div>}
+            {typingMode === 'quote' && <div role="group" aria-label="Quote length">
+              {(['short', 'medium', 'long'] as const).map((length) => <button type="button" key={length} data-label={length} aria-pressed={quoteLength === length} onClick={() => { setQuoteLength(length); resetPractice(selectedId, false, false); }}>{length}</button>)}
+            </div>}
+            <div role="group" aria-label="Extras" className="speed-extras">
+              <button type="button" data-label="@ punctuation" aria-pressed={includePunctuation} aria-label="Punctuation" title="Punctuation" onClick={() => { setIncludePunctuation(!includePunctuation); resetPractice(selectedId, false, false); }}><span>@<span> punctuation</span></span></button>
+              <button type="button" data-label="# numbers" aria-pressed={includeNumbers} aria-label="Numbers" title="Numbers" onClick={() => { setIncludeNumbers(!includeNumbers); resetPractice(selectedId, false, false); }}><span>#<span> numbers</span></span></button>
+              <button type="button" data-label="sound" aria-pressed={sounds} aria-label="Typing sound" title={sounds ? 'Sound on' : 'Sound off'} onClick={() => { setSounds(!sounds); setSound(!sounds); }}>sound</button>
+            </div>
+            <div role="group" aria-label="Level">
+              {(['easy', 'medium', 'hard'] as const).map((level) => <button type="button" key={level} data-label={level} aria-pressed={difficulty === level} onClick={() => { setDifficulty(level); resetPractice(selectedId, false, false); }}>{level}</button>)}
+            </div>
+          </section></div>}
           <section className={`practice-board practice-board-learning ${isModesPage ? 'practice-board-modes' : ''} ${isComplete ? 'practice-board-done' : ''}`} aria-label="Typing practice">
             {isModesPage && !isComplete && <FocusHud
               running={isRunning}
@@ -1168,6 +1199,9 @@ function PracticeApp({ user, token, online, onSignOut, onCountryChange, onUserna
             {isModesPage && !isComplete && <FocusHint running={isRunning} onNewText={() => { startNewSentence(); textInput.current?.focus({ preventScroll: true }); }} onRestart={() => resetPractice()} />}
             {isComplete && <LessonResults
               seconds={elapsedSeconds}
+              testName={!isModesPage ? undefined : `${typingMode === 'time' ? (timeLimitSeconds < 60 ? `${timeLimitSeconds} seconds` : `${timeLimitSeconds / 60} ${timeLimitSeconds === 60 ? 'minute' : 'minutes'}`)
+                : typingMode === 'words' ? `${selectedWordCount} words` : `${quoteLength[0].toUpperCase()}${quoteLength.slice(1)} quote`} · ${difficulty[0].toUpperCase()}${difficulty.slice(1)}`}
+              timed={isTimedMode}
               previousBest={!user
                 ? guestBest((run) => isModesPage
                   ? !run.lessonId.startsWith('lesson-') && run.mode === typingMode && (typingMode === 'time' ? run.timeLimitSeconds === timeLimitSeconds : typingMode === 'words' ? run.wordCount === selectedWordCount : false)
@@ -1175,6 +1209,9 @@ function PracticeApp({ user, token, online, onSignOut, onCountryChange, onUserna
                 : isModesPage
                   ? typingMode === 'quote' ? 0 : stats?.modeRecords.find((record) => record.mode === typingMode && record.target === (typingMode === 'time' ? timeLimitSeconds : selectedWordCount))?.bestWpm ?? 0
                   : lessonBests.get(lesson.id) ?? 0}
+              lastWpm={(user ? sessions : [...getGuestRuns()].reverse()).find((run) => isModesPage
+                ? !run.lessonId.startsWith('lesson-') && run.mode === typingMode && (typingMode === 'time' ? run.timeLimitSeconds === timeLimitSeconds : typingMode === 'words' ? run.wordCount === selectedWordCount : true)
+                : run.lessonId === lesson.id)?.wpm ?? 0}
               totalXp={user && stats ? stats.totalXp : null}
               lesson={isModesPage ? null : lesson}
               metrics={metrics}
@@ -1215,9 +1252,14 @@ function PracticeApp({ user, token, online, onSignOut, onCountryChange, onUserna
           )}
 
 
-          {isModesPage && !isComplete && <FocusStats stats={stats} signedIn={Boolean(user)} mode={typingMode} target={typingMode === 'time' ? timeLimitSeconds : selectedWordCount} onStart={() => { textInput.current?.focus({ preventScroll: true }); document.querySelector('.fx-hud')?.scrollIntoView({ behavior: 'smooth', block: 'center' }); }} />}
-          {isModesPage && !isComplete && replay && <RunReplay replay={replay} />}
-          {!isLearningPage && <RecentRuns sessions={sessions} signedIn={Boolean(user)} />}
+          {isModesPage && !isComplete && <FirstSteps stats={stats} signedIn={Boolean(user)} />}
+          {isModesPage && !isComplete && <FocusStats stats={stats} signedIn={Boolean(user)} mode={typingMode} target={typingMode === 'time' ? timeLimitSeconds : selectedWordCount} />}
+          {!isLearningPage && (
+            <div className="below">
+              {isModesPage && !isComplete && replay && <RunReplay replay={replay} />}
+              <RecentRuns sessions={sessions} signedIn={Boolean(user)} />
+            </div>
+          )}
           </>
           )}
         </div>

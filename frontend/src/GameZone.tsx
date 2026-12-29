@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent, type KeyboardEvent } from 'react';
 import { ArrowLeft, ArrowRight, Clock3, Eye, Flag, Flame, LoaderCircle, RotateCcw, Swords, Trophy, Zap } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { keySound } from './sound';
@@ -7,7 +7,7 @@ import { calculateMetrics } from './metrics';
 import { calculateKeyStats } from './keyStats';
 import RaceCar from './RaceCar';
 import RaceFinish from './RaceFinish';
-import { addGuestRun } from './guestRuns';
+import { addGuestRun, guestPace } from './guestRuns';
 import { describeMatch, formatWhen, ordinal, winRate } from './RaceRecord';
 import { addSample, buildChallengeRun, type Sample } from './recording';
 import ShareDialog from './ShareDialog';
@@ -17,7 +17,8 @@ interface GameZoneProps {
   token: string;
   country: string | null;
   raceStats: RaceStats | null;
-  onExit: () => void;
+  /** Speed across all of a signed-in player's runs, for someone who has not raced yet. */
+  averageWpm: number;
   onRaceSaved: () => void;
 }
 
@@ -27,7 +28,7 @@ const RIVAL_COLORS = ['#c8a26a', '#f0713a', '#5b8def'];
 // Matches the server: after this long, bots take the empty lanes.
 const BOTS_JOIN_AFTER = 7;
 
-export default function GameZone({ playerName, token, country, raceStats, onExit, onRaceSaved }: GameZoneProps) {
+export default function GameZone({ playerName, token, country, raceStats, averageWpm, onRaceSaved }: GameZoneProps) {
   const [lobbyState, setLobbyState] = useState<LobbyState>('idle');
   const [race, setRace] = useState<RaceState | null>(null);
   const [playerId, setPlayerId] = useState('');
@@ -209,7 +210,9 @@ export default function GameZone({ playerName, token, country, raceStats, onExit
     setSaveNotice('');
     setSharing(false);
     try {
-      const result = await joinRace(playerName || 'Guest');
+      const result = await joinRace(playerName || 'Guest', token
+        ? { wpm: Math.round(raceStats?.averageWpm || averageWpm), races: raceStats?.races ?? 0 }
+        : guestPace());
       setPlayerId(result.playerId);
       setRace(result.race);
       setLobbyState('idle');
@@ -248,24 +251,24 @@ export default function GameZone({ playerName, token, country, raceStats, onExit
     return (
       <div className="game-zone lobby">
         <section className="rl-hero">
-          <div className="rl-copy">
-            <span className="rl-live"><i aria-hidden="true" /> Matchmaking open</span>
-            <h1>Race to the <em>finish.</em></h1>
-            <p>Same passage for everyone. Every correct letter drives your car, and first across the line wins.</p>
+          <header className="rl-top-line">
+            <div>
+              <h1>Race to the finish</h1>
+              <p>Everyone types the same text. Every correct letter drives your car, and the first across the line wins.</p>
+            </div>
             <div className="lobby-cta">
+              <span className="lobby-hint">or press <kbd>Enter</kbd></span>
               <button className="primary-button lobby-join" onClick={findRace} disabled={lobbyState === 'searching'}>
                 {lobbyState === 'searching' ? <><LoaderCircle className="spin-icon" size={18} /> Finding racers…</> : <>Find a race <ArrowRight size={18} /></>}
               </button>
-              <span className="lobby-hint">or press <kbd>Enter</kbd></span>
             </div>
-            {lobbyState === 'error' && <p className="arena-error" role="alert">{error}</p>}
-            <button type="button" className="rl-back" onClick={onExit}><ArrowLeft size={13} /> Back to practice</button>
-          </div>
+          </header>
+          {lobbyState === 'error' && <p className="arena-error" role="alert">{error}</p>}
           <div className="rl-road" aria-hidden="true">
             {['var(--fill)', ...RIVAL_COLORS].map((color, lane) => (
               <div className="rl-lane" key={color}>
-                <span className="rl-car" style={{ animationDelay: `${lane * -2.1}s`, animationDuration: `${6.5 + lane * 1.2}s` }}>
-                  <b>{lane === 0 ? 'You' : ['Milo', 'Nova', 'Pip'][lane - 1]}</b>
+                <span className="rl-car">
+                  <b>{['You', 'Milo', 'Nova', 'Pip'][lane]}</b>
                   <RaceCar color={color} />
                 </span>
               </div>
@@ -276,14 +279,11 @@ export default function GameZone({ playerName, token, country, raceStats, onExit
 
         {hasRecord && raceStats ? (
           <>
-            {/* The win rate only counts races with a saved place, which the tooltip says. */}
+            {/* The rate counts only races with a saved place, so no total is shown beside it that would not add up. */}
             <dl className="rl-stats" aria-label="Your race record">
-              <div className="rl-rate" title={raceStats.rankedRaces < raceStats.races ? `Based on the ${raceStats.rankedRaces} races with a saved place` : undefined}>
-                <span className="rc-ring" style={{ ['--share' as string]: `${winRate(raceStats) * 3.6}deg` }} aria-hidden="true"><b>{winRate(raceStats)}<small>%</small></b></span>
-                <span><dt>Win rate</dt><dd className="visually-hidden">{winRate(raceStats)}%</dd></span>
-              </div>
-              <div><dt>Wins</dt><dd>{raceStats.wins}<small>of {raceStats.races} {raceStats.races === 1 ? 'race' : 'races'}</small></dd></div>
-              <div><dt>Win streak</dt><dd><Flame size={18} aria-hidden="true" />{raceStats.currentWinStreak}</dd></div>
+              <div><dt>Wins</dt><dd>{raceStats.wins}</dd></div>
+              <div title={raceStats.rankedRaces < raceStats.races ? `Based on the ${raceStats.rankedRaces} races with a saved place` : undefined}><dt>Win rate</dt><dd>{raceStats.rankedRaces ? <>{winRate(raceStats)}<small>%</small></> : '–'}</dd></div>
+              <div><dt>Win streak</dt><dd><Flame size={20} aria-hidden="true" />{raceStats.currentWinStreak}</dd></div>
               <div><dt>Best speed</dt><dd>{Math.round(raceStats.bestWpm)}<small>WPM</small></dd></div>
             </dl>
 
@@ -293,13 +293,13 @@ export default function GameZone({ playerName, token, country, raceStats, onExit
                 <Link to="/stats" className="lobby-record-link">All matches <ArrowRight size={14} /></Link>
               </header>
               <ol>
-                {recent.map((match) => (
-                  <li className={match.wpm === topSpeed ? 'rl-top' : ''} key={match.id}>
-                    <span className={`rl-place ${match.place === 1 ? 'rl-place-win' : ''}`} title={describeMatch(match)}>{match.place === 1 && <Trophy size={12} aria-hidden="true" />}{match.place ? ordinal(match.place) : '–'}</span>
-                    <span className="rl-when"><time dateTime={match.createdAt}>{formatWhen(match.createdAt)}</time><small>{Math.round(match.accuracy)}% accuracy</small></span>
-                    <span className="rl-bar" aria-hidden="true"><i style={{ width: `${(match.wpm / topSpeed) * 100}%` }} /></span>
-                    <span className="rl-speed"><strong>{Math.round(match.wpm)}</strong> WPM</span>
-                    <span className="rl-xp">+{match.xpEarned} XP</span>
+                {recent.map((match, index) => (
+                  <li className={match.wpm === topSpeed ? 'lbt-mine' : ''} style={{ '--share': match.wpm / topSpeed, '--order': index } as CSSProperties} key={match.id}>
+                    <span className={`rl-place ${match.place === 1 ? 'rl-place-win' : ''}`} title={describeMatch(match)}>{match.place === 1 && <Trophy size={14} aria-hidden="true" />}{match.place ? ordinal(match.place) : '–'}</span>
+                    <time className="rl-when" dateTime={match.createdAt}>{formatWhen(match.createdAt)}</time>
+                    <span className="lbt-lane"><i className="lbt-bar" aria-hidden="true" /><span className="lbt-num"><strong>{Math.round(match.wpm)}</strong> wpm</span></span>
+                    <span className="lbt-num lbt-extra" title="Accuracy">{Math.round(match.accuracy)}%<span className="visually-hidden"> accuracy</span></span>
+                    <span className="lbt-num lbt-extra">+{match.xpEarned} XP</span>
                   </li>
                 ))}
               </ol>
@@ -307,7 +307,7 @@ export default function GameZone({ playerName, token, country, raceStats, onExit
           </>
         ) : (
           <>
-            <section className="rl-recent lobby-record-empty" aria-label="Your race record">
+            <section className="rl-new lobby-record-empty" aria-label="Your race record">
               <Trophy size={20} />
               <div>
                 <strong>{token ? 'Your first win is one race away.' : 'Sign in to keep your wins.'}</strong>
@@ -325,7 +325,7 @@ export default function GameZone({ playerName, token, country, raceStats, onExit
         )}
 
         <p className="rl-rewards">
-          <span><Trophy size={13} aria-hidden="true" /> 1st place <b>+15 XP</b></span>
+          <span>1st place <b>+15 XP</b></span>
           <span>2nd place <b>+5 XP</b></span>
           <Link to="/league" className="lobby-record-link">Race XP counts in your league <ArrowRight size={14} /></Link>
         </p>
@@ -341,38 +341,45 @@ export default function GameZone({ playerName, token, country, raceStats, onExit
     bots ? `${bots} ${bots === 1 ? 'bot' : 'bots'}` : '',
   ].filter(Boolean).join(' and ') || 'the clock';
   const colorOf = (racerId: string, index: number) => (racerId === playerId ? 'var(--fill)' : RIVAL_COLORS[(index - 1) % RIVAL_COLORS.length]);
-  const statusText = race.status === 'waiting' ? 'Finding opponents' : isCountdown ? 'Get ready' : hasFinished ? 'You finished' : isFinished ? 'Race complete' : 'Race live';
 
   return (
     <div className={`game-zone race-view rx ${hasFinished ? 'rx-done' : ''}`}>
       <div className="rx-bar">
-        <button className="race-back" onClick={leaveRace}><ArrowLeft size={15} /> Leave race</button>
-        <span className={`rx-status rx-status-${hasFinished ? 'finished' : race.status}`}><i aria-hidden="true" />{statusText}</span>
-        <span className="rx-clock"><Clock3 size={14} /> {formatRaceTime(race.status === 'waiting' ? waited : elapsedSeconds)}</span>
+        <button className="race-back" onClick={leaveRace}><ArrowLeft size={15} /> {isWaiting ? 'Cancel search' : 'Leave race'}</button>
+        {!isWaiting && <span className="rx-clock"><Clock3 size={14} /> {formatRaceTime(elapsedSeconds)}</span>}
       </div>
 
-      {race.status === 'waiting' ? (
-        <section className="rx-wait" aria-live="polite">
-          <div className="rx-wait-head">
-            <h1>Lining up your race</h1>
-            <p>{waited < BOTS_JOIN_AFTER ? `Looking for other typists. Bots fill the empty lanes in ${BOTS_JOIN_AFTER - waited}s.` : 'Filling the last lanes…'}</p>
-            <span className="rx-wait-bar" role="progressbar" aria-label="Time until the race starts" aria-valuemin={0} aria-valuemax={BOTS_JOIN_AFTER} aria-valuenow={Math.min(waited, BOTS_JOIN_AFTER)}><span style={{ animationDuration: `${BOTS_JOIN_AFTER}s` }} /></span>
+      {isWaiting ? (
+        <section className="rx-wait">
+          <header>
+            <div>
+              <h1>Lining up your race</h1>
+              <p aria-live="polite">Looking for other typists. Bots take any lane that stays empty.</p>
+            </div>
+            <p className="rx-wait-left">
+              {waited < BOTS_JOIN_AFTER
+                ? <><strong>{BOTS_JOIN_AFTER - waited}</strong> {BOTS_JOIN_AFTER - waited === 1 ? 'second' : 'seconds'} left</>
+                : 'Filling the last lanes…'}
+            </p>
+          </header>
+          <div className="rx-start">
+            <span className="rx-start-time" aria-hidden="true"><i style={{ animationDuration: `${BOTS_JOIN_AFTER}s` }} /></span>
+            <ol>
+              {[0, 1, 2, 3].map((slot) => {
+                const racer = lanes[slot];
+                return (
+                  <li className={racer ? 'rx-start-in' : ''} key={racer?.id ?? slot}>
+                    <strong>{racer?.name ?? `Lane ${slot + 1}`}</strong>
+                    <span className="rx-start-car">{racer && <RaceCar color={colorOf(racer.id, slot)} />}</span>
+                    <small>{!racer ? 'Searching…' : racer.id === playerId ? 'You’re ready' : 'Ready'}</small>
+                  </li>
+                );
+              })}
+            </ol>
+            <span className="rl-finish" aria-hidden="true" />
           </div>
-          <ol className="rx-grid-slots">
-            {[0, 1, 2, 3].map((slot) => {
-              const racer = race.racers[slot];
-              return (
-                <li className={racer ? 'rx-slot rx-slot-filled' : 'rx-slot'} key={slot}>
-                  <small>Lane {slot + 1}</small>
-                  <RaceCar color={racer ? colorOf(racer.id, slot) : 'var(--line-strong)'} />
-                  <strong>{racer ? racer.id === playerId ? `${racer.name} (you)` : racer.name : 'Searching…'}</strong>
-                </li>
-              );
-            })}
-          </ol>
-          <p className="rx-tip"><Zap size={14} aria-hidden="true" /> Tip: accuracy wins races. A wrong letter doesn’t move your car.</p>
+          <p className="rx-tip"><Zap size={14} aria-hidden="true" /> Accuracy wins races. A wrong letter doesn’t move your car.</p>
           {error && <p className="arena-error" role="alert">{error}</p>}
-          <button className="secondary-button" onClick={leaveRace}>Cancel search</button>
         </section>
       ) : (
         <>
@@ -393,28 +400,25 @@ export default function GameZone({ playerName, token, country, raceStats, onExit
             </RaceFinish>
           ) : (
             <>
-            <section className="rx-track" aria-label="Race track">
+            <section className={`rx-track ${isCountdown ? 'rx-track-lineup' : ''}`} aria-label="Race track">
               {lanes.map((racer, index) => {
                 const isYou = racer.id === playerId;
                 const progress = Math.min(1, racer.progress / race.sentence.length);
                 return (
                   <div className={`rx-lane ${isYou ? 'rx-lane-you' : ''}`} key={racer.id}>
-                    <div className="rx-name">
-                      <strong>{racer.name}</strong>
-                      <small>{isYou ? 'You' : racer.isBot ? 'Bot' : 'Racer'}</small>
-                    </div>
+                    <strong className="rx-name">{racer.name}</strong>
                     <div className="rx-road">
-                      <span className="rx-trail" style={{ width: `calc((100% - 92px) * ${progress})` }} />
-                      <span className="rx-car" style={{ left: `calc((100% - 92px) * ${progress})` }}><RaceCar color={colorOf(racer.id, index)} /></span>
-                      <span className="rx-finish" />
+                      {/* cars wait short of the line until they have really finished, then cross it */}
+                      <span className={`rx-car ${isRunning && !racer.finishedAt && racer.progress > 0 ? 'rx-driving' : ''}`} style={{ '--at': racer.finishedAt ? 1 : 0, '--done': progress } as CSSProperties}><RaceCar color={colorOf(racer.id, index)} /></span>
                     </div>
-                    <div className="rx-score">
-                      <strong>{racer.wpm}<small>WPM</small></strong>
-                      <span className={racer.finishedAt ? `rx-place rx-place-${placeOf(racer.id)}` : 'rx-percent'}>{racer.finishedAt ? `${ordinal(placeOf(racer.id))} place` : `${Math.round(progress * 100)}%`}</span>
-                    </div>
+                    <span className="rx-score">
+                      {racer.finishedAt && <b className={isYou ? 'rx-place rx-place-you' : 'rx-place'}>{ordinal(placeOf(racer.id))}</b>}
+                      <strong>{racer.wpm}</strong> <small>wpm</small>
+                    </span>
                   </div>
                 );
               })}
+              <span className="rx-finish" aria-hidden="true" />
               {isCountdown && <strong className="rx-countdown" role="timer" aria-live="assertive" key={race.countdownSeconds}>{race.countdownSeconds}</strong>}
             </section>
               <section className="rx-type" aria-label="Race text">
@@ -422,7 +426,7 @@ export default function GameZone({ playerName, token, country, raceStats, onExit
                   {isRunning ? (
                     <p className="rx-live">
                       <span className="rx-live-place"><strong>{ordinal(placeOf(playerId))}</strong> of {race.racers.length}</span>
-                      <span><strong>{ownRacer?.wpm ?? 0}</strong> WPM</span>
+                      <span><strong>{ownRacer?.wpm ?? 0}</strong> wpm</span>
                       <span><strong>{metrics.accuracy}%</strong> accuracy</span>
                     </p>
                   ) : <h2>{isFinished ? 'Time’s up. This race is over.' : `Read ahead. Typing opens in ${race.countdownSeconds}s.`}</h2>}
