@@ -24,8 +24,8 @@ export default function MobileNav({ user, dailyPending, onSignOut }: { user: Acc
   }, [open]);
 
   const more = [
-    { to: '/league', label: 'Weekly league', icon: LeagueIcon },
     { to: '/leaderboard', label: 'Leaderboard', icon: LeaderboardIcon },
+    { to: '/league', label: 'Weekly league', icon: LeagueIcon },
     { to: '/stats', label: 'My progress', icon: ProgressIcon },
     ...(user?.username ? [{ to: `/u/${user.username}`, label: 'My profile', icon: UserRound }] : []),
     ...(user?.isAdmin ? [{ to: '/admin', label: 'Admin dashboard', icon: DashboardIcon }] : []),

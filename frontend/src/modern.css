@@ -886,25 +886,10 @@ strong, .metric-value { font-weight: 600; }
   .typing-window, .typing-copy { font-size: 20px; }
 }
 
-/* ================= Beginner learning: keyboard guide ================= */
 .practice-board-learning .typing-stage { min-height: 0; padding: 28px 32px 48px; }
 .practice-board-learning .typing-window { height: calc(3 * 1.85em); }
-.keyboard-guide { display: flex; flex-direction: column; align-items: center; gap: 14px; padding: 20px 16px; border-top: 1px solid var(--line); }
-.keyboard-instruction { margin: 0; font-size: 16px; color: var(--ink-soft); text-align: center; }
-.keyboard-instruction strong { color: var(--ink); }
-.keyboard-instruction kbd { display: inline-block; min-width: 30px; padding: 2px 8px; border: 1px solid var(--line-strong); border-radius: 7px; background: var(--surface-muted); color: var(--ink); font-family: var(--font-mono); }
-.keyboard { display: flex; width: 100%; max-width: 560px; flex-direction: column; gap: 6px; }
-.keyboard-row { display: flex; justify-content: center; gap: 6px; }
-.keycap { position: relative; display: grid; flex: 0 1 44px; height: 40px; place-items: center; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--surface-muted); color: var(--ink-soft); font-size: 13px; }
 
-.keycap-bump::after { position: absolute; bottom: 6px; width: 12px; height: 2px; border-radius: 2px; background: currentColor; content: ''; }
-.keycap-space { flex-basis: 260px; font-size: 11px; }
-.keycap-next { border-color: var(--teal); background: var(--teal); color: var(--surface); font-weight: 700; }
 
-@media (max-width: 600px) {
-  .keyboard-row { gap: 3px; }
-  .keycap { height: 32px; font-size: 11px; }
-}
 
 @media (max-height: 1000px) and (min-width: 901px) {
   .studio-content:has(.practice-board-learning) { padding-top: 20px; }
@@ -912,14 +897,9 @@ strong, .metric-value { font-weight: 600; }
   .studio-content:has(.practice-board-learning) .practice-heading .eyebrow { display: none; }
   .studio-content:has(.practice-board-learning) .practice-heading h1 { font-size: 28px; }
   .studio-content:has(.practice-board-learning) .lesson-badge { display: none; }
-  .practice-board-learning .board-topline { min-height: 48px; }
   .practice-board-learning .typing-stage { padding: 14px 28px 16px; }
   .practice-board-learning .typing-window, .practice-board-learning .typing-copy { font-size: 23px; line-height: 1.7; }
   .practice-board-learning .typing-window { height: calc(3 * 1.7em); }
-  .practice-board-learning .stage-prompt { display: none; }
-  .practice-board-learning .keyboard-guide { gap: 8px; padding-block: 10px; }
-  .practice-board-learning .keyboard { gap: 4px; }
-  .practice-board-learning .keycap { height: 30px; }
 }
 
 /* ================= Sidebar: labelled links + account card ================= */
@@ -964,7 +944,6 @@ strong, .metric-value { font-weight: 600; }
 #root .practice-heading .beginner-run-mode { min-height: 34px; }
 
 #root .practice-board-learning { overflow: hidden; border-radius: 24px; background: var(--surface); box-shadow: 0 24px 60px rgba(0, 0, 0, .22), inset 0 1px 0 color-mix(in srgb, var(--ink), transparent 93%); }
-#root .practice-board-learning .board-topline { min-height: 68px; padding: 10px 20px 10px 28px; gap: 16px; }
 .live-stats { display: flex; margin: 0; }
 .live-stats > div { min-width: 92px; padding: 0 18px; border-left: 1px solid var(--line); }
 .live-stats > div:first-child { padding-left: 0; border-left: 0; }
@@ -975,49 +954,21 @@ strong, .metric-value { font-weight: 600; }
 #root .practice-board-learning .typing-stage { padding: 30px 40px 24px; background: transparent; }
 #root .practice-board-learning .typing-window, #root .practice-board-learning .typing-copy { font-size: 27px; line-height: 1.75; }
 #root .practice-board-learning .typing-window { height: calc(3 * 1.75em); }
-#root .practice-board-learning .stage-prompt { display: none; }
 #root .practice-board-learning .board-progress span { display: block; height: 100%; }
 
-#root .keyboard-guide { gap: 14px; padding: 18px 16px 20px; border-top: 1px solid var(--line); background: color-mix(in srgb, var(--ink), transparent 98%); }
-#root .keyboard-instruction { display: flex; align-items: center; gap: 12px; font-size: 14px; }
-#root .keyboard-instruction kbd { min-width: 34px; padding: 4px 10px; border: 0; background: var(--teal); color: var(--surface); font-size: 16px; font-weight: 700; text-align: center; }
-#root .keyboard { max-width: 620px; gap: 7px; }
-#root .keyboard-row { gap: 7px; }
-#root .keyboard-row-1 { padding-right: 24px; }
-#root .keyboard-row-3 { padding-left: 24px; }
-#root .keycap { flex: 0 1 48px; height: 44px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface-muted); box-shadow: 0 2px 0 rgba(0, 0, 0, .3), inset 0 1px 0 color-mix(in srgb, var(--ink), transparent 92%); color: var(--ink-soft); transition: background .12s ease, transform .12s ease, box-shadow .12s ease; }
-#root .keycap-space { flex: 0 1 280px; height: 36px; }
-#root .keycap-next { border-color: var(--teal); background: var(--teal); box-shadow: 0 2px 0 rgba(0, 0, 0, .3), 0 0 0 4px color-mix(in srgb, var(--teal), transparent 78%); color: var(--surface); transform: translateY(-2px); }
-.hands { display: flex; gap: 56px; }
-.hand { display: flex; align-items: flex-end; gap: 5px; }
-.finger { width: 13px; height: 30px; border-radius: 99px; background: var(--surface-strong); }
-.finger-little { height: 21px; }
-.finger-ring { height: 28px; }
-.finger-middle { height: 33px; }
-.finger-thumb { height: 17px; }
-.finger-active { background: var(--teal); box-shadow: 0 0 12px color-mix(in srgb, var(--teal), transparent 45%); }
 
 @media (max-height: 1000px) and (min-width: 901px) {
   #root .studio-content:has(.practice-board-learning) { padding-top: 14px; }
   #root .practice-heading:has(.beginner-run-controls) { margin-bottom: 10px; }
   #root .practice-heading:has(.beginner-run-controls) .eyebrow { margin-bottom: 2px; }
   #root .practice-heading:has(.beginner-run-controls) h1 { font-size: 24px; }
-  #root .practice-board-learning .board-topline { min-height: 58px; }
   #root .practice-board-learning .typing-stage { padding: 16px 32px 12px; }
   #root .practice-board-learning .typing-window, #root .practice-board-learning .typing-copy { font-size: 24px; line-height: 1.65; }
   #root .practice-board-learning .typing-window { height: calc(3 * 1.65em); }
-  #root .keyboard-guide { gap: 9px; padding-block: 10px 12px; }
-  #root .keyboard { gap: 5px; }
-  #root .keycap { height: 34px; }
-  #root .keycap-space { height: 26px; }
   .finger { height: 22px; } .finger-little { height: 15px; } .finger-ring { height: 20px; } .finger-middle { height: 24px; } .finger-thumb { height: 12px; }
 }
 @media (max-width: 600px) {
   .live-stats > div { min-width: 0; padding: 0 8px; }
-  #root .practice-board-learning .board-topline { flex-wrap: wrap; }
-  #root .keyboard-row { gap: 3px; padding: 0; }
-  #root .keycap { height: 34px; }
-  .hands { gap: 28px; }
 }
 
 /* ================= Typing test (modes page) ================= */
@@ -1047,8 +998,8 @@ strong, .metric-value { font-weight: 600; }
 /* light theme: solid fills stay bright yellow with dark text; the darker --teal is only for text */
 :root:not([data-theme='dark']) { --fill: #f5b800; --on-fill: #1c1c20; }
 :root[data-theme='dark'] { --fill: #f5c542; --on-fill: #121214; }
-#root :is(.keyboard-instruction kbd, .keycap-next, .sidebar-next button), #root .sidebar .primary-nav-link-active > svg { border-color: var(--fill); background: var(--fill); color: var(--on-fill); }
-#root .finger-active, #root .practice-board-learning .board-progress span { background: var(--fill); }
+#root .sidebar .primary-nav-link-active > svg { border-color: var(--fill); background: var(--fill); color: var(--on-fill); }
+#root .practice-board-learning .board-progress span { background: var(--fill); }
 /* path panel text was hard-coded for dark and vanished in light */
 :root:not([data-theme='dark']) .lesson-panel .lesson-panel-heading strong,
 :root:not([data-theme='dark']) .lesson-panel .lesson-link:not(.lesson-link-active) .lesson-link-title { color: var(--ink); }
@@ -1318,9 +1269,6 @@ strong, .metric-value { font-weight: 600; }
 
 /* practice area: less chrome around the text and the keyboard */
 #root .practice-board-learning .typing-stage { padding: 28px 40px 20px; }
-#root .practice-board-learning .keyboard-guide { gap: 10px; padding: 18px 16px 22px; }
-#root .practice-board-learning .keycap { flex-basis: 40px; height: 36px; border-radius: 8px; font-size: 13px; }
-#root .practice-board-learning .keycap-space { flex-basis: 240px; height: 30px; }
 #root .practice-heading { margin-bottom: 18px; }
 
 /* ---------- My progress: level, goals, speed chart, achievements ---------- */
@@ -2082,53 +2030,15 @@ strong, .metric-value { font-weight: 600; }
 /* daily challenge typed in place: same text, same spot */
 
 /* ---------- Learn to type: built for a first-time typist ---------- */
-#root .studio-content:has(.ln-nav) { width: 100%; max-width: 1240px; padding: 18px 28px 28px; }
-#root .studio-content:has(.ln-nav) .practice-heading { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 24px; margin-bottom: 12px; }
-#root .studio-content:has(.ln-nav) .practice-heading h1 { font-size: 28px; }
-#root .studio-content:has(.ln-nav) .practice-heading .beginner-run-controls { margin-left: auto; }
+#root .studio-content:has(.ln-eyebrow) { padding-block: 22px 28px; }
+#root .studio-content:has(.ln-eyebrow) .practice-heading { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 24px; margin-bottom: 12px; }
+#root .studio-content:has(.ln-eyebrow) .practice-heading h1 { font-size: 28px; }
+#root .studio-content:has(.ln-eyebrow) .practice-heading .beginner-run-controls { margin-left: auto; }
 
-/* one colour per finger, shared by the keys, the hands and the hint */
-.f-little { --finger: #e879b0; }
-.f-ring { --finger: #a78bfa; }
-.f-middle { --finger: #4f9cf7; }
-.f-index { --finger: #3fc28a; }
-.f-thumb { --finger: #9ca3af; }
 
-#root .practice-board-learning .keyboard-guide { gap: 12px; padding: 18px 16px 20px; }
-#root .practice-board-learning .keyboard-instruction { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 9px; color: var(--ink-soft); font-size: 16px; }
-#root .practice-board-learning .keyboard-instruction strong { color: var(--ink); }
-#root .practice-board-learning .keyboard-instruction kbd { min-width: 44px; height: 44px; border: 0; border-radius: 11px; background: var(--finger); color: #0f1012; font-size: 20px; font-weight: 800; }
-#root .practice-board-learning .keyboard { display: flex; flex-direction: column; gap: 7px; }
-#root .practice-board-learning .keyboard-row { gap: 7px; }
-#root .practice-board-learning .keycap { flex-basis: 52px; height: 46px; border: 1px solid color-mix(in srgb, var(--finger), transparent 55%); border-bottom: 4px solid color-mix(in srgb, var(--finger), transparent 30%); border-radius: 10px; background: color-mix(in srgb, var(--finger), transparent 88%); color: var(--ink); font-size: 15px; font-weight: 600; transition: transform .08s ease, opacity .15s ease; }
-#root .practice-board-learning .keycap-dim { opacity: .28; }
-#root .practice-board-learning .keycap-space { flex-basis: 320px; height: 36px; color: var(--ink-faint); font-size: 11px; font-weight: 500; }
-#root .practice-board-learning .keycap-next { border-color: var(--finger); background: var(--finger); color: #0f1012; font-size: 18px; font-weight: 800; box-shadow: 0 0 0 4px color-mix(in srgb, var(--finger), transparent 70%); transform: translateY(2px); }
-.hand-block { display: flex; flex-direction: column; align-items: center; gap: 6px; }
-.hand-block small { color: var(--ink-faint); font-size: 11px; }
-#root .practice-board-learning .finger { width: 15px; border-radius: 99px; background: color-mix(in srgb, var(--finger), transparent 72%); }
-#root .practice-board-learning .finger-active { background: var(--finger); box-shadow: 0 0 14px color-mix(in srgb, var(--finger), transparent 35%); }
 
-@media (max-width: 900px) {
-  #root .practice-board-learning .keycap { flex-basis: 40px; height: 38px; font-size: 13px; }
-  #root .practice-board-learning .keyboard-row { gap: 4px; }
-}
-@media (max-height: 820px) and (min-width: 901px) {
-  #root .practice-board-learning .keycap { height: 38px; }
-  #root .practice-board-learning .keycap-space { height: 28px; }
-}
-/* one slim tip bar, and a board that fits a laptop screen */
-#root .practice-board-learning .board-topline { padding-block: 8px; }
 #root .practice-board-learning .typing-stage { padding-block: 18px 12px; }
-#root .practice-board-learning .keyboard-guide { gap: 9px; padding: 12px 16px; }
-#root .practice-board-learning .keyboard { gap: 6px; }
-#root .practice-board-learning .keycap { height: 40px; }
-#root .practice-board-learning .keycap-space { height: 28px; }
-#root .practice-board-learning .keyboard-instruction kbd { min-width: 38px; height: 38px; font-size: 18px; }
 
-/* lessons: the Start button sits under the text, never on top of it */
-#root .practice-board-learning:not(.practice-board-modes) .typing-window, #root .practice-board-learning:not(.practice-board-modes) .typing-copy { line-height: 1.7; }
-#root .practice-board-learning:not(.practice-board-modes) .typing-window { height: calc(2 * 1.7em); -webkit-mask-image: none; mask-image: none; }
 
 /* speed test: wrong letters look the same as in online race / daily challenge */
 #root .character-wrong { background: color-mix(in srgb, var(--red), transparent 75%); box-shadow: none; color: var(--red); text-decoration: none; border-radius: 0; }
@@ -2176,10 +2086,6 @@ strong, .metric-value { font-weight: 600; }
 
 /* ---------- learn to type: one thing at a time ---------- */
 .ln-tools { display: flex; align-items: center; gap: 10px; margin-left: auto; }
-.ln-nav { display: flex; align-items: center; gap: 4px; color: var(--ink-faint); font-size: 12.5px; font-variant-numeric: tabular-nums; }
-.ln-nav button { display: grid; width: 34px; height: 34px; place-items: center; padding: 0; border: 0; border-radius: 10px; background: none; color: var(--ink-soft); cursor: pointer; }
-.ln-nav button:hover:not(:disabled) { background: var(--surface-muted); color: var(--ink); }
-.ln-nav button:disabled { opacity: .3; cursor: default; }
 .ln-settings { position: relative; }
 .ln-settings summary { display: flex; align-items: center; gap: 6px; height: 34px; padding: 0 12px; border: 1px solid var(--line); border-radius: 10px; color: var(--ink); font-size: 13px; list-style: none; cursor: pointer; }
 .ln-settings summary::-webkit-details-marker { display: none; }
@@ -2201,24 +2107,12 @@ strong, .metric-value { font-weight: 600; }
 .ln-new-text { display: flex; min-height: 36px; align-items: center; justify-content: center; gap: 8px; border: 1px solid var(--line); border-radius: 10px; background: none; color: var(--ink-soft); font: inherit; font-size: 13px; cursor: pointer; }
 .ln-new-text:hover { border-color: var(--line-strong); background: var(--surface-muted); color: var(--ink); }
 @media (max-width: 780px) { #root .ln-settings .beginner-run-options button { min-height: 40px; } }
-#root .practice-board-learning:not(.practice-board-modes) .typing-stage { padding-block: 40px 32px; text-align: center; }
 
-#root .practice-board-learning .hands { display: none; }
-#root .practice-board-learning .keyboard-guide { gap: 18px; padding-block: 22px 26px; }
-#root .practice-board-learning .keyboard-instruction { min-height: 38px; text-align: center; }
-.keyboard-instruction b { color: var(--ink); font-weight: 600; white-space: nowrap; }
 /* only the keys in play carry colour */
-#root .practice-board-learning .keycap-dim { border-color: var(--line); border-bottom-color: var(--line); background: transparent; opacity: .45; }
 @media (max-width: 780px) {
   .ln-tools { width: 100%; justify-content: space-between; margin: 0; }
 }
 #root .practice-heading:has(.ln-settings[open]) { position: relative; z-index: 20; }
-#root .practice-board-learning:not(.practice-board-modes) .beginner-new-sentence { display: none; }
-#root .practice-board-learning:not(.practice-board-modes) .board-topline { flex-wrap: nowrap; }
-@media (max-width: 780px) {
-  #root .practice-board-learning .keycap-space { width: 60%; flex: 0 0 60%; }
-  #root .practice-board-learning .board-topline { padding-inline: 12px; }
-}
 
 /* ---------- learning path ---------- */
 @keyframes kr-slide { from { opacity: 0; transform: translateY(8px); } }
@@ -2661,35 +2555,29 @@ strong, .metric-value { font-weight: 600; }
 #root .topbar .online-count { border: 0; background: none; padding-inline: 4px; color: var(--ink-faint); font-weight: 500; }
 @media (max-width: 700px) { #root .topbar .online-count { display: none; } }
 
-/* Your path: the next lesson first, then a quiet list of stages */
+/* Your path: each stage is a bar split into its lessons, the current one open */
 #root .lesson-panel:not(.lesson-panel-modes) .lesson-panel-heading { display: flex; align-items: center; justify-content: space-between; }
-.path-percent { color: var(--ink-faint); font-size: 13px; font-variant-numeric: tabular-nums; }
-.np-next { display: flex; flex: 0 0 auto; flex-direction: column; margin: 0 14px 8px; padding: 18px; border: 1px solid var(--line); border-radius: 16px; background: var(--surface); }
-.np-next small { color: var(--ink-faint); font-size: 12px; }
-.np-next strong { margin: 4px 0 16px; color: var(--ink); font-size: 19px; font-weight: 700; letter-spacing: -.01em; line-height: 1.25; }
-#root .np-next button { display: flex; min-height: 44px; align-items: center; justify-content: center; gap: 9px; border: 0; border-radius: 11px; background: var(--fill); color: var(--on-fill); font-size: 14px; font-weight: 700; transition: filter .15s ease, transform .15s var(--ease); }
-#root .np-next button:hover { filter: brightness(1.06); transform: translateY(-1px); }
-.np-stages > p { margin: 0; padding: 14px 8px 4px; color: var(--ink-faint); font-size: 12px; }
-.np-stage { border-bottom: 1px solid var(--line); }
+.np-count { color: var(--ink-faint); font-size: 13px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.np-count b { color: var(--ink); font-weight: 600; }
+.np-stages > .np-stage:first-child { margin-top: 8px; }
+.np-stage { padding: 4px 0; border-bottom: 1px solid var(--line); }
 .np-stage:last-child { border-bottom: 0; }
-#root .np-row { display: flex; width: 100%; min-height: 48px; align-items: center; gap: 9px; padding: 0 8px; border: 0; border-radius: 10px; background: none; color: var(--ink-faint); text-align: left; }
-#root .np-row:hover { background: var(--surface-muted); }
-.np-row > i { width: 8px; height: 8px; flex: 0 0 8px; border-radius: 50%; background: var(--surface-strong); }
-.np-done .np-row > i { background: #4ade80; }
-.np-now .np-row > i { background: var(--fill); }
-.np-row > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink-soft); font-size: 13px; font-weight: 550; }
-.np-now .np-row > span, .np-row[aria-expanded='true'] > span { color: var(--ink); }
-.np-row > small { font: 500 12px var(--font-mono); }
-.np-row > svg { flex: none; transition: transform .2s var(--ease); }
-.np-row[aria-expanded='true'] > svg { transform: rotate(90deg); }
-.np-lessons { padding: 2px 0 10px; animation: np-open .2s var(--ease); }
-#root .np-lesson { display: flex; width: 100%; min-height: 36px; align-items: center; gap: 12px; padding: 6px 8px; border: 0; border-radius: 9px; background: none; color: var(--ink-soft); font-size: 13px; text-align: left; }
-#root .np-lesson:hover { background: var(--surface-muted); color: var(--ink); }
-#root .np-lesson-active { background: var(--surface-muted); color: var(--ink); font-weight: 600; }
-.np-lesson > span:nth-child(2) { flex: 1; }
-.np-mark { display: grid; width: 8px; flex: 0 0 8px; place-items: center; color: var(--ink-faint); font: 500 11px var(--font-mono); }
-.np-mark svg { color: #4ade80; }
-.np-lesson small { color: var(--ink-faint); font-size: 11.5px; white-space: nowrap; }
+#root .np-row { display: grid; width: 100%; grid-template-columns: 1fr auto; align-items: center; gap: 10px 8px; padding: 12px 8px; border: 0; border-radius: 9px; background: none; color: var(--ink-faint); text-align: left; }
+.np-row > span:first-child { overflow: hidden; color: var(--ink-soft); font-size: 14px; font-weight: 550; text-overflow: ellipsis; white-space: nowrap; transition: color .15s ease; }
+.np-stage-lit .np-row > span:first-child, .np-row:hover > span:first-child { color: var(--ink); }
+.np-row > small { font-size: 12.5px; font-variant-numeric: tabular-nums; }
+.np-bars { display: flex; grid-column: 1 / -1; gap: 4px; }
+.np-bars i { height: 5px; flex: 1; border-radius: 3px; background: var(--surface-strong); }
+.np-bars .np-bar-done { background: var(--fill); }
+.np-bars .np-bar-next { background: color-mix(in srgb, var(--fill) 45%, var(--surface-strong)); }
+.np-lessons { padding-bottom: 8px; animation: np-open .2s var(--ease); }
+#root .np-lesson { display: flex; width: 100%; min-height: 34px; align-items: center; gap: 6px; padding: 6px 8px; border: 0; border-radius: 9px; background: none; color: var(--ink-faint); font-size: 13px; text-align: left; }
+#root .np-lesson:hover { color: var(--ink); }
+#root .np-lesson-active { background: var(--surface-strong); color: var(--ink); font-weight: 600; }
+.np-lesson > span { flex: 1; min-width: 0; }
+.np-lesson small { color: var(--ink-faint); font-size: 11.5px; font-weight: 450; white-space: nowrap; }
+.np-lesson > svg { width: 14px; flex: none; color: var(--ink-faint); }
+.np-lesson > .lucide-play { color: var(--teal); }
 @keyframes np-open { from { opacity: 0; translate: 0 -4px; } }
 @media (prefers-reduced-motion: reduce) { .np-lessons { animation: none; } }
 
@@ -2854,92 +2742,21 @@ strong, .metric-value { font-weight: 600; }
 /* ---------- Learn to type: tidy-ups ---------- */
 /* "Lessons" has a text label, so it can't take the 36px square of the other top-bar icon buttons (it ran into the page title). */
 #root .topbar .icon-button.mobile-menu-button { display: inline-flex; width: auto; flex: 0 0 auto; gap: 6px; padding: 0 10px; white-space: nowrap; }
-/* One clear call to action: the start button in the lesson stays gold, the side panel's shortcut becomes an outline button. */
-#root .np-next button { min-height: 40px; border: 1px solid var(--line-strong); background: none; color: var(--ink); font-size: 13.5px; font-weight: 650; }
-#root .np-next button:hover { border-color: var(--ink-faint); background: var(--surface-muted); filter: none; transform: none; }
-
 /* The lesson list is always open beside the page on wider screens; the button is only needed where the list is a drawer. */
 @media (min-width: 781px) { #root .topbar .icon-button.mobile-menu-button { display: none; } }
 
-/* ---------- Learn to type: focus card (two colours: greys + gold) ---------- */
-/* Three lines of text; before the start they are dimmed under a small start panel. */
-#root .practice-board-learning:not(.practice-board-modes) .typing-stage { position: relative; padding-block: 34px 30px; text-align: left; }
-#root .practice-board-learning:not(.practice-board-modes) .typing-window { height: calc(3 * 1.7em); }
-#root .practice-board-learning:not(.practice-board-modes) .typing-stage:has(.ln-start) .typing-window { filter: none; opacity: .5; }
-/* centred with auto margins: the fade-in animation owns `transform`, so it can't be used for centring */
-.ln-start { position: absolute; z-index: 4; inset: 0; display: flex; width: fit-content; max-width: calc(100% - 32px); height: fit-content; align-items: center; gap: 20px; margin: auto; padding: 12px 12px 12px 22px; border: 1px solid var(--line-strong); border-radius: 16px; background: var(--surface); animation: kr-fade .25s var(--ease) both; cursor: default; }
-.ln-start-copy { display: flex; min-width: 0; flex-direction: column; gap: 3px; }
-.ln-start-copy strong { color: var(--ink); font-size: 15px; font-weight: 650; white-space: nowrap; }
-.ln-start-copy span { color: var(--ink-faint); font-size: 12.5px; white-space: nowrap; }
-.ln-start-sep { width: 1px; height: 34px; flex: none; background: var(--line); }
-#root .ln-start-go { display: inline-flex; height: 44px; flex: none; align-items: center; gap: 10px; padding: 0 18px 0 22px; border: 0; border-radius: 11px; background: var(--fill); color: var(--on-fill); font: inherit; font-size: 15px; font-weight: 700; cursor: pointer; transition: filter .15s ease; }
-#root .ln-start-go:hover { filter: brightness(1.05); }
-#root .ln-start-go kbd { padding: 2px 7px; border-radius: 6px; background: rgb(0 0 0 / 14%); color: inherit; font-family: var(--font-mono); font-size: 11px; font-weight: 600; }
-.ln-start-count { min-width: 40px; color: var(--fill); font-size: 36px; font-weight: 750; line-height: 1; text-align: center; font-variant-numeric: tabular-nums; }
-#root .ln-start-cancel { height: 40px; flex: none; padding: 0 16px; border: 1px solid var(--line-strong); border-radius: 11px; background: none; color: var(--ink-soft); font: inherit; font-size: 13.5px; font-weight: 600; cursor: pointer; }
-#root .ln-start-cancel:hover { background: var(--surface-muted); color: var(--ink); }
 
 /* A thin strip at the foot of the card: the keys this lesson adds, your best, one tip. */
-.ln-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 20px; padding: 12px 24px; border-top: 1px solid var(--line); color: var(--ink-faint); font-size: 13px; }
-.ln-foot b { color: var(--ink-soft); font-weight: 600; }
-.ln-foot-keys { display: inline-flex; align-items: center; gap: 10px; }
-.ln-foot-caps { display: inline-flex; flex-wrap: wrap; gap: 5px; }
-.ln-foot-caps kbd { display: grid; min-width: 24px; height: 24px; padding: 0 6px; place-items: center; border: 1px solid color-mix(in srgb, var(--fill), transparent 50%); border-radius: 6px; background: none; color: var(--fill); font-family: var(--font-mono); font-size: 12px; font-weight: 600; }
-.ln-foot-meta { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 
-/* The keyboard sits under the card: neutral keys, gold only for the lesson's keys and the next key. */
-.ln-keyboard { margin-top: 22px; }
-#root .ln-keyboard .keyboard-guide { gap: 12px; padding: 0; border: 0; background: none; }
-#root .ln-keyboard .keyboard-guide-resting .keyboard-instruction, #root .ln-keyboard .hands { display: none; }
-#root .ln-keyboard .keyboard-instruction { display: flex; min-height: 34px; align-items: center; justify-content: center; gap: 9px; color: var(--ink-soft); font-size: 14px; }
-#root .ln-keyboard .keyboard-instruction kbd { display: inline-grid; min-width: 32px; height: 32px; place-items: center; padding: 0 8px; border: 0; border-radius: 8px; font-size: 15px; font-weight: 750; }
-#root .ln-keyboard .keyboard { max-width: 680px; gap: 8px; }
-.ln-keyboard .keyboard-row-group { display: flex; flex-direction: column; gap: 4px; }
-#root .ln-keyboard .keyboard-row { gap: 8px; }
-#root .ln-keyboard .keycap { flex: 0 1 46px; height: 46px; border: 1px solid var(--line-strong); border-bottom-width: 3px; border-radius: 10px; background: var(--surface-muted); box-shadow: none; color: var(--ink); font-size: 14px; font-weight: 650; opacity: 1; transform: none; transition: background .12s ease, border-color .12s ease, color .12s ease; }
-#root .ln-keyboard .keycap-dim { border-color: var(--line); background: var(--surface); color: color-mix(in srgb, var(--ink-faint), transparent 35%); }
-#root .ln-keyboard .keycap-lesson { border-color: color-mix(in srgb, var(--fill), transparent 45%); background: color-mix(in srgb, var(--fill), transparent 91%); color: var(--fill); }
-#root .ln-keyboard .keycap-next { border-color: var(--fill); background: var(--fill); color: var(--on-fill); }
-#root .ln-keyboard .keycap-space { flex: 0 1 300px; height: 40px; color: var(--ink-faint); font-size: 11px; font-weight: 500; }
-#root .ln-keyboard .keycap-space.keycap-next { color: var(--on-fill); font-weight: 650; }
-#root .ln-keyboard .keyboard-fingers { gap: 8px; }
-#root .ln-keyboard .keyboard-fingers span { flex: 0 1 46px; overflow: hidden; color: var(--ink-faint); font-size: 10.5px; text-align: center; white-space: nowrap; }
-/* gold text is too faint on the light theme */
-:root:not([data-theme='dark']) #root .ln-keyboard .keycap-lesson, :root:not([data-theme='dark']) .ln-foot-caps kbd { color: #8a6700; }
-@media (max-height: 820px) and (min-width: 901px) {
-  #root .ln-keyboard .keycap { height: 40px; }
-  #root .ln-keyboard .keycap-space { height: 34px; }
-  .ln-keyboard { margin-top: 16px; }
-}
-@media (max-width: 700px) {
-  .ln-start { gap: 12px; padding: 10px 10px 10px 14px; }
-  .ln-start-sep, .ln-start-copy span { display: none; }
-  .ln-foot { padding-inline: 16px; }
-  #root .ln-keyboard .keyboard-row, #root .ln-keyboard .keyboard-fingers { gap: 4px; }
-  #root .ln-keyboard .keycap { height: 36px; font-size: 12px; }
-  #root .ln-keyboard .keyboard-fingers { display: none; }
-}
 /* "Sign in" stays on one line in a crowded phone top bar */
 #root .topbar-signin { flex: none; white-space: nowrap; }
 
 /* ---------- Learn to type: lesson heading ---------- */
 /* Stage, a segment per lesson in the stage, and the place in it; shown at every screen height. */
 #root .studio-content .practice-heading .ln-eyebrow { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin: 0 0 8px; color: var(--ink-faint); font-size: 12.5px; font-weight: 600; letter-spacing: .01em; }
-.ln-steps { display: inline-flex; gap: 4px; }
-.ln-steps i { width: 20px; height: 4px; border-radius: 99px; background: var(--surface-strong); }
-.ln-steps i.ln-step-done { background: var(--ink-faint); }
-.ln-steps i.ln-step-now { background: var(--fill); }
-#root .studio-content:has(.ln-nav) .practice-heading h1 { margin: 0; font-size: 30px; letter-spacing: -.03em; line-height: 1.1; }
-#root .studio-content:has(.ln-nav) .practice-heading { align-items: flex-end; }
-/* Two controls of one height: the lesson pager in a single frame, and the run length with its icon. */
-#root .ln-tools { gap: 8px; }
-#root .ln-nav { height: 38px; gap: 0; padding: 0 3px; border: 1px solid var(--line); border-radius: 11px; }
-#root .ln-nav span { min-width: 62px; color: var(--ink-faint); font-size: 13px; text-align: center; }
-#root .ln-nav span b { color: var(--ink); font-weight: 650; }
-#root .ln-nav button { width: 30px; height: 30px; border-radius: 8px; }
-#root .ln-settings summary { height: 38px; gap: 8px; padding: 0 12px; border-radius: 11px; font-weight: 550; }
+#root .studio-content:has(.ln-eyebrow) .practice-heading h1 { margin: 0; font-size: 30px; letter-spacing: -.03em; line-height: 1.1; }
+#root .studio-content:has(.ln-eyebrow) .practice-heading { align-items: flex-end; }
 #root .ln-settings summary svg:first-child { color: var(--ink-faint); }
-#root .ln-settings summary:hover, #root .ln-settings[open] summary { border-color: var(--line-strong); background: var(--surface-muted); }
 
 /* ---------- Race lobby: record + how races work (two colours) ---------- */
 /* the ring is gold on a grey track, nothing else */
@@ -2958,19 +2775,9 @@ strong, .metric-value { font-weight: 600; }
 }
 /* Learn to type on phones: start panel stacks, text is phone-sized, nothing wraps awkwardly */
 @media (max-width: 700px) {
-  #root .practice-board-learning:not(.practice-board-modes) .typing-window, #root .practice-board-learning:not(.practice-board-modes) .typing-copy { font-size: 20px; }
-  #root .practice-board-learning:not(.practice-board-modes) .typing-stage { padding: 22px 18px 20px; }
   /* on a phone the panel sits under the text instead of covering it */
-  .ln-start { position: static; width: 100%; max-width: none; height: auto; flex-direction: column; align-items: stretch; gap: 10px; margin: 16px 0 0; padding: 14px; text-align: center; }
-  .ln-start-copy { align-items: center; }
-  .ln-start-copy strong { white-space: normal; }
-  #root .ln-start-go, #root .ln-start-cancel { justify-content: center; width: 100%; }
-  .ln-start-count { margin: 0 auto; }
-  .ln-foot-meta > span[aria-hidden='true'] { display: none; }
-  .ln-foot-meta { flex-direction: column; align-items: flex-start; gap: 4px; }
   #root .ln-settings summary { white-space: nowrap; }
   #root .ln-tools { flex-wrap: nowrap; }
-  #root .ln-nav span { min-width: 52px; }
 }
 
 /* Replay of the latest speed test: inside the result screen, and on its own above Recent runs. */
@@ -3432,6 +3239,91 @@ strong, .metric-value { font-weight: 600; }
   .rx-start-car::after { left: 68px; }
 }
 
-/* ---------- speed test, daily challenge, race and leaderboard share the same left and right edges ---------- */
-#root .studio-content:is(.studio-content-modes, :has(.dr-page, .lobby, .rx, .lbt)) { width: 100%; max-width: 1048px; margin-inline: auto; padding-inline: 24px; }
-@media (max-width: 720px) { #root .studio-content:is(.studio-content-modes, :has(.dr-page, .lobby, .rx, .lbt)) { padding-inline: 12px; } }
+/* ---------- speed test, lessons, daily challenge, race and leaderboard share the same left and right edges ---------- */
+#root .studio-content:is(.studio-content-modes, :has(.dr-page, .lobby, .rx, .lbt, .ln-eyebrow)) { width: 100%; max-width: 1048px; margin-inline: auto; padding-inline: 24px; }
+@media (max-width: 720px) { #root .studio-content:is(.studio-content-modes, :has(.dr-page, .lobby, .rx, .lbt, .ln-eyebrow)) { padding-inline: 12px; } }
+
+/* ---------- Learn to type: open text, one action row, keyboard and hands ---------- */
+#root .studio-content .practice-heading .ln-eyebrow { font-size: 14px; font-weight: 500; letter-spacing: 0; text-transform: none; }
+.ln-steps { display: inline-flex; gap: 5px; }
+.ln-steps i { width: 30px; height: 5px; border-radius: 3px; background: var(--surface-strong); }
+.ln-steps .ln-step-done { background: var(--ink-faint); }
+.ln-steps .ln-step-now { background: var(--fill); }
+#root .studio-content:has(.ln-eyebrow) .practice-heading h1 { font-size: 34px; }
+#root .ln-tools { min-height: 38px; gap: 22px; }
+#root .ln-settings summary { height: 38px; padding: 0; border: 0; background: none; color: var(--ink-soft); font-size: 14.5px; font-weight: 500; }
+#root .ln-settings summary:hover, #root .ln-settings[open] summary { background: none; color: var(--ink); }
+.ln-nav { display: flex; align-items: center; gap: 14px; }
+.ln-nav button, .ln-icon { display: inline-flex; min-height: 38px; align-items: center; justify-content: center; gap: 8px; padding: 0; border: 0; background: none; color: var(--ink-soft); font: inherit; font-size: 14.5px; font-weight: 500; white-space: nowrap; cursor: pointer; }
+.ln-nav button:hover, .ln-icon:hover { color: var(--ink); }
+.ln-nav .ln-icon, .ln-icon { min-width: 28px; }
+.ln-now p { margin: 0; color: var(--ink-faint); font-size: 14px; }
+.ln-now b { color: var(--ink); font-family: var(--font-mono); font-size: 24px; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; }
+
+#root .practice-board-learning:not(.practice-board-modes, .practice-board-done) { overflow: visible; border: 0; border-top: 1px solid var(--line); border-radius: 0; background: none; box-shadow: none; }
+#root .practice-board-learning:not(.practice-board-modes) .typing-stage { min-height: 0; padding: 20px 0 0; background: none; box-shadow: none; text-align: left; cursor: text; }
+#root .practice-board-learning:not(.practice-board-modes) .stage-prompt, #root .practice-board-learning:not(.practice-board-modes, .practice-board-done) .board-progress { display: none; }
+#root .practice-board-learning:not(.practice-board-modes) :is(.typing-window, .typing-copy) { font-size: 24px; line-height: 1.75; }
+#root .practice-board-learning:not(.practice-board-modes) .typing-copy { opacity: 1; }
+#root .practice-board-learning:not(.practice-board-modes) .typing-window {
+  --lit: calc((var(--typing-line) + 1) * 1.75em);
+  --next: calc((var(--typing-line) + 2) * 1.75em);
+  height: calc(3 * 1.75em);
+  -webkit-mask-image: linear-gradient(#000 var(--lit), rgb(0 0 0 / .56) var(--lit) var(--next), rgb(0 0 0 / .36) var(--next));
+  mask-image: linear-gradient(#000 var(--lit), rgb(0 0 0 / .56) var(--lit) var(--next), rgb(0 0 0 / .36) var(--next));
+}
+#root .practice-board-learning:not(.practice-board-modes) .character:not(.character-correct, .character-wrong) { color: color-mix(in srgb, var(--ink), transparent 38%); }
+
+.ln-act { display: flex; min-height: 48px; align-items: center; gap: 12px 24px; margin-top: 18px; }
+#root .ln-act p { margin: 0; color: var(--ink-faint); font-size: 14.5px; line-height: 1.5; }
+#root .ln-act p :is(b, strong) { color: var(--ink); font-weight: 600; }
+#root .ln-act .kg-say { width: 100%; font-size: 18px; text-align: center; }
+#root .ln-act .kg-say b { display: inline-block; min-width: 1ch; color: var(--teal); font-weight: 700; }
+#root .ln-go { display: inline-flex; height: 48px; flex: none; align-items: center; gap: 12px; padding: 0 22px; border: 0; border-radius: 12px; background: var(--fill); color: var(--on-fill); font: inherit; font-size: 15.5px; font-weight: 650; cursor: pointer; }
+#root .ln-go:hover { filter: brightness(1.05); }
+.ln-go kbd { padding: 3px 8px; border-radius: 6px; background: rgb(0 0 0 / 14%); color: inherit; font-family: var(--font-mono); font-size: 12px; font-weight: 600; }
+.ln-count { min-width: 26px; color: var(--teal); font-family: var(--font-mono); font-size: 34px; font-weight: 700; line-height: 1; }
+.ln-cancel { height: 40px; padding: 0; border: 0; background: none; color: var(--ink-soft); font: inherit; font-size: 14.5px; font-weight: 600; cursor: pointer; }
+.ln-cancel:hover { color: var(--ink); }
+
+/* every size follows from --u, the space one key takes */
+.kg { --max: 54px; --hand: 176px; display: flex; flex-direction: column; align-items: center; gap: 18px; margin-top: 28px; container-type: inline-size; }
+.kg-board { --u: min(var(--max), calc(100cqw / var(--cols))); --gap: calc(var(--u) * .15); display: flex; width: calc(var(--u) * var(--cols) - var(--gap)); flex-direction: column; gap: var(--gap); }
+.kg-row { display: flex; gap: var(--gap); margin-left: calc(var(--u) * var(--shift)); }
+.kg-key { position: relative; display: grid; width: calc(var(--u) - var(--gap)); height: calc(var(--u) - var(--gap)); box-sizing: border-box; flex: none; place-items: center; border: 1.5px solid var(--line); border-radius: calc(var(--u) * .2); color: var(--ink-faint); font-size: max(11px, calc(var(--u) * .3)); font-weight: 600; transition: background .08s ease, border-color .08s ease, color .08s ease; }
+.kg-key:not(.kg-use, .kg-new, .kg-next, .kg-space) { opacity: .75; }
+.kg-use { border-color: var(--line-strong); background: var(--surface-muted); color: var(--ink); }
+.kg-new { border-color: color-mix(in srgb, var(--fill), transparent 50%); background: color-mix(in srgb, var(--fill), transparent 92%); color: var(--teal); }
+.kg-next { border-color: var(--fill); background: var(--fill); color: var(--on-fill); }
+.kg-bump::after { position: absolute; bottom: 14%; width: 28%; height: 2px; border-radius: 2px; background: currentColor; content: ''; }
+.kg-space { width: calc(var(--u) * 5.5 - var(--gap)); height: calc(var(--u) * .7); border-color: var(--line-strong); font-size: 13px; font-weight: 500; }
+.kg-hands { display: flex; gap: calc(var(--hand) * .34); }
+.kg-hands svg { width: var(--hand); height: auto; }
+.kg-hands :is(rect, path) { fill: var(--surface-strong); transition: fill .08s ease; }
+.kg-hands text { fill: var(--ink-soft); font-size: 13px; font-weight: 700; text-anchor: middle; }
+.kg-soon rect { fill: color-mix(in srgb, var(--fill), var(--surface) 72%); }
+.kg-soon text { fill: var(--teal); }
+.kg-hands .kg-lit, .kg-hands .kg-lit rect { fill: var(--fill); }
+.kg-hands .kg-lit text { fill: var(--on-fill); }
+/* laptops: the hands have to fit on the screen with the text */
+@media (max-height: 900px) { .kg { --max: 48px; --hand: 138px; gap: 14px; margin-top: 18px; } }
+@media (max-height: 760px) { .kg { --max: 42px; --hand: 104px; gap: 10px; margin-top: 10px; } }
+@media (max-width: 720px) {
+  #root .studio-content:has(.ln-eyebrow) .practice-heading h1 { font-size: 28px; }
+  #root .ln-tools { width: 100%; justify-content: space-between; margin: 0; }
+  .ln-steps i { width: 20px; }
+  #root .practice-board-learning:not(.practice-board-modes) :is(.typing-window, .typing-copy) { font-size: 20px; }
+  .kg { --hand: 120px; }
+}
+@media (max-width: 480px) {
+  .ln-act:has(.ln-go) { flex-direction: column; align-items: stretch; }
+  /* as tall as the Start button and its line, so the keyboard stays put when typing begins */
+  .ln-act { min-height: 82px; }
+  .ln-steps i { width: 16px; }
+  #root .studio-content .practice-heading .ln-eyebrow { gap: 6px 9px; font-size: 13px; }
+  #root .ln-go { justify-content: center; }
+  #root .ln-act p { text-align: center; }
+  #root .ln-act .kg-say { font-size: 16px; }
+}
+@media (pointer: coarse) { .ln-go kbd { display: none; } }
+@media (prefers-reduced-motion: reduce) { .kg-key, .kg-hands * { transition: none; } }

@@ -1,69 +1,75 @@
-import { getKeyHint, keyboardRows } from './fingers';
+import type { CSSProperties } from 'react';
+import { getKeyHint, keyboardRows, type Hand } from './fingers';
 
-const leftFingers = ['little finger', 'ring finger', 'middle finger', 'index finger', 'thumb'];
-const rightFingers = [...leftFingers].reverse();
-const fingerClass = (finger: string) => `f-${finger.split(' ')[0]}`;
+const HOME = 'asdfjkl;';
+/** Little finger to index finger, as they lie on the home row. */
+const homeKeys: Record<Hand, string> = { left: 'asdf', right: ';lkj' };
+const fingerNames = ['little finger', 'ring finger', 'middle finger', 'index finger'];
+const fingerLengths = [74, 100, 114, 102];
+/** How far each row sits to the right of the number row, in keys, as on a real keyboard. */
+const rowShift = [0, 0.5, 0.75, 1.25];
 
-// Under the home row: which finger rests on each key. G, H and ' are reached, not rested on, so they stay blank.
-const homeFingers: Record<string, string> = { a: 'little', s: 'ring', d: 'middle', f: 'index', j: 'index', k: 'middle', l: 'ring', ';': 'little' };
+/** Which key comes next and which finger presses it, in words. */
+export function KeyInstruction({ character }: { character: string }) {
+  const hint = getKeyHint(character);
+  if (!hint) return <p className="kg-say">Great work, you reached the end.</p>;
+  return (
+    <p className="kg-say">
+      Press <b>{character === ' ' ? 'Space' : character.toUpperCase()}</b> with your <strong>{hint.hand ? `${hint.hand} ${hint.finger}` : hint.finger}</strong>
+      {hint.shift && <> while holding <strong>Shift</strong></>}
+    </p>
+  );
+}
 
-export default function KeyboardGuide({ character, showNumbers, lessonKeys, newKeys, fingerLabels, resting }: {
+export default function KeyboardGuide({ character, showNumbers, lessonKeys, newKeys, resting }: {
   character: string;
   showNumbers: boolean;
-  /** Keys this lesson practises; the others are faded. Leave out to show every key normally. */
-  lessonKeys?: Set<string>;
-  /** The keys a lesson introduces, picked out in the accent colour. */
+  /** Keys this lesson practises; the others are faded. */
+  lessonKeys: Set<string>;
+  /** The keys a lesson introduces, picked out in gold before the start. */
   newKeys?: Set<string>;
-  /** Name the finger under each home-row key. */
-  fingerLabels?: boolean;
   /** Before the start: show where the hands rest instead of the next key. */
-  resting?: boolean;
+  resting: boolean;
 }) {
   const hint = resting ? null : getKeyHint(character);
-  const keyName = character === ' ' ? 'Space' : character.toUpperCase();
-  const rows = showNumbers ? keyboardRows : keyboardRows.slice(1);
+  const firstRow = showNumbers ? 0 : 1;
+  const isNew = (key: string) => resting && Boolean(newKeys?.has(key));
+  const newFingers = new Set(resting ? Array.from(newKeys ?? []).map((key) => { const at = getKeyHint(key); return `${at?.hand} ${at?.finger}`; }) : []);
 
   return (
-    <div className={`keyboard-guide ${resting ? 'keyboard-guide-resting' : ''}`}>
-      <p className="keyboard-instruction" aria-live="polite">
-        {resting
-          ? <span>Rest your fingers on <b>A S D F</b> and <b>J K L ;</b>. Feel for the bumps on F and J.</span>
-          : hint
-          ? <><span>Press</span><kbd className={fingerClass(hint.finger)}>{keyName}</kbd><span>with your <strong>{hint.hand ? `${hint.hand} ${hint.finger}` : hint.finger}</strong>{hint.shift && <> while holding <strong>Shift</strong></>}</span></>
-          : 'Great work, you reached the end.'}
-      </p>
-      <div className="keyboard" aria-hidden="true">
-        {rows.map((row) => (
-          <div className="keyboard-row-group" key={row}>
-            <div className={`keyboard-row keyboard-row-${keyboardRows.indexOf(row)}`}>
-              {Array.from(row).map((key) => {
-                const finger = getKeyHint(key)?.finger ?? 'thumb';
-                const dimmed = resting ? !'asdfjkl;'.includes(key) && !newKeys?.has(key) : lessonKeys && !lessonKeys.has(key) && hint?.key !== key;
+    <div className="kg" aria-hidden="true">
+      <div className="kg-board" style={{ '--cols': 11.75 - rowShift[firstRow] } as CSSProperties}>
+        {keyboardRows.slice(firstRow).map((row, index) => (
+          <div className="kg-row" key={row} style={{ '--shift': rowShift[index + firstRow] - rowShift[firstRow] } as CSSProperties}>
+            {Array.from(row).map((key) => {
+              const inUse = resting ? HOME.includes(key) : lessonKeys.has(key);
+              return <span key={key} className={`kg-key${hint?.key === key ? ' kg-next' : isNew(key) ? ' kg-new' : inUse ? ' kg-use' : ''}${key === 'f' || key === 'j' ? ' kg-bump' : ''}`}>{key.toUpperCase()}</span>;
+            })}
+          </div>
+        ))}
+        <div className="kg-row" style={{ '--shift': 3.25 - rowShift[firstRow] } as CSSProperties}><span className={`kg-key kg-space${hint?.key === ' ' ? ' kg-next' : ''}`}>space</span></div>
+      </div>
+      <div className="kg-hands">
+        {(['left', 'right'] as const).map((hand) => {
+          // The right hand is the left one mirrored; the letters must not be, so each x is flipped by hand.
+          const x = (left: number, width: number) => (hand === 'left' ? left : 176 - left - width);
+          const thumbTurn = `rotate(${hand === 'left' ? 38 : -38} ${x(122, 30) + 15} 151)`;
+          return (
+            <svg viewBox="0 0 176 200" key={hand}>
+              <rect className={hint?.finger === 'thumb' ? 'kg-lit' : ''} x={x(122, 30)} y="112" width="30" height="78" rx="15" transform={thumbTurn} />
+              {fingerNames.map((finger, index) => {
+                const lit = hint?.hand === hand && hint.finger === finger;
                 return (
-                  <span key={key} className={`keycap ${fingerClass(finger)}${hint?.key === key ? ' keycap-next' : ''}${dimmed ? ' keycap-dim' : ''}${newKeys?.has(key) ? ' keycap-lesson' : ''}${key === 'f' || key === 'j' ? ' keycap-bump' : ''}`}>{key.toUpperCase()}</span>
+                  <g key={finger} className={lit ? 'kg-lit' : newFingers.has(`${hand} ${finger}`) ? 'kg-soon' : ''}>
+                    <rect x={x(index * 34, 30)} y={114 - fingerLengths[index]} width="30" height={fingerLengths[index] + 34} rx="15" />
+                    <text x={x(index * 34, 30) + 15} y={114 - fingerLengths[index] + 21}>{(lit ? hint.key : homeKeys[hand][index]).toUpperCase()}</text>
+                  </g>
                 );
               })}
-            </div>
-            {fingerLabels && row === keyboardRows[2] && (
-              <div className="keyboard-row keyboard-fingers">
-                {Array.from(row).map((key) => <span key={key}>{homeFingers[key] ?? ''}</span>)}
-              </div>
-            )}
-          </div>
-        ))}
-        <div className="keyboard-row"><span className={`keycap keycap-space f-thumb${hint?.key === ' ' ? ' keycap-next' : ''}`}>space</span></div>
-      </div>
-      <div className="hands" aria-hidden="true">
-        {([['left', leftFingers], ['right', rightFingers]] as const).map(([hand, fingers]) => (
-          <div className="hand-block" key={hand}>
-            <div className="hand">
-              {fingers.map((finger) => (
-                <i key={finger} className={`finger ${fingerClass(finger)} finger-${finger.split(' ')[0]}${hint?.finger === finger && (hint.hand === hand || hint.hand === null) ? ' finger-active' : ''}`} />
-              ))}
-            </div>
-            <small>{hand} hand</small>
-          </div>
-        ))}
+              <path d={`M${x(0, 132) + 10} 122h112a10 10 0 0 1 10 10v24a40 40 0 0 1-40 40h-52a40 40 0 0 1-40-40v-24a10 10 0 0 1 10-10Z`} />
+            </svg>
+          );
+        })}
       </div>
     </div>
   );
