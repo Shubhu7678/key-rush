@@ -55,14 +55,20 @@ export default function StartTest({ user, token }: { user: Account | null; token
     <main className="start-screen">
       <header>
         <Link to="/" className="start-brand"><Logo size={34} /> KeyRush</Link>
-        <button type="button" className="start-skip" onClick={() => navigate('/')}>Skip for now</button>
+        <div className="start-links">
+          <button type="button" className="start-skip" onClick={() => navigate('/')}>Skip for now</button>
+          {/* A new browser opens here, also for someone who already has an account. */}
+          {user
+            ? <span className="start-user" title={`Signed in as ${user.name}`}><i aria-hidden="true">{user.name.trim().charAt(0).toUpperCase()}</i><b><span className="visually-hidden">Signed in as </span>{user.name}</b></span>
+            : !running && <Link to="/login" className="start-signin">Sign in</Link>}
+        </div>
       </header>
 
       {!running && !result && (
         <section className="start-card start-intro">
           <span className="start-icon"><Zap size={26} fill="currentColor" /></span>
           <h1>How fast do you type?</h1>
-          <p>Take a 30-second test. We’ll show your level and the next speed to aim for. No sign-up needed.</p>
+          <p>Take a 30-second test. We’ll show your level and the next speed to aim for.{!user && ' No sign-up needed.'}</p>
           <button className="primary-button start-go" onClick={() => setRunning(true)} autoFocus>Start the test <ArrowRight size={17} /></button>
         </section>
       )}

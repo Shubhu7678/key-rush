@@ -11,6 +11,7 @@ import sessionRoutes from './routes/sessions.js';
 import challengeRoutes from './routes/challenges.js';
 import publicRoutes from './routes/public.js';
 import adminRoutes from './routes/admin.js';
+import inviteRoutes from './routes/invites.js';
 import presenceRoutes from './routes/presence.js';
 import dailyRoutes from './routes/daily.js';
 import leagueRoutes from './routes/leagues.js';
@@ -78,17 +79,24 @@ app.use('/api/races', memoryLimit(3000, 1));
 
 // Tighter limits where a request is costly or worth guessing at.
 app.post('/api/auth/login', rateLimit('login', 10, 15), rateLimit('login-email', 20, 60, byEmail));
+app.post('/api/auth/forgot', rateLimit('forgot', 10, 15), rateLimit('forgot-email', 3, 60, byEmail));
+app.post('/api/auth/reset', rateLimit('reset', 10, 15));
 app.post('/api/auth/google', rateLimit('google', 20, 15));
 app.patch('/api/auth/me', rateLimit('profile', 20, 10));
 app.post('/api/sessions/import', rateLimit('import', 10, 60));
 app.get('/api/public/*', rateLimit('public', 120, 5));
 app.post('/api/races/join', rateLimit('race-join', 30, 5));
-app.post('/api/auth/signup', rateLimit('signup', 5, 60));
+app.post('/api/auth/signup', rateLimit('signup', 10, 60), rateLimit('signup-email', 5, 60, byEmail));
+app.post('/api/auth/signup/verify', rateLimit('signup-verify', 30, 15));
+app.post('/api/auth/signup/resend', rateLimit('signup-resend', 10, 60));
 app.post('/api/sessions', rateLimit('sessions', 120, 10));
 app.post(['/api/challenges', '/api/challenges/:code/result'], rateLimit('challenges', 60, 10));
 app.post('/api/guests/runs', rateLimit('guests', 60, 10));
 
 app.post('/api/presence', rateLimit('presence', 600, 5));
+app.get('/api/presence', rateLimit('presence-list', 300, 5));
+app.post('/api/invites', rateLimit('invites', 20, 5));
+app.use('/api/invites', memoryLimit(600, 5));
 app.get('/api/daily', rateLimit('daily', 300, 5));
 
 app.use('/api/auth', authRoutes);
@@ -98,6 +106,7 @@ app.use('/api/challenges', challengeRoutes);
 app.use('/api/public', publicRoutes);
 app.use('/api/admin', adminRoutes);
 app.use('/api/presence', presenceRoutes);
+app.use('/api/invites', inviteRoutes);
 app.use('/api/daily', dailyRoutes);
 app.use('/api/leagues', leagueRoutes);
 app.use('/api/guests', guestRoutes);

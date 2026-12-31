@@ -2,6 +2,7 @@ import mongoose from 'mongoose';
 import { PracticeSession } from '../models/PracticeSession.js';
 import { Setting, Totals } from '../models/Totals.js';
 import { addRun, emptyTotals, totalsFrom, type Run, type TotalsData } from './totals.js';
+import { startTypingDays } from './typingTime.js';
 
 export const KEPT_RUNS = 10;
 export const TRIM_SETTING = 'trim-runs';
@@ -22,6 +23,11 @@ export async function totalsFor(userId: Id): Promise<TotalsData> {
   if (!data.runs) return data;
   await Totals.updateOne({ userId }, { $setOnInsert: { data, version: 0 } }, { upsert: true });
   return (await load(userId))!.data;
+}
+
+/** The player's typing days. Totals from before these were kept get them worked out from what is still saved. */
+export async function typingDays(userId: Id, data: TotalsData) {
+  return data.typing ?? startTypingDays(data, await runsOf(userId));
 }
 
 /** Builds totals for anyone who has runs but none yet, so shared tables never leave a player out. */
@@ -46,6 +52,7 @@ export async function countRun(userId: Id, saved: Run) {
     if (!found) await totalsFor(userId);
     const current = found ?? (await load(userId)) ?? { data: emptyTotals(), version: 0 };
     const latest = await PracticeSession.find({ userId }).sort({ createdAt: -1 }).limit(KEPT_RUNS).lean() as unknown as Run[];
+    current.data.typing = await typingDays(userId, current.data);
     let changed = false;
     for (const run of [...latest].reverse()) changed = addRun(current.data, run) || changed;
     changed = addRun(current.data, saved) || changed;

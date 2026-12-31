@@ -1,19 +1,13 @@
-import { useCallback, useEffect, useState } from 'react';
-import { Activity, ArrowRight, ChartColumn, Download, Ghost, LayoutDashboard, RotateCcw, Search, ShieldCheck, TrendingDown, TrendingUp, Users } from 'lucide-react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { Activity, ChartColumn, Download, Ghost, LayoutDashboard, RotateCcw, Search, ShieldCheck, Users } from 'lucide-react';
 import { Link, useLocation } from 'react-router-dom';
 import { getAdminOverview, type Account, type AdminOverview } from './api';
 import { countryFlag, countryName } from './countries';
 import { clientId } from './usePresence';
+import { timeAgo } from './visits';
+import VisitList, { RecentVisits } from './VisitList';
 import { PageSkeleton } from './Loading';
 
-const LOG_NAMES: Record<string, string> = { signup: 'Sign-up', login: 'Sign-in', run: 'Run', challenge: 'Challenge' };
-function timeAgo(value: string) {
-  const seconds = Math.max(0, Math.round((Date.now() - new Date(value).getTime()) / 1000));
-  if (seconds < 60) return 'just now';
-  if (seconds < 3600) return `${Math.floor(seconds / 60)}m ago`;
-  if (seconds < 86400) return `${Math.floor(seconds / 3600)}h ago`;
-  return new Date(value).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
-}
 const SECTIONS = [
   { id: 'overview', label: 'Overview', icon: LayoutDashboard },
   { id: 'insights', label: 'Insights', icon: ChartColumn },
@@ -28,37 +22,18 @@ const percent = (part: number, whole: number) => (whole ? Math.round(part / whol
 const shortDate = (value: string) => new Date(value).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
 const MODE_NAMES: Record<string, string> = { time: 'Time test', words: 'Word test', quote: 'Quote test', lesson: 'Lessons', daily: 'Daily challenge', race: 'Races' };
 
-/** This week against the week before, from the daily series. */
-function Trend({ series }: { series: number[] }) {
-  const sum = (values: number[]) => values.reduce((total, value) => total + value, 0);
-  const current = sum(series.slice(-7));
-  const previous = sum(series.slice(-14, -7));
-  if (current === previous) return <span className="ad-trend">No change vs last week</span>;
-  if (!previous) return <span className="ad-trend ad-trend-up"><TrendingUp size={13} /> New this week</span>;
-  const change = Math.round((current - previous) / previous * 100);
+function Stat({ label, value, note, live }: { label: string; value: string; note: string; live?: boolean }) {
   return (
-    <span className={`ad-trend ${change >= 0 ? 'ad-trend-up' : 'ad-trend-down'}`}>
-      {change >= 0 ? <TrendingUp size={13} /> : <TrendingDown size={13} />} {change > 0 ? '+' : ''}{change}% vs last week
-    </span>
-  );
-}
-
-function Spark({ series }: { series: number[] }) {
-  const values = series.slice(-14);
-  const max = Math.max(1, ...values);
-  return <span className="ad-spark" aria-hidden="true">{values.map((value, index) => <i key={index} style={{ height: `${Math.max(8, value / max * 100)}%` }} className={value ? '' : 'ad-spark-zero'} />)}</span>;
-}
-
-function Stat({ label, value, note, series, live }: { label: string; value: string; note: string; series?: number[]; live?: boolean }) {
-  return (
-    <div className="ad-stat">
-      <span className="ad-stat-label">{live && <i className="ad-live" aria-hidden="true" />}{label}</span>
-      <div className="ad-stat-main"><strong>{value}</strong>{series && <Spark series={series} />}</div>
-      <span className="ad-stat-note">{note}</span>
-      {series && <Trend series={series} />}
+    <div>
+      <dt>{live && <i className="ad-live" aria-hidden="true" />}{label}</dt>
+      <dd>{value}</dd>
+      <small>{note}</small>
     </div>
   );
 }
+
+const average = (values: number[]) => (values.length ? Math.round(values.reduce((total, value) => total + value, 0) / values.length) : 0);
+const plural = (value: number, one: string, many = `${one}s`) => `${number(value)} ${value === 1 ? one : many}`;
 
 const METRICS = [
   { id: 'runs', label: 'Runs' },
@@ -71,44 +46,34 @@ function TrendChart({ daily }: { daily: AdminOverview['daily'] }) {
   const [metric, setMetric] = useState<(typeof METRICS)[number]['id']>('runs');
   const [active, setActive] = useState<number | null>(null);
   const label = METRICS.find((item) => item.id === metric)!.label;
-  const max = Math.max(2, ...daily.map((day) => day[metric]));
+  // A new site has empty weeks at the start: begin at the first day with anything on it, but show at least two weeks.
+  const first = daily.findIndex((day) => day.runs + day.activeUsers + day.signups > 0);
+  const days = daily.slice(Math.min(first < 0 ? daily.length : first, daily.length - 14));
+  const max = Math.max(2, ...days.map((day) => day[metric]));
   const top = max % 2 ? max + 1 : max;
-  const shown = active === null ? null : daily[active];
+  const shown = active === null ? null : days[active];
+  const step = Math.ceil(days.length / 5);
   return (
-    <section className="pg-card ad-trend-card" aria-label={`${label} over the last 30 days`}>
+    <section className="pg-card ad-trend-card" aria-label={`${label} over the last ${days.length} days`}>
       <div className="pg-card-head">
-        <h2>Last 30 days <small>{shown ? `${shortDate(shown.date)}: ${number(shown[metric])} ${label.toLowerCase()}` : metric === 'activeUsers' ? 'players per day' : `${number(daily.reduce((total, day) => total + day[metric], 0))} ${label.toLowerCase()}`}</small></h2>
-        <div className="ad-switch" role="group" aria-label="Chart metric">
-          {METRICS.map((item) => <button type="button" key={item.id} className={metric === item.id ? 'ad-switch-on' : ''} aria-pressed={metric === item.id} onClick={() => setMetric(item.id)}>{item.label}</button>)}
+        <h2>Last {days.length} days <small>{shown ? `${shortDate(shown.date)}: ${number(shown[metric])} ${label.toLowerCase()}` : metric === 'activeUsers' ? 'players per day' : `${number(days.reduce((total, day) => total + day[metric], 0))} ${label.toLowerCase()}`}</small></h2>
+        <div className="ad-tabs" role="group" aria-label="Chart metric">
+          {METRICS.map((item) => <button type="button" key={item.id} aria-pressed={metric === item.id} onClick={() => setMetric(item.id)}>{item.label}</button>)}
         </div>
       </div>
       <div className="ad-chart">
         <div className="ad-chart-y" aria-hidden="true"><span>{number(top)}</span><span>{number(top / 2)}</span><span>0</span></div>
         <div className="ad-chart-plot" onMouseLeave={() => setActive(null)}>
-          {daily.map((day, index) => (
-            <button key={day.date} type="button" className="ad-column" aria-label={`${shortDate(day.date)}: ${day[metric]} ${label.toLowerCase()}`} onMouseEnter={() => setActive(index)} onFocus={() => setActive(index)}>
+          {days.map((day, index) => (
+            <button key={day.date} type="button" className="ad-column" aria-label={`${shortDate(day.date)}: ${day[metric]} ${label.toLowerCase()}`} onMouseEnter={() => setActive(index)} onFocus={() => setActive(index)} onBlur={() => setActive(null)}>
               <span style={{ height: `${day[metric] / top * 100}%` }} />
+              {/* labels count back from today, so the last one always is today */}
+              {(days.length - 1 - index) % step === 0 && <small aria-hidden="true">{index === days.length - 1 ? 'Today' : shortDate(day.date)}</small>}
             </button>
           ))}
         </div>
       </div>
-      <div className="ad-chart-x">{[0, 7, 14, 21].map((index) => <span key={index}>{shortDate(daily[index].date)}</span>)}<span>Today</span></div>
     </section>
-  );
-}
-
-function LogList({ logs }: { logs: AdminOverview['logs'] }) {
-  if (!logs.length) return <p className="pg-muted">Nothing yet. Sign-ups, sign-ins, runs and challenges will appear here.</p>;
-  return (
-    <ol className="ad-logs">
-      {logs.map((log) => (
-        <li key={log.id}>
-          <span className={`ad-log-type ad-log-${log.type}`}>{LOG_NAMES[log.type] ?? log.type}</span>
-          <span className="ad-log-message" title={log.message}>{log.message}</span>
-          <time dateTime={log.at}>{timeAgo(log.at)}</time>
-        </li>
-      ))}
-    </ol>
   );
 }
 
@@ -143,7 +108,7 @@ function ownId() {
 
 const PAGE_NAMES: Record<string, string> = {
   '/': 'Speed test', '/start': 'First test', '/daily': 'Daily challenge', '/game-zone': 'Race', '/league': 'Weekly league', '/leaderboard': 'Leaderboard',
-  '/learn': 'Learn to type', '/stats': 'My progress', '/admin': 'Admin', '/login': 'Sign-in page', '/signup': 'Sign-up page',
+  '/learn': 'Learn to type', '/stats': 'My progress', '/admin': 'Admin', '/login': 'Sign-in page', '/signup': 'Sign-up page', '/forgot': 'Forgot password', '/reset': 'New password',
 };
 const pageName = (path: string) => PAGE_NAMES[path] ?? (path.startsWith('/u/') ? 'A profile' : path.startsWith('/challenge/') ? 'A challenge' : path);
 
@@ -153,27 +118,27 @@ function place({ country, city }: { country?: string | null; city?: string | nul
   return `${countryFlag(country)} ${city ? `${city}, ` : ''}${countryName(country)}`;
 }
 
-function OnlineList({ online }: { online: AdminOverview['online'] }) {
+function OnlineList({ online, limit = Infinity }: { online: AdminOverview['online']; limit?: number }) {
   if (!online.visitors) return null;
   const mine = ownId();
+  const hidden = online.visitors.length - limit;
   return (
     <section className="pg-card" aria-label="Who is online">
-      <div className="pg-card-head"><h2>Who’s online</h2><span>one per browser · refreshes every 30s</span></div>
+      <div className="pg-card-head"><h2>Who’s online</h2><span title="One row per browser">Updates every 30 seconds</span></div>
       {online.visitors.length === 0 ? <p className="pg-muted">Nobody right now.</p> : (
         <ul className="ad-online">
-          {online.visitors.map((visitor) => (
+          {online.visitors.slice(0, limit).map((visitor) => (
             <li key={`${visitor.id}-${visitor.since}`}>
-              <i className="ad-live" aria-hidden="true" />
-              <strong>{visitor.name ?? `Guest ${visitor.id}`}</strong>
-              {visitor.id === mine && <em>This browser</em>}
-              <small>{visitor.name ? 'Signed in' : 'Guest'}{visitor.since ? ` · since ${new Date(visitor.since).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}` : ''}</small>
-              {visitor.path && <small>On <b>{pageName(visitor.path)}</b></small>}
-              {(place(visitor) || visitor.device) && <small>{[place(visitor), [visitor.device, visitor.browser].filter(Boolean).join(' · ')].filter(Boolean).join(' · ')}</small>}
-              {!visitor.name && visitor.games !== undefined && <small>{visitor.games ? `${visitor.games} ${visitor.games === 1 ? 'game' : 'games'} · best ${Math.round(visitor.bestWpm ?? 0)} WPM` : 'No games finished yet'}</small>}
+              <span className="ad-online-who"><i className="ad-live" aria-hidden="true" /><b>{visitor.name ?? `Guest ${visitor.id}`}</b>{visitor.id === mine && <small>This browser</small>}</span>
+              <span>{visitor.path && <>On <b>{pageName(visitor.path)}</b></>}</span>
+              <span>{[place(visitor), [visitor.device, visitor.browser].filter(Boolean).join(', ')].filter(Boolean).join(' · ')}</span>
+              <span>{!visitor.name && (visitor.games ? `${plural(visitor.games, 'game')}, best ${Math.round(visitor.bestWpm ?? 0)} wpm` : 'No games yet')}</span>
+              <time dateTime={visitor.since ?? undefined}>{visitor.since && `Since ${new Date(visitor.since).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}`}</time>
             </li>
           ))}
         </ul>
       )}
+      {hidden > 0 && <p className="ad-more">And {number(hidden)} more</p>}
     </section>
   );
 }
@@ -191,15 +156,15 @@ function Guests({ guests, online }: { guests: AdminOverview['guests']; online: A
   const here = new Set(online.visitors?.filter((visitor) => !visitor.name).map((visitor) => visitor.id));
   return (
     <>
-      <dl className="ad-strip">
+      <dl className="ad-strip ad-strip-top">
         <div><dt>Guest games</dt><dd>{number(guests.runs)}</dd></div>
         <div><dt>Today</dt><dd>{number(guests.today)}</dd></div>
         <div><dt>Guest browsers</dt><dd>{number(guests.players)}</dd></div>
-        <div><dt>Average speed</dt><dd>{guests.averageWpm}<small>WPM</small></dd></div>
+        <div><dt>Average speed</dt><dd>{guests.averageWpm}<small>wpm</small></dd></div>
       </dl>
       <OnlineList online={online} />
       <section className="pg-card" aria-label="Latest guest games">
-        <div className="pg-card-head"><h2>Latest guest games</h2><span>newest 50 · kept for 90 days</span></div>
+        <div className="pg-card-head"><h2>Latest guest games</h2><span>Newest 50, kept for 90 days</span></div>
         <div className="ad-table-wrap">
           <table className="lb-table ad-guest-table">
             <thead><tr><th>Guest</th><th>Game</th><th>Speed</th><th>Accuracy</th><th>Played</th></tr></thead>
@@ -256,6 +221,13 @@ export default function AdminPage({ user, token }: { user: Account | null; token
   }, [token, user?.isAdmin]);
 
   useEffect(load, [load]);
+  // On a phone the tabs scroll sideways: bring the chosen one into view, without moving the page.
+  const menu = useRef<HTMLElement>(null);
+  const ready = data !== null;
+  useEffect(() => {
+    const tab = menu.current?.querySelector<HTMLElement>('[aria-current]');
+    if (menu.current && tab) menu.current.scrollLeft = tab.offsetLeft - menu.current.offsetLeft - 40;
+  }, [section, ready]);
   // Keep "online now" honest without pressing Refresh. A hidden tab doesn't need it.
   useEffect(() => {
     const timer = window.setInterval(() => { if (document.visibilityState === 'visible') load(); }, 30_000);
@@ -270,6 +242,8 @@ export default function AdminPage({ user, token }: { user: Account | null; token
   }
 
   const { users, runs, funnel, challenges, daily } = data;
+  // What a normal day looks like: the seven full days before today.
+  const usual = daily.slice(-8, -1);
   const term = search.trim().toLowerCase();
   const recent = data.recentUsers.filter((item) => !term || `${item.name} ${item.email} ${item.username ?? ''}`.toLowerCase().includes(term));
   const step = (label: string, value: number) => ({ label, value, detail: `${percent(value, funnel.signedUp)}%` });
@@ -278,47 +252,47 @@ export default function AdminPage({ user, token }: { user: Account | null; token
     <div className="game-zone pg ad-page">
       <header className="ad-header">
         <h1>Admin dashboard</h1>
-        <span title="Days are counted in UTC. User totals leave out guest games; see the Guests tab.">Updated {new Date(data.generatedAt).toLocaleTimeString()} · UTC days</span>
+        <span title="Days are counted in UTC. User totals leave out guest games; see the Guests tab.">Updated {new Date(data.generatedAt).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}</span>
         <button className="secondary-button compact-button" onClick={load} disabled={loading}><RotateCcw size={14} /> {loading ? 'Refreshing…' : 'Refresh'}</button>
       </header>
       {error && <p className="arena-error" role="alert">{error}</p>}
-      <div className="ad-layout">
-        <nav className="ad-menu" aria-label="Dashboard sections">
+        <nav ref={menu} className="ad-tabs ad-menu" aria-label="Dashboard sections">
           {SECTIONS.map(({ id, label, icon: Icon }) => (
-            <Link key={id} to={{ hash: id }} replace className={section === id ? 'ad-menu-on' : ''} aria-current={section === id ? 'page' : undefined}>
-              <Icon size={16} /> {label}
+            <Link key={id} to={{ hash: id }} replace aria-current={section === id ? 'page' : undefined}>
+              <Icon size={16} aria-hidden="true" /> {label}
               {id === 'users' && <small>{number(users.total)}</small>}
             </Link>
           ))}
         </nav>
         <div className="ad-content">
           {section === 'overview' && <>
-            <section className="ad-stats" aria-label="Key numbers">
-              <Stat live label="Online now" value={number(data.online.total)} note={`${number(data.online.signedIn)} signed in · ${number(data.online.guests)} guests`} />
-              <Stat label="Total users" value={number(users.total)} note={`+${users.newToday} today · +${users.newWeek} this week`} series={daily.map((day) => day.signups)} />
-              <Stat label="Active today" value={number(users.activeToday)} note="typed at least one run" series={daily.map((day) => day.activeUsers)} />
-              <Stat label="Runs completed" value={number(runs.total)} note={`${number(runs.today)} today${data.guests ? ` · ${number(data.guests.today)} more by guests` : ''}`} series={daily.map((day) => day.runs)} />
-            </section>
-
-            <dl className="ad-strip">
-              <div><dt>Active 7 days</dt><dd>{number(users.activeWeek)}<small>{percent(users.activeWeek, users.total)}%</small></dd></div>
-              <div><dt>Active 30 days</dt><dd>{number(users.activeMonth)}<small>{percent(users.activeMonth, users.total)}%</small></dd></div>
-              <div><dt>Time typed</dt><dd>{(runs.seconds / 3600).toFixed(1)}<small>hours</small></dd></div>
-              <div><dt>Average speed</dt><dd>{runs.averageWpm}<small>WPM</small></dd></div>
-              <div><dt>Accuracy</dt><dd>{runs.averageAccuracy}<small>%</small></dd></div>
-              <div><dt>Race results</dt><dd>{number(runs.races)}</dd></div>
-              <div><dt>Challenge links</dt><dd>{number(challenges.created)}<small>{number(challenges.plays)} plays</small></dd></div>
+            <dl className="ad-now" aria-label="Right now">
+              <Stat live label="Online now" value={number(data.online.total)} note={`${number(data.online.signedIn)} signed in, ${plural(data.online.guests, 'guest')}`} />
+              <Stat label="Players today" value={number(users.activeToday)} note={`About ${number(average(usual.map((day) => day.activeUsers)))} on a usual day`} />
+              <Stat label="Runs today" value={number(runs.today)} note={`About ${number(average(usual.map((day) => day.runs)))} on a usual day${data.guests?.today ? `, ${number(data.guests.today)} more by guests` : ''}`} />
+              <Stat label="New this week" value={number(users.newWeek)} note={`${plural(users.total, 'user')} in total`} />
             </dl>
-
-            <OnlineList online={data.online} />
 
             <div className="ad-split">
               <TrendChart daily={daily} />
-              <section className="pg-card ad-feed" aria-label="Recent activity">
-                <div className="pg-card-head"><h2>Recent activity</h2><Link to={{ hash: 'activity' }} replace className="lobby-record-link">View all <ArrowRight size={13} /></Link></div>
-                <LogList logs={data.logs.slice(0, 7)} />
-              </section>
+              <RecentVisits logs={data.logs} me={user.id} />
             </div>
+
+            <OnlineList online={data.online} limit={8} />
+
+            <section className="pg-card" aria-label="All time">
+              <div className="pg-card-head"><h2>All time</h2></div>
+              <dl className="ad-strip">
+                <div><dt>Runs</dt><dd>{number(runs.total)}</dd></div>
+                <div><dt>Time typed</dt><dd>{(runs.seconds / 3600).toFixed(1)}<small>hours</small></dd></div>
+                <div><dt>Average speed</dt><dd>{runs.averageWpm}<small>wpm</small></dd></div>
+                <div><dt>Accuracy</dt><dd>{runs.averageAccuracy}%</dd></div>
+                <div><dt>Races</dt><dd>{number(runs.races)}</dd></div>
+                <div><dt>Challenge links</dt><dd>{number(challenges.created)}<small>{plural(challenges.plays, 'play')}</small></dd></div>
+                <div><dt>Active in 7 days</dt><dd>{number(users.activeWeek)}<small>of {number(users.total)}</small></dd></div>
+                <div><dt>Active in 30 days</dt><dd>{number(users.activeMonth)}<small>of {number(users.total)}</small></dd></div>
+              </dl>
+            </section>
 
             <div className="ad-grid ad-grid-three">
               <Bars title="Do people stick?" note="of sign-ups" rows={[step('Signed up', funnel.signedUp), step('Finished 1 run', funnel.playedOnce), step('Finished 5 runs', funnel.playedFive), step('Returned later', funnel.cameBack)]} />
@@ -342,9 +316,9 @@ export default function AdminPage({ user, token }: { user: Account | null; token
           {section === 'users' && (
           <section className="pg-card" aria-label="Users">
             <div className="pg-card-head">
-              <div className="ad-switch" role="group" aria-label="Which users">
-                <button type="button" className={userList === 'newest' ? 'ad-switch-on' : ''} aria-pressed={userList === 'newest'} onClick={() => setUserList('newest')}>Newest</button>
-                <button type="button" className={userList === 'active' ? 'ad-switch-on' : ''} aria-pressed={userList === 'active'} onClick={() => setUserList('active')}>Most active</button>
+              <div className="ad-tabs" role="group" aria-label="Which users">
+                <button type="button" aria-pressed={userList === 'newest'} onClick={() => setUserList('newest')}>Newest</button>
+                <button type="button" aria-pressed={userList === 'active'} onClick={() => setUserList('active')}>Most active</button>
               </div>
               {userList === 'newest' && (
                 <div className="ad-tools">
@@ -395,13 +369,9 @@ export default function AdminPage({ user, token }: { user: Account | null; token
           )}
           {section === 'guests' && <Guests guests={data.guests} online={data.online} />}
           {section === 'activity' && (
-          <section className="pg-card" aria-label="Latest activity">
-            <div className="pg-card-head"><h2>Latest activity</h2><span>last 20 events, older ones are deleted</span></div>
-              <LogList logs={data.logs} />
-          </section>
+          <VisitList logs={data.logs} me={user.id} />
           )}
         </div>
-      </div>
     </div>
   );
 }

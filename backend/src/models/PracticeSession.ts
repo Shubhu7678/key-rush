@@ -25,6 +25,8 @@ const practiceSessionSchema = new mongoose.Schema(
     raceSize: { type: Number, min: 1, max: 10 },
     // Daily challenge only: the UTC day (YYYY-MM-DD) whose passage was typed.
     dailyDate: { type: String, index: true },
+    // The day it was where the player lives. Typing time and streaks go by it.
+    localDate: { type: String },
     xpEarned: { type: Number, required: true, min: 0, default: 0 },
   },
   { timestamps: true },

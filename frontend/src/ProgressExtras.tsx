@@ -1,7 +1,7 @@
 import { useState, type CSSProperties, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { useEffect } from 'react';
-import { ArrowRight, Check, ChevronDown, Copy, Crown, Pencil, Flame, Gauge, Globe2, Target, TrendingDown, TrendingUp, type LucideIcon } from 'lucide-react';
+import { ArrowRight, Check, ChevronDown, Copy, Crown, Pencil, Gauge, Globe2, TrendingDown, TrendingUp, type LucideIcon } from 'lucide-react';
 import { getRankings, type Account, type RankPlace, type SavedSession, type TestRanking, type UserStats } from './api';
 import { countries, countryFlag, countryName } from './countries';
 import type { ModeRecord } from './keyStats';
@@ -9,7 +9,7 @@ import { AchievementGlyph } from './AchievementIcons';
 import { ordinal } from './RaceRecord';
 import { PageSkeleton } from './Loading';
 import { useSeen } from './motion';
-import { buildAchievements, levelInfo, nextSpeedMilestone, nextStreakMilestone } from './progress';
+import { buildAchievements, levelInfo, nextSpeedMilestone } from './progress';
 
 export function formatClock(totalSeconds: number) {
   const hours = Math.floor(totalSeconds / 3600);
@@ -263,27 +263,10 @@ function GoalCard({ icon: Icon, title, value, target, note, action, to, done }: 
   );
 }
 
-export function GoalRow({ stats }: { stats: UserStats | null }) {
+export function SpeedGoal({ stats }: { stats: UserStats | null }) {
   const best = Math.round(stats?.bestWpm ?? 0);
-  const speedTarget = nextSpeedMilestone(best);
-  const todayRuns = stats?.todayRuns ?? 0;
-  const dailyGoal = stats?.dailyGoal ?? 3;
-  const streak = stats?.currentStreak ?? 0;
-  const streakTarget = nextStreakMilestone(streak);
-  const practicedToday = todayRuns > 0;
-  return (
-    <section className="pg-goals" aria-label="Your next goals">
-      <GoalCard icon={Gauge} title={`Reach ${speedTarget} WPM`} value={best} target={speedTarget}
-        note={best ? `${speedTarget - best} to go · best ${best}` : 'Set your first speed record'}
-        action="Speed test" to="/" />
-      <GoalCard icon={Target} title={`${dailyGoal} runs today`} value={todayRuns} target={dailyGoal} done={todayRuns >= dailyGoal}
-        note={todayRuns >= dailyGoal ? 'Done. Extra runs still earn XP' : `${todayRuns} of ${dailyGoal} done`}
-        action={todayRuns >= dailyGoal ? 'Keep going' : 'Play a run'} to="/" />
-      <GoalCard icon={Flame} title={streak ? `${streakTarget}-day streak` : 'Start a streak'} value={streak} target={streakTarget}
-        note={!streak ? 'Practice two days in a row' : practicedToday ? `Day ${streak} done · back tomorrow` : `Play today to keep ${streak} ${streak === 1 ? 'day' : 'days'}`}
-        action={practicedToday ? 'Practice more' : 'Save my streak'} to="/learn" />
-    </section>
-  );
+  const target = nextSpeedMilestone(best);
+  return <GoalCard icon={Gauge} title={`Reach ${target} WPM`} value={best} target={target} note={best ? `${target - best} to go · best ${best}` : 'Set your first speed record'} action="Speed test" to="/" />;
 }
 
 const SPEED_MODES = new Set(['time', 'words', 'quote', 'race', 'daily']);

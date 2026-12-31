@@ -1,12 +1,17 @@
+import { createHash, createHmac, randomBytes, randomInt, timingSafeEqual } from 'node:crypto';
 import { Router } from 'express';
 import bcrypt from 'bcryptjs';
 import { OAuth2Client } from 'google-auth-library';
 import jwt from 'jsonwebtoken';
 import { z } from 'zod';
 import { authenticate, type AuthRequest } from '../middleware/authenticate.js';
+import { PasswordReset } from '../models/PasswordReset.js';
+import { PendingSignup } from '../models/PendingSignup.js';
 import { User } from '../models/User.js';
+import { canSendMail, sendResetEmail, sendSignupCode } from '../lib/mail.js';
 import { isAdmin } from '../lib/admin.js';
 import { logActivity } from '../lib/activity.js';
+import { GOAL_MINUTES } from '../lib/typingTime.js';
 import { ensureUsername, isAllowedUsername } from '../lib/username.js';
 
 const router = Router();
@@ -22,11 +27,27 @@ const loginSchema = z.object({
 const googleSchema = z.object({
   credential: z.string().min(1).max(8192),
 });
+const forgotSchema = z.object({ email: z.string().trim().email().max(254) });
+const resetSchema = z.object({ token: z.string().regex(/^[\w-]{43}$/), password: z.string().min(8).max(72) });
+const RESET_MINUTES = 30;
+const signupIdSchema = z.string().regex(/^[\w-]{43}$/);
+const verifySchema = z.object({ signupId: signupIdSchema, code: z.string().trim().regex(/^\d{6}$/) });
+const resendSchema = z.object({ signupId: signupIdSchema });
+const CODE_MINUTES = 10;
+const CODE_TRIES = 5;
+const CODE_SENDS = 4;
+const RESEND_SECONDS = 30;
+const newCode = () => String(randomInt(1_000_000)).padStart(6, '0');
+/** Six digits are quickly guessed from a plain hash, so this one also needs the server's secret. */
+const hashCode = (signupId: string, code: string) => createHmac('sha256', process.env.JWT_SECRET ?? '').update(`${signupId}:${code}`).digest('hex');
+const codeExpiry = () => new Date(Date.now() + CODE_MINUTES * 60_000);
+const hashToken = (token: string) => createHash('sha256').update(token).digest('hex');
 const googleClient = new OAuth2Client();
 const profileSchema = z.object({
   country: z.string().trim().regex(/^[A-Za-z]{2}$/).optional(),
   username: z.string().trim().toLowerCase().optional(),
-}).refine((value) => value.country || value.username, { message: 'Nothing to update.' });
+  dailyMinutes: z.number().refine((value) => GOAL_MINUTES.includes(value as never)).optional(),
+}).refine((value) => value.country || value.username || value.dailyMinutes, { message: 'Nothing to update.' });
 
 async function toAccount(user: { _id: unknown; id?: string; name: string; email: string; username?: string | null; country?: string | null; createdAt?: Date | null }, provider?: string) {
   const username = await ensureUsername(user);
@@ -47,8 +68,22 @@ router.post('/signup', async (request, response) => {
     const email = parsed.data.email.toLowerCase();
     if (await User.exists({ email })) return response.status(409).json({ message: 'An account already exists for this email.' });
     const passwordHash = await bcrypt.hash(parsed.data.password, 12);
+    // Without mail settings no code can arrive, so the account is made straight away.
+    if (canSendMail()) {
+      const signupId = randomBytes(32).toString('base64url');
+      const code = newCode();
+      await PendingSignup.create({ _id: signupId, name: parsed.data.name, email, passwordHash, codeHash: hashCode(signupId, code), sentAt: new Date(), expiresAt: codeExpiry() });
+      try {
+        await sendSignupCode(email, code, CODE_MINUTES);
+      } catch (error) {
+        console.error('Sign-up code failed:', error);
+        await PendingSignup.deleteOne({ _id: signupId });
+        return response.status(502).json({ message: 'We could not send a code to that email. Check the address and try again.' });
+      }
+      return response.status(202).json({ signupId });
+    }
     const user = await User.create({ name: parsed.data.name, email, passwordHash });
-    void logActivity('signup', `${user.name} signed up with email`, user._id);
+    void logActivity('signup', `${user.name} signed up with email`, user._id, { who: user.name });
     return response.status(201).json({
       token: issueToken(user.id),
       user: await toAccount(user),
@@ -57,6 +92,59 @@ router.post('/signup', async (request, response) => {
     if ((error as { code?: number }).code === 11000) return response.status(409).json({ message: 'An account already exists for this email.' });
     console.error('Signup failed:', error);
     return response.status(500).json({ message: 'Could not create your account. Please try again.' });
+  }
+});
+
+router.post('/signup/verify', async (request, response) => {
+  const parsed = verifySchema.safeParse(request.body);
+  if (!parsed.success) return response.status(400).json({ message: 'Enter the 6 digits from the email.' });
+  const { signupId, code } = parsed.data;
+  try {
+    // The try is counted before the code is looked at, so sending many at once gives no extra guesses.
+    const pending = await PendingSignup.findOneAndUpdate(
+      { _id: signupId, expiresAt: { $gt: new Date() }, tries: { $lt: CODE_TRIES } },
+      { $inc: { tries: 1 } },
+      { new: true },
+    ).lean();
+    if (!pending) return response.status(400).json({ message: 'This code no longer works. Send a new one.' });
+    if (!timingSafeEqual(Buffer.from(pending.codeHash), Buffer.from(hashCode(signupId, code)))) {
+      return response.status(400).json({ message: pending.tries >= CODE_TRIES ? 'Too many wrong codes. Send a new one.' : 'That code is not right. Check the newest email.' });
+    }
+    const user = await User.create({ name: pending.name, email: pending.email, passwordHash: pending.passwordHash });
+    await PendingSignup.deleteMany({ email: pending.email });
+    void logActivity('signup', `${user.name} signed up with email`, user._id, { who: user.name });
+    return response.status(201).json({ token: issueToken(user.id), user: await toAccount(user) });
+  } catch (error) {
+    if ((error as { code?: number }).code === 11000) return response.status(409).json({ message: 'An account already exists for this email. Sign in instead.' });
+    console.error('Sign-up check failed:', error);
+    return response.status(500).json({ message: 'Could not create your account. Please try again.' });
+  }
+});
+
+router.post('/signup/resend', async (request, response) => {
+  const parsed = resendSchema.safeParse(request.body);
+  if (!parsed.success) return response.status(400).json({ message: 'Please fill in the sign-up form again.' });
+  const { signupId } = parsed.data;
+  const code = newCode();
+  const now = Date.now();
+  try {
+    // One step, so several clicks at once still send a single email.
+    const pending = await PendingSignup.findOneAndUpdate(
+      { _id: signupId, expiresAt: { $gt: new Date(now) }, sends: { $lt: CODE_SENDS }, sentAt: { $lte: new Date(now - RESEND_SECONDS * 1000) } },
+      { $set: { codeHash: hashCode(signupId, code), tries: 0, sentAt: new Date(now), expiresAt: codeExpiry() }, $inc: { sends: 1 } },
+      { new: true },
+    ).lean();
+    if (!pending) {
+      const waiting = await PendingSignup.exists({ _id: signupId, expiresAt: { $gt: new Date(now) }, sends: { $lt: CODE_SENDS } });
+      return waiting
+        ? response.status(429).json({ message: 'Please wait a few seconds before asking again.' })
+        : response.status(400).json({ message: 'Please go back and fill in the sign-up form again.' });
+    }
+    await sendSignupCode(pending.email, code, CODE_MINUTES);
+    return response.json({ sent: true });
+  } catch (error) {
+    console.error('Sign-up code failed:', error);
+    return response.status(502).json({ message: 'We could not send a new code. Please try again.' });
   }
 });
 
@@ -70,7 +158,7 @@ router.post('/login', async (request, response) => {
       return response.status(401).json({ message: 'Email or password is incorrect.' });
     }
     return response.json({
-      token: (void logActivity('login', `${user.name} signed in`, user._id), issueToken(user.id)),
+      token: (void logActivity('login', `${user.name} signed in`, user._id, { who: user.name }), issueToken(user.id)),
       user: await toAccount(user),
     });
   } catch (error) {
@@ -126,7 +214,7 @@ router.post('/google', async (request, response) => {
       }
     }
 
-    void logActivity(isNew ? 'signup' : 'login', isNew ? `${user.name} signed up with Google` : `${user.name} signed in with Google`, user._id);
+    void logActivity(isNew ? 'signup' : 'login', isNew ? `${user.name} signed up with Google` : `${user.name} signed in with Google`, user._id, { who: user.name });
     return response.json({
       token: issueToken(user.id, 'google'),
       user: await toAccount(user, 'google'),
@@ -140,16 +228,61 @@ router.post('/google', async (request, response) => {
   }
 });
 
+/** What the sign-in page can offer on this server. */
+router.get('/options', (_request, response) => response.json({ passwordReset: canSendMail() }));
+
+async function startReset(email: string) {
+  const user = await User.findOne({ email }).select('_id email').lean();
+  // For whoever runs the server. The visitor is never told, and the address is left out.
+  if (!user) { console.log('Password reset: no account uses that email, so nothing was sent.'); return; }
+  const token = randomBytes(32).toString('base64url');
+  await PasswordReset.create({ _id: hashToken(token), userId: user._id, expiresAt: new Date(Date.now() + RESET_MINUTES * 60_000) });
+  await sendResetEmail(user.email, token, RESET_MINUTES);
+  console.log('Password reset: email sent.');
+}
+
+router.post('/forgot', async (request, response) => {
+  const parsed = forgotSchema.safeParse(request.body);
+  if (!parsed.success) return response.status(400).json({ message: 'Enter a valid email address.' });
+  if (!canSendMail()) return response.status(503).json({ message: 'Password reset is not available right now.' });
+  // The answer and how long it takes are the same with or without an account, so this cannot be used to look people up.
+  await Promise.all([
+    startReset(parsed.data.email.toLowerCase()).catch((error) => console.error('Reset email failed:', error)),
+    new Promise((done) => setTimeout(done, 2500)),
+  ]);
+  return response.json({ sent: true });
+});
+
+router.post('/reset', async (request, response) => {
+  const parsed = resetSchema.safeParse(request.body);
+  if (!parsed.success) return response.status(400).json({ message: 'Use a password with 8 to 72 characters, and the full link from the email.' });
+  try {
+    const passwordHash = await bcrypt.hash(parsed.data.password, 12);
+    // Taken out as it is read, so a link can only ever be used once.
+    const reset = await PasswordReset.findOneAndDelete({ _id: hashToken(parsed.data.token), expiresAt: { $gt: new Date() } });
+    const user = reset && await User.findByIdAndUpdate(reset.userId, { passwordHash, passwordChangedAt: new Date() }, { new: true });
+    if (!user) return response.status(400).json({ message: 'This link has expired or was already used. Ask for a new one.' });
+    await PasswordReset.deleteMany({ userId: user._id });
+    void logActivity('login', `${user.name} reset their password`, user._id, { who: user.name });
+    return response.json({ token: issueToken(user.id), user: await toAccount(user) });
+  } catch (error) {
+    console.error('Password reset failed:', error);
+    return response.status(500).json({ message: 'Could not change your password. Please try again.' });
+  }
+});
+
 router.get('/me', authenticate, async (request: AuthRequest, response) => {
-  const user = await User.findById(request.userId).select('name email username country createdAt');
+  const user = await User.findById(request.userId).select('name email username country createdAt passwordChangedAt');
   if (!user) return response.status(404).json({ message: 'Account not found.' });
+  // The app asks this each time it opens, so a password reset signs other devices out.
+  if (user.passwordChangedAt && (request.signedInAt ?? 0) < Math.floor(user.passwordChangedAt.getTime() / 1000)) return response.status(401).json({ message: 'Your password was changed. Please sign in again.' });
   return response.json({ user: await toAccount(user, request.authProvider) });
 });
 
 router.patch('/me', authenticate, async (request: AuthRequest, response) => {
   const parsed = profileSchema.safeParse(request.body);
   if (!parsed.success) return response.status(400).json({ message: 'Nothing valid to update.' });
-  const { country, username } = parsed.data;
+  const { country, username, dailyMinutes } = parsed.data;
   if (username !== undefined && !isAllowedUsername(username)) {
     return response.status(400).json({ message: 'Use 3–20 lowercase letters, numbers or underscores.' });
   }
@@ -158,7 +291,7 @@ router.patch('/me', authenticate, async (request: AuthRequest, response) => {
   }
   const user = await User.findByIdAndUpdate(
     request.userId,
-    { ...(country ? { country: country.toUpperCase() } : {}), ...(username ? { username } : {}) },
+    { ...(country ? { country: country.toUpperCase() } : {}), ...(username ? { username } : {}), ...(dailyMinutes ? { dailyMinutes } : {}) },
     { new: true },
   ).select('name email username country createdAt');
   if (!user) return response.status(404).json({ message: 'Account not found.' });

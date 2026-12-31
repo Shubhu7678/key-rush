@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { ArrowRight, Flag, RotateCcw, Swords, Trophy } from 'lucide-react';
 import { keySound } from './sound';
 import { createChallenge, getChallenge, reportChallengeResult, saveSession, type Account, type Challenge } from './api';
+import { useBusy } from './busy';
 import { countryFlag } from './countries';
 import { addGuestRun } from './guestRuns';
 import { calculateKeyStats } from './keyStats';
@@ -19,6 +20,7 @@ export default function ChallengePage({ code, user, token, onSaved }: { code: st
   const [challenge, setChallenge] = useState<Challenge | null>(null);
   const [error, setError] = useState('');
   const [phase, setPhase] = useState<Phase>('intro');
+  useBusy(phase === 'countdown' || phase === 'racing' ? 'race' : null);
   const [typed, setTyped] = useState('');
   const [countdownEnd, setCountdownEnd] = useState(0);
   const [startAt, setStartAt] = useState(0);

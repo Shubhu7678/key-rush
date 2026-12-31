@@ -31,13 +31,15 @@ KeyRush is a MERN typing-practice app with 25 guided lessons, timed/word-count/q
 
    Use the same client ID in both places. It is a public identifier, not a client secret. Do not put a Google client secret in the frontend. Restart the dev servers after changing environment values. For deployment, configure `GOOGLE_CLIENT_ID` in the backend environment and `VITE_GOOGLE_CLIENT_ID` plus `VITE_API_URL` in the frontend build environment; `VITE_API_URL` should point to the backend API base URL (including `/api`).
 
-5. Start the API and Vite app together:
+5. Optional: to offer "Forgot password?" and to check new email addresses with a 6-digit code, set `SMTP_USER`, `SMTP_PASSWORD` and `APP_URL` (the website's address) in the backend environment. With Gmail, turn on 2-Step Verification and use an [app password](https://myaccount.google.com/apppasswords). For another mail service, also set `SMTP_HOST`, `SMTP_PORT` and `EMAIL_FROM`. Without these the link stays hidden and new accounts need no code.
+
+6. Start the API and Vite app together:
 
    ```sh
    npm run dev
    ```
 
-6. Open [http://localhost:5173](http://localhost:5173). The API runs at [http://localhost:4000](http://localhost:4000).
+7. Open [http://localhost:5173](http://localhost:5173). The API runs at [http://localhost:4000](http://localhost:4000).
 
 Guest practice works without signing in. The studio keeps Beginner Learning, Typing Modes, and Total Stats in the primary navigation. Beginner Learning uses its own fixed curriculum. Typing Modes uses an independent random sentence bank; choose 15/30/60/120-second sessions, 10/25/50/100/custom word counts, or short/medium/long quotes. Change the sentence at any time, and optionally include punctuation or numbers. Create an account to save the exact sentence, complete mode configuration, duration, WPM, accuracy, and mistakes. Total Stats displays the saved sentence alongside its run results. The theme toggle is available in the studio and on both authentication pages.
 

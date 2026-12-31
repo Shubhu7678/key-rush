@@ -68,7 +68,7 @@ router.get('/overview', async (_request, response) => {
   const [onlineTotal, onlineSignedIn, logs] = await Promise.all([
     Presence.countDocuments({ lastSeen: { $gte: onlineSince } }),
     Presence.countDocuments({ lastSeen: { $gte: onlineSince }, userId: { $exists: true } }),
-    ActivityLog.find().sort({ createdAt: -1, _id: -1 }).limit(KEPT_LOGS).select('type message createdAt').lean(),
+    ActivityLog.find().sort({ createdAt: -1, _id: -1 }).limit(KEPT_LOGS).select('type message who wpm userId createdAt').lean(),
   ]);
   const [guestTotals, guestsToday, guestRecent] = await Promise.all([
     GuestSession.aggregate([{ $group: { _id: '$clientId', runs: { $sum: 1 }, wpm: { $sum: '$wpm' } } }, { $group: { _id: null, players: { $sum: 1 }, runs: { $sum: '$runs' }, wpm: { $sum: '$wpm' } } }]),
@@ -101,7 +101,7 @@ router.get('/overview', async (_request, response) => {
         games: played.get(row._id)?.games ?? 0, bestWpm: played.get(row._id)?.best ?? 0,
       })),
     },
-    logs: logs.map((log) => ({ id: String(log._id), type: log.type, message: log.message, at: log.createdAt })),
+    logs: logs.map((log) => ({ id: String(log._id), type: log.type, message: log.message, at: log.createdAt, person: log.userId ? String(log.userId) : null, who: log.who ?? null, wpm: log.wpm ?? null })),
     guests: {
       runs: guestTotals[0]?.runs ?? 0,
       today: guestsToday,

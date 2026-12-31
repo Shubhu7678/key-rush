@@ -8,7 +8,8 @@ import { joinLeague, weekKey } from '../lib/league.js';
 import { rankingsFor } from '../lib/leaderboard.js';
 import { logActivity } from '../lib/activity.js';
 import { average, modeRecords, type Run } from '../lib/totals.js';
-import { countRun, KEPT_RUNS, totalsFor, trimRuns } from '../lib/totalsStore.js';
+import { countRun, KEPT_RUNS, totalsFor, trimRuns, typingDays } from '../lib/totalsStore.js';
+import { DEFAULT_GOAL_MINUTES, localDay, shiftDay, streaks, typingWeek } from '../lib/typingTime.js';
 import { User } from '../models/User.js';
 
 const router = Router();
@@ -44,10 +45,11 @@ router.use(authenticate);
 
 type SessionInput = z.infer<typeof sessionSchema>;
 const DAILY_BONUS = 20;
+const zoneOf = (value: unknown) => (typeof value === 'string' && value.length <= 60 ? value : undefined);
 const IMPORT_WINDOW_MS = 30 * 86400000;
 
 /** Saves one run. `playedAt` is only given for runs imported from a guest. */
-async function saveRun(userId: string, input: SessionInput, playedAt?: Date) {
+async function saveRun(userId: string, input: SessionInput, playedAt?: Date, timeZone?: string) {
   const { wpm, accuracy, durationSeconds, mode, racePlace } = input;
   const data = { ...input };
   // A daily run only counts for the day it was actually played (with leeway around midnight).
@@ -62,7 +64,7 @@ async function saveRun(userId: string, input: SessionInput, playedAt?: Date) {
     + Math.min(30, Math.floor(wpm / 4))
     + Math.floor(accuracy / 10)
     + Math.min(10, Math.floor(durationSeconds / 30));
-  const session = await PracticeSession.create({ ...data, xpEarned, userId, ...(playedAt ? { createdAt: playedAt } : {}) });
+  const session = await PracticeSession.create({ ...data, localDate: localDay(when, timeZone), xpEarned, userId, ...(playedAt ? { createdAt: playedAt } : {}) });
   await countRun(userId, session.toObject() as unknown as Run);
   await trimRuns(userId).catch((error) => console.error('Trimming old runs failed:', error));
   // The first run of a week puts you in a league. A league problem must never lose the run itself.
@@ -79,12 +81,12 @@ router.post('/import', async (request: AuthRequest, response) => {
     if (!parsed.success) continue;
     const time = Date.parse(run.playedAt);
     const playedAt = new Date(Number.isFinite(time) ? Math.min(now, Math.max(now - IMPORT_WINDOW_MS, time)) : now);
-    await saveRun(request.userId!, parsed.data, playedAt);
+    await saveRun(request.userId!, parsed.data, playedAt, zoneOf(request.body.timeZone));
     imported += 1;
   }
   if (imported) {
     const owner = await User.findById(request.userId).select('name').lean();
-    void logActivity('run', `${owner?.name ?? 'Someone'} saved ${imported} guest ${imported === 1 ? 'run' : 'runs'} to their account`, request.userId);
+    void logActivity('run', `${owner?.name ?? 'Someone'} saved ${imported} guest ${imported === 1 ? 'run' : 'runs'} to their account`, request.userId, { who: owner?.name });
   }
   return response.status(201).json({ imported });
 });
@@ -93,14 +95,14 @@ router.post('/', async (request: AuthRequest, response) => {
   const parsed = sessionSchema.safeParse(request.body);
   if (!parsed.success) return response.status(400).json({ message: 'Practice result is invalid.' });
   const { wpm, mode, racePlace } = parsed.data;
-  const session = await saveRun(request.userId!, parsed.data);
+  const session = await saveRun(request.userId!, parsed.data, undefined, zoneOf(request.body.timeZone));
   const runner = await User.findById(request.userId).select('name').lean();
   const { timeLimitSeconds, wordCount } = parsed.data;
   const what = parsed.data.lessonId.startsWith('lesson-') ? 'finished a lesson'
     : mode === 'race' ? (racePlace ? `finished a race in place ${racePlace}` : 'finished a race')
     : mode === 'time' ? `finished a ${timeLimitSeconds}s test` : mode === 'words' ? `finished a ${wordCount}-word test`
       : mode === 'quote' ? 'finished a quote test' : mode === 'daily' ? 'finished the daily challenge' : 'finished a lesson';
-  void logActivity('run', `${runner?.name ?? 'Someone'} ${what} at ${Math.round(wpm)} WPM`, request.userId);
+  void logActivity('run', `${runner?.name ?? 'Someone'} ${what} at ${Math.round(wpm)} WPM`, request.userId, { who: runner?.name, wpm });
   return response.status(201).json({ session });
 });
 
@@ -113,8 +115,11 @@ router.get('/', async (request: AuthRequest, response) => {
 });
 
 router.get('/stats', async (request: AuthRequest, response) => {
-  const totals = await totalsFor(request.userId!);
-  const activityDays = totals.days.filter((day) => day.runs > 0).map((day) => ({ _id: day.date, runs: day.runs })).reverse();
+  const [totals, owner] = await Promise.all([totalsFor(request.userId!), User.findById(request.userId).select('dailyMinutes').lean()]);
+  const days = await typingDays(request.userId!, totals);
+  const today = localDay(new Date(), zoneOf(request.query.timeZone));
+  const week = typingWeek(days, today);
+  const streak = streaks(days, today);
   const { race } = totals;
   const raceStats = {
     races: race.races,
@@ -128,33 +133,6 @@ router.get('/stats', async (request: AuthRequest, response) => {
     bestWinStreak: race.bestWinStreak,
     recent: race.recent,
   };
-  const today = new Date().toISOString().slice(0, 10);
-  const yesterday = new Date(Date.now() - 86400000).toISOString().slice(0, 10);
-  const daySet = new Set<string>(activityDays.map((day) => day._id));
-  const todayRuns = activityDays.find((day) => day._id === today)?.runs ?? 0;
-  let currentStreak = 0;
-  let streakDate = daySet.has(today) ? today : yesterday;
-  while (daySet.has(streakDate)) {
-    currentStreak += 1;
-    const prior = new Date(`${streakDate}T00:00:00.000Z`);
-    prior.setUTCDate(prior.getUTCDate() - 1);
-    streakDate = prior.toISOString().slice(0, 10);
-  }
-  let longestStreak = 0;
-  let runningStreak = 0;
-  let previousDay: string | null = null;
-  for (const { _id } of [...activityDays].reverse() as Array<{ _id: string }>) {
-    const current = new Date(`${_id}T00:00:00.000Z`);
-    if (previousDay) {
-      const prior = new Date(`${previousDay}T00:00:00.000Z`);
-      prior.setUTCDate(prior.getUTCDate() + 1);
-      runningStreak = current.getTime() === prior.getTime() ? runningStreak + 1 : 1;
-    } else {
-      runningStreak = 1;
-    }
-    longestStreak = Math.max(longestStreak, runningStreak);
-    previousDay = _id;
-  }
   const lessonProgress = Object.entries(totals.lessons).sort(([left], [right]) => left.localeCompare(right)).map(([lessonId, bestWpm]) => ({ lessonId, bestWpm }));
   return response.json({
     stats: {
@@ -165,18 +143,20 @@ router.get('/stats', async (request: AuthRequest, response) => {
       averageAccuracy: average(totals.accuracySum, totals.runs, 1),
       totalMistakes: totals.mistakes,
       totalXp: totals.xp,
-      todayRuns,
-      dailyDoneToday: totals.days.some((day) => day.date === today && day.daily),
-      dailyGoal: 3,
-      currentStreak,
-      longestStreak,
+      todayRuns: week[week.length - 1].runs,
+      dailyDoneToday: totals.days.some((day) => day.date === dayKey(new Date()) && day.daily),
+      dailyMinutes: owner?.dailyMinutes ?? DEFAULT_GOAL_MINUTES,
+      typingWeek: week,
+      currentStreak: streak.current,
+      longestStreak: streak.longest,
       lessonsCompleted: lessonProgress.length,
       raceStats,
       lessonProgress,
       modeRecords: modeRecords(totals),
-      activityDays: activityDays
-        .filter((day) => day._id >= new Date(Date.now() - 364 * 86400000).toISOString().slice(0, 10))
-        .map((day) => ({ date: day._id, runs: day.runs })),
+      activityDays: days
+        .filter((day) => day.runs > 0 && day.date >= shiftDay(today, -364))
+        .map((day) => ({ date: day.date, runs: day.runs }))
+        .reverse(),
       keyStats: [...totals.keys].sort((left, right) => right.mistakes - left.mistakes || left.key.localeCompare(right.key)),
     },
   });

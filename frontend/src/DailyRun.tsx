@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type Keyb
 import { keySound } from './sound';
 import { calculateMetrics } from './metrics';
 import { addSample, type Sample } from './recording';
+import { useBusy } from './busy';
 import type { RunResult } from './TypingRun';
 
 interface Props {
@@ -25,6 +26,7 @@ export default function DailyRun({ passage, pace, heading, onFinish }: Props) {
   const done = useRef(false);
 
   const running = startedAt !== null;
+  useBusy(running ? 'test' : null);
   const elapsed = running ? Math.max(0, now - startedAt) / 1000 : 0;
   const metrics = calculateMetrics(passage, typed, Math.max(1, elapsed));
   // The first two seconds swing too wildly to compare.

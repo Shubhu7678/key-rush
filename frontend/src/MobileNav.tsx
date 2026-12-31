@@ -12,7 +12,7 @@ const tabs = [
 ];
 
 /** Phone navigation: a bottom tab bar, with everything else in a sheet. */
-export default function MobileNav({ user, dailyPending, onSignOut }: { user: Account | null; dailyPending: boolean; onSignOut: () => void }) {
+export default function MobileNav({ user, dailyPending, online, onSignOut }: { user: Account | null; online: number | null; dailyPending: boolean; onSignOut: () => void }) {
   const { pathname } = useLocation();
   const [open, setOpen] = useState(false);
   useEffect(() => setOpen(false), [pathname]);
@@ -43,6 +43,9 @@ export default function MobileNav({ user, dailyPending, onSignOut }: { user: Acc
               <span>{user ? 'Signed in' : 'Sign up to keep your scores and streaks.'}</span>
             </p>
             <nav aria-label="More pages">
+              {online !== null && online > 1 && (
+                <Link to="/game-zone#online" onClick={() => setOpen(false)}><i className="sheet-dot" aria-hidden="true" />{online.toLocaleString()} online now<ChevronRight size={16} aria-hidden="true" /></Link>
+              )}
               {more.map(({ to, label, icon: Icon }) => (
                 <Link to={to} key={to} aria-current={pathname === to ? 'page' : undefined} onClick={() => setOpen(false)}>
                   <Icon size={19} aria-hidden="true" />{label}<ChevronRight size={16} aria-hidden="true" />

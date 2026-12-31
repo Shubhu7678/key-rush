@@ -5,6 +5,8 @@ export interface AuthRequest extends Request {
   userId?: string;
   /** 'google' when this session was started with Google sign-in. */
   authProvider?: string;
+  /** When this session was started, in seconds. */
+  signedInAt?: number;
 }
 
 export function authenticate(request: AuthRequest, response: Response, next: NextFunction) {
@@ -18,6 +20,7 @@ export function authenticate(request: AuthRequest, response: Response, next: Nex
     if (typeof payload.sub !== 'string') throw new Error('Invalid token subject');
     request.userId = payload.sub;
     request.authProvider = typeof payload.via === 'string' ? payload.via : undefined;
+    request.signedInAt = payload.iat;
     return next();
   } catch {
     return response.status(401).json({ message: 'Your session has expired. Please sign in again.' });

@@ -1,7 +1,10 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { useBusyNow } from './busy';
 import { leavePresence, sendPresence } from './api';
 
 const HEARTBEAT_MS = 30_000;
+/** A tab behind another one still counts for this long. After that it is one somebody forgot about. */
+const HIDDEN_MS = 10 * 60_000;
 
 export function clientId() {
   // One id per browser, so several open tabs count as one person.
@@ -16,27 +19,44 @@ export function clientId() {
 /** Tells the server this tab is open and returns how many people are online, guests included. */
 export function usePresence(token: string) {
   const [online, setOnline] = useState<number | null>(null);
+  const busy = useBusyNow();
+  const busyRef = useRef(busy);
+  busyRef.current = busy;
+  const beatNow = useRef<() => void>(() => undefined);
   useEffect(() => {
     // A browser driven by a script is not a person.
     if (navigator.webdriver) return;
     const id = clientId();
     let cancelled = false;
+    let hiddenSince = document.visibilityState === 'visible' ? 0 : Date.now();
     const beat = () => {
-      if (document.visibilityState !== 'visible') return;
-      sendPresence(token, id).then(({ online: count }) => { if (!cancelled) setOnline(count); }).catch(() => undefined);
+      const hidden = document.visibilityState !== 'visible';
+      if (hidden && Date.now() - hiddenSince > HIDDEN_MS) return;
+      sendPresence(token, id, busyRef.current, hidden).then(({ online: count }) => { if (!cancelled) setOnline(count); }).catch(() => undefined);
     };
     beat();
+    beatNow.current = beat;
     const timer = window.setInterval(beat, HEARTBEAT_MS);
-    const onVisibility = () => (document.visibilityState === 'visible' ? beat() : leavePresence(id));
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') { hiddenSince = 0; beat(); } else hiddenSince = Date.now();
+    };
     const onLeave = () => leavePresence(id);
     document.addEventListener('visibilitychange', onVisibility);
     window.addEventListener('pagehide', onLeave);
     return () => {
       cancelled = true;
+      beatNow.current = () => undefined;
       window.clearInterval(timer);
       document.removeEventListener('visibilitychange', onVisibility);
       window.removeEventListener('pagehide', onLeave);
     };
   }, [token]);
+  // Tell the others when a test or race starts or ends. The short wait skips a run that is restarted at once.
+  const told = useRef(busy);
+  useEffect(() => {
+    if (told.current === busy) return;
+    const timer = window.setTimeout(() => { told.current = busy; beatNow.current(); }, 500);
+    return () => window.clearTimeout(timer);
+  }, [busy]);
   return online;
 }

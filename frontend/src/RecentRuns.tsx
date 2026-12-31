@@ -50,7 +50,7 @@ export default function RecentRuns({ sessions, signedIn }: { sessions: SavedSess
       <header className="rr-head">
         <h2 id="rr-title">Recent runs</h2>
         {signedIn
-          ? <Link to="/stats" className="rr-all">View all <ArrowRight size={14} aria-hidden="true" /></Link>
+          ? <Link to="/stats?tab=overview" className="rr-all">View all <ArrowRight size={14} aria-hidden="true" /></Link>
           : <Link to="/signup" className="rr-all">Save your progress <ArrowRight size={14} aria-hidden="true" /></Link>}
       </header>
 

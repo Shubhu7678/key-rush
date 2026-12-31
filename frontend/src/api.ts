@@ -1,4 +1,10 @@
+import type { Busy } from './busy';
 import { detectCountry } from './countries';
+import type { TypingDay } from './typingTime';
+
+/** So the server knows which day it is for the player. */
+const timeZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
+
 export interface Account {
   id: string;
   name: string;
@@ -65,7 +71,10 @@ export interface UserStats {
   totalXp: number;
   todayRuns: number;
   dailyDoneToday?: boolean;
-  dailyGoal: number;
+  /** Minutes a day the player wants to type. */
+  dailyMinutes: number;
+  /** The last seven days, today last. */
+  typingWeek: TypingDay[];
   currentStreak: number;
   longestStreak: number;
   lessonsCompleted: number;
@@ -166,6 +175,11 @@ const API_BASE = import.meta.env.VITE_API_URL ?? (import.meta.env.PROD
   ? 'https://key-rush-d6t3.vercel.app/api'
   : 'http://localhost:4000/api');
 
+/** An answer from the server that says no. When the server cannot be reached at all, fetch throws its own error instead. */
+export class RequestError extends Error {
+  constructor(message: string, readonly status: number) { super(message); }
+}
+
 async function request<T>(path: string, options: RequestInit = {}, token?: string): Promise<T> {
   const response = await fetch(`${API_BASE}${path}`, {
     ...options,
@@ -176,7 +190,7 @@ async function request<T>(path: string, options: RequestInit = {}, token?: strin
     },
   });
   const data = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(data.message ?? 'Something went wrong. Please try again.');
+  if (!response.ok) throw new RequestError(data.message ?? 'Something went wrong. Please try again.', response.status);
   return data as T;
 }
 
@@ -188,10 +202,19 @@ export function signIn(email: string, password: string) {
 }
 
 export function signUp(name: string, email: string, password: string) {
-  return request<{ token: string; user: Account }>('/auth/signup', {
+  return request<{ token: string; user: Account } | { signupId: string }>('/auth/signup', {
     method: 'POST',
     body: JSON.stringify({ name, email, password }),
   });
+}
+
+/** Finishes a sign-up with the code from the email. */
+export function verifySignup(signupId: string, code: string) {
+  return request<{ token: string; user: Account }>('/auth/signup/verify', { method: 'POST', body: JSON.stringify({ signupId, code }) });
+}
+
+export function resendSignupCode(signupId: string) {
+  return request<{ sent: boolean }>('/auth/signup/resend', { method: 'POST', body: JSON.stringify({ signupId }) });
 }
 
 export function signInWithGoogle(credential: string) {
@@ -199,6 +222,19 @@ export function signInWithGoogle(credential: string) {
     method: 'POST',
     body: JSON.stringify({ credential }),
   });
+}
+
+/** What this server can do on the sign-in page. */
+export function getAuthOptions() {
+  return request<{ passwordReset: boolean }>('/auth/options');
+}
+
+export function requestPasswordReset(email: string) {
+  return request<{ sent: boolean }>('/auth/forgot', { method: 'POST', body: JSON.stringify({ email }) });
+}
+
+export function resetPassword(token: string, password: string) {
+  return request<{ token: string; user: Account }>('/auth/reset', { method: 'POST', body: JSON.stringify({ token, password }) });
 }
 
 export function getCurrentAccount(token: string) {
@@ -210,13 +246,13 @@ export function getSessions(token: string) {
 }
 
 export function getStats(token: string) {
-  return request<{ stats: UserStats }>('/sessions/stats', {}, token);
+  return request<{ stats: UserStats }>(`/sessions/stats?timeZone=${encodeURIComponent(timeZone())}`, {}, token);
 }
 
 export function saveSession(token: string, result: PracticeResult) {
   return request<{ session: SavedSession }>('/sessions', {
     method: 'POST',
-    body: JSON.stringify(result),
+    body: JSON.stringify({ ...result, timeZone: timeZone() }),
   }, token);
 }
 
@@ -228,7 +264,7 @@ export function getRankings(token: string) {
   return request<{ country: string | null; tests: TestRanking[] }>('/sessions/rankings', {}, token);
 }
 
-export function updateProfile(token: string, changes: { username?: string; country?: string }) {
+export function updateProfile(token: string, changes: { username?: string; country?: string; dailyMinutes?: number }) {
   return request<{ user: Account }>('/auth/me', { method: 'PATCH', body: JSON.stringify(changes) }, token);
 }
 
@@ -301,7 +337,7 @@ export function getLeaderboard(token: string, query: { seconds: number; country?
 export interface AdminOverview {
   generatedAt: string;
   online: { total: number; signedIn: number; guests: number; visitors?: Array<{ id: string; name: string | null; since: string | null; country?: string | null; city?: string | null; device?: string | null; browser?: string | null; path?: string | null; games?: number; bestWpm?: number }> };
-  logs: Array<{ id: string; type: string; message: string; at: string }>;
+  logs: Array<{ id: string; type: string; message: string; at: string; person?: string | null; who?: string | null; wpm?: number | null }>;
   guests?: {
     runs: number; today: number; players: number; averageWpm: number;
     recent: Array<{ id: string; guest: string; mode: string; timeLimitSeconds: number; wordCount: number; wpm: number; accuracy: number; at: string; country?: string | null; city?: string | null; device?: string | null }>;
@@ -323,8 +359,73 @@ export function getAdminOverview(token: string) {
   return request<AdminOverview>('/admin/overview', {}, token);
 }
 
-export function sendPresence(token: string, clientId: string) {
-  return request<{ online: number }>('/presence', { method: 'POST', body: JSON.stringify({ clientId, path: window.location.pathname, country: detectCountry() }) }, token || undefined);
+export function sendPresence(token: string, clientId: string, busy: Busy, hidden = false) {
+  return request<{ online: number }>('/presence', { method: 'POST', body: JSON.stringify({ clientId, path: window.location.pathname, country: detectCountry(), busy, hidden, timeZone: timeZone() }) }, token || undefined);
+}
+
+export interface OnlinePeople {
+  signedIn: number;
+  guests: number;
+  /** Signed-in people, you last. At most 50, so it can be shorter than signedIn. */
+  people: OnlinePerson[];
+}
+
+export interface OnlinePerson {
+  id: string;
+  name: string;
+  username: string | null;
+  country: string | null;
+  bestWpm: number | null;
+  busy: Busy;
+  /** Typed today, where they live. Null when it is not known. */
+  todaySeconds?: number | null;
+  /** Their tab is open but not on screen. */
+  away?: boolean;
+  isYou: boolean;
+}
+
+/** A seat in a race that has already been set up. */
+export interface JoinedRace { playerId: string; race: RaceState }
+export interface IncomingInvite { id: string; name: string; wpm: number; /** How long it stays open. */ leftMs?: number }
+export interface SentInvite {
+  id: string;
+  name: string;
+  status: 'pending' | 'accepted' | 'declined' | 'cancelled' | 'expired';
+  /** What the other person is doing while the invite waits. */
+  busy: Busy | 'away';
+  /** How long the invite stays open. */
+  leftMs?: number;
+  playerId?: string;
+  race?: RaceState;
+}
+
+/** Asks someone to race. They may have asked first, and then the race is on at once. */
+export function sendInvite(token: string, to: string) {
+  return request<{ invite?: SentInvite; joined?: JoinedRace }>('/invites', { method: 'POST', body: JSON.stringify({ to }) }, token);
+}
+
+export function getIncomingInvite(token: string) {
+  return request<{ invite: IncomingInvite | null }>('/invites/incoming', {}, token);
+}
+
+export function getSentInvite(token: string, id: string) {
+  return request<{ invite: SentInvite }>(`/invites/${id}`, {}, token);
+}
+
+export function cancelInvite(token: string, id: string) {
+  return request<{ invite: SentInvite }>(`/invites/${id}/cancel`, { method: 'POST' }, token);
+}
+
+export function acceptInvite(token: string, id: string) {
+  return request<{ joined: JoinedRace }>(`/invites/${id}/accept`, { method: 'POST' }, token);
+}
+
+export function declineInvite(token: string, id: string) {
+  return request<void>(`/invites/${id}/decline`, { method: 'POST' }, token);
+}
+
+export function getOnlinePeople(token: string) {
+  return request<OnlinePeople>('/presence', {}, token || undefined);
 }
 
 /** Fire-and-forget, so it still goes out while the tab is closing. */
@@ -338,7 +439,7 @@ export function reportGuestRun(clientId: string, { lessonId, mode, timeLimitSeco
 }
 
 export function importSessions(token: string, runs: Array<PracticeResult & { playedAt: string }>) {
-  return request<{ imported: number }>('/sessions/import', { method: 'POST', body: JSON.stringify({ runs }) }, token);
+  return request<{ imported: number }>('/sessions/import', { method: 'POST', body: JSON.stringify({ runs, timeZone: timeZone() }) }, token);
 }
 
 export interface DailyChallenge {

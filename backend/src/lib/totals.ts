@@ -1,3 +1,5 @@
+import { countedSeconds } from './typingTime.js';
+
 /** A player's lifetime figures, built up one run at a time so old runs do not need to be kept. */
 
 export interface Run {
@@ -15,6 +17,8 @@ export interface Run {
   racePlace?: number | null;
   raceSize?: number | null;
   dailyDate?: string | null;
+  /** The day it was where the player lives. */
+  localDate?: string | null;
   createdAt: Date;
 }
 
@@ -37,6 +41,15 @@ export interface Day {
   best: Record<string, Best>;
   /** Best attempt at the daily challenge of this date. */
   daily?: Best;
+}
+
+/** Time typed on one of the player's own calendar days. `days` above stays in UTC, as the shared tables need. */
+export interface TypingDay {
+  date: string;
+  runs: number;
+  seconds: number;
+  /** Some of the day's runs were deleted before their time was counted. */
+  partial?: boolean;
 }
 
 export interface RaceEntry {
@@ -66,19 +79,21 @@ export interface TotalsData {
   lessons: Record<string, number>;
   keys: Array<{ key: string; attempts: number; mistakes: number }>;
   days: Day[];
+  /** Missing on totals made before typing time was kept. */
+  typing?: TypingDay[];
   race: { races: number; ranked: number; wins: number; podiums: number; placeSum: number; winStreak: number; bestWinStreak: number; bestWpm: number; wpmSum: number; recent: RaceEntry[] };
   /** Ids of the runs most recently added, so none is ever counted twice. */
   counted: string[];
 }
 
 export const RANKED_TESTS = [15, 30, 60] as const;
-const COUNTED = 50;
+export const COUNTED = 50;
 export const dayOf = (date: Date) => date.toISOString().slice(0, 10);
 
 export function emptyTotals(): TotalsData {
   return {
     runs: 0, durationSeconds: 0, wpmSum: 0, bestWpm: 0, accuracySum: 0, mistakes: 0, xp: 0, lastAt: null,
-    kinds: {}, records: {}, lessons: {}, keys: [], days: [],
+    kinds: {}, records: {}, lessons: {}, keys: [], days: [], typing: [],
     race: { races: 0, ranked: 0, wins: 0, podiums: 0, placeSum: 0, winStreak: 0, bestWinStreak: 0, bestWpm: 0, wpmSum: 0, recent: [] },
     counted: [],
   };
@@ -122,6 +137,18 @@ export function addRun(totals: TotalsData, run: Run): boolean {
   const day = dayIn(totals, dayOf(run.createdAt));
   day.runs += 1;
   day.xp += xp;
+
+  if (totals.typing) {
+    const date = run.localDate ?? dayOf(run.createdAt);
+    let typing = totals.typing.find((item) => item.date === date);
+    if (!typing) {
+      totals.typing.push(typing = { date, runs: 0, seconds: 0 });
+      totals.typing.sort((left, right) => left.date.localeCompare(right.date));
+    }
+    typing.runs += 1;
+    typing.seconds += countedSeconds(run);
+  }
+
   const attempt: Best = { wpm: run.wpm, accuracy: run.accuracy, at: run.createdAt };
 
   const mode = run.mode ?? 'time';

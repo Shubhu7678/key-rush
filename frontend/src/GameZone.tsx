@@ -1,12 +1,14 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent, type KeyboardEvent } from 'react';
 import { ArrowLeft, ArrowRight, Clock3, Eye, Flag, Flame, LoaderCircle, RotateCcw, Swords, Trophy, Zap } from 'lucide-react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { useBusy } from './busy';
 import { keySound } from './sound';
-import { createChallenge, getRace, joinRace, saveSession, updateRaceProgress, type RaceState, type RaceStats } from './api';
+import { createChallenge, getRace, joinRace, saveSession, updateRaceProgress, type JoinedRace, type RaceState, type RaceStats } from './api';
 import { calculateMetrics } from './metrics';
 import { calculateKeyStats } from './keyStats';
 import RaceCar from './RaceCar';
 import RaceFinish from './RaceFinish';
+import { OnlineHere } from './OnlineMenu';
 import { addGuestRun, guestPace } from './guestRuns';
 import { describeMatch, formatWhen, ordinal, winRate } from './RaceRecord';
 import { addSample, buildChallengeRun, type Sample } from './recording';
@@ -19,6 +21,9 @@ interface GameZoneProps {
   raceStats: RaceStats | null;
   /** Speed across all of a signed-in player's runs, for someone who has not raced yet. */
   averageWpm: number;
+  online: number | null;
+  /** What today's typing time still needs once the race is counted, or ''. */
+  timeNote: string;
   onRaceSaved: () => void;
 }
 
@@ -28,7 +33,7 @@ const RIVAL_COLORS = ['#c8a26a', '#f0713a', '#5b8def'];
 // Matches the server: after this long, bots take the empty lanes.
 const BOTS_JOIN_AFTER = 7;
 
-export default function GameZone({ playerName, token, country, raceStats, averageWpm, onRaceSaved }: GameZoneProps) {
+export default function GameZone({ playerName, token, country, raceStats, averageWpm, online, timeNote, onRaceSaved }: GameZoneProps) {
   const [lobbyState, setLobbyState] = useState<LobbyState>('idle');
   const [race, setRace] = useState<RaceState | null>(null);
   const [playerId, setPlayerId] = useState('');
@@ -68,6 +73,7 @@ export default function GameZone({ playerName, token, country, raceStats, averag
   const lanes = ownRacer ? [ownRacer, ...(race?.racers ?? []).filter((racer) => racer.id !== playerId)] : race?.racers ?? [];
   const hasFinished = Boolean(ownRacer?.finishedAt);
   const isCountdown = race?.status === 'countdown';
+  useBusy(lobbyState === 'searching' || (race && !isFinished && !hasFinished) ? 'race' : null);
   const wordStart = race ? race.sentence.lastIndexOf(' ', typedText.length - 1) + 1 : 0;
   const nextSpace = race?.sentence.indexOf(' ', wordStart) ?? -1;
   const wordEnd = nextSpace === -1 ? race?.sentence.length ?? 0 : nextSpace;
@@ -200,8 +206,20 @@ export default function GameZone({ playerName, token, country, raceStats, averag
     }).catch(() => setSaveNotice('Race complete. Sign in to save your stats.'));
   }, [race, ownRacer, token, metrics.accuracy]);
 
-  async function findRace() {
-    setLobbyState('searching');
+  // An accepted invite brings its race along. Taken out of the history entry, so going back doesn't reopen it.
+  const { state: arrival } = useLocation();
+  const navigate = useNavigate();
+  useEffect(() => {
+    const invited = (arrival as { invited?: JoinedRace } | null)?.invited;
+    if (!invited) return;
+    clearRace();
+    setLobbyState('idle');
+    setPlayerId(invited.playerId);
+    setRace(invited.race);
+    navigate('/game-zone', { replace: true, state: null });
+  }, [arrival, navigate]);
+
+  function clearRace() {
     setError('');
     setTypedText('');
     setRace(null);
@@ -209,6 +227,11 @@ export default function GameZone({ playerName, token, country, raceStats, averag
     setRaceXp(null);
     setSaveNotice('');
     setSharing(false);
+  }
+
+  async function findRace() {
+    setLobbyState('searching');
+    clearRace();
     try {
       const result = await joinRace(playerName || 'Guest', token
         ? { wpm: Math.round(raceStats?.averageWpm || averageWpm), races: raceStats?.races ?? 0 }
@@ -223,12 +246,7 @@ export default function GameZone({ playerName, token, country, raceStats, averag
   }
 
   function leaveRace() {
-    setRace(null);
-    setPlayerId('');
-    setTypedText('');
-    setError('');
-    setRaceXp(null);
-    setSaveNotice('');
+    clearRace();
     setLobbyState('idle');
   }
 
@@ -277,6 +295,8 @@ export default function GameZone({ playerName, token, country, raceStats, averag
           </div>
         </section>
 
+        <OnlineHere online={online} token={token} />
+
         {hasRecord && raceStats ? (
           <>
             {/* The rate counts only races with a saved place, so no total is shown beside it that would not add up. */}
@@ -290,7 +310,7 @@ export default function GameZone({ playerName, token, country, raceStats, averag
             <section className="rl-recent" aria-labelledby="rl-recent-title">
               <header>
                 <h2 id="rl-recent-title">Recent races</h2>
-                <Link to="/stats" className="lobby-record-link">All matches <ArrowRight size={14} /></Link>
+                <Link to="/stats?tab=races" className="lobby-record-link">All matches <ArrowRight size={14} /></Link>
               </header>
               <ol>
                 {recent.map((match, index) => (
@@ -391,12 +411,14 @@ export default function GameZone({ playerName, token, country, raceStats, averag
               length={race.sentence.length}
               colorOf={(racerId) => colorOf(racerId, lanes.findIndex((racer) => racer.id === racerId))}
               accuracy={metrics.accuracy}
+              signedIn={Boolean(token)}
               xp={raceXp}
+              timeNote={timeNote}
               note={raceXp !== null ? '' : saveNotice || (!token ? 'Sign in to save results and earn XP.' : 'Saving your result…')}
             >
-              <button className="rx-again" onClick={findRace}><RotateCcw size={16} /> Race again <kbd>Enter</kbd></button>
+              <button className="primary-button" onClick={findRace}><RotateCcw size={16} /> Race again <kbd>Enter</kbd></button>
               <button className="secondary-button" onClick={() => setSharing(true)}><Swords size={15} /> Challenge a friend</button>
-              {token && <Link to="/stats" className="lobby-record-link">My matches <ArrowRight size={14} /></Link>}
+              {token && <Link to="/stats?tab=races" className="secondary-button">My matches <ArrowRight size={15} /></Link>}
             </RaceFinish>
           ) : (
             <>

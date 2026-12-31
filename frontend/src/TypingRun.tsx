@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useBusy } from './busy';
 import { keySound } from './sound';
 import { calculateMetrics, type TypingMetrics } from './metrics';
 import { addSample, type Sample } from './recording';
@@ -22,6 +23,7 @@ export default function TypingRun({ passage, limitSeconds, onFinish }: { passage
   const samples = useRef<Sample[]>([]);
   const typedRef = useRef('');
   const done = useRef(false);
+  useBusy(startedAt === null ? null : 'test');
   const elapsed = startedAt === null ? 0 : Math.max(0, now - startedAt) / 1000;
   const metrics = calculateMetrics(passage, typed, Math.max(1, elapsed));
 

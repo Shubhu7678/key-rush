@@ -47,7 +47,9 @@ export interface Achievement {
   unlocked: boolean;
 }
 
-export function buildAchievements(stats: UserStats | null): Achievement[] {
+type BadgeStats = Pick<UserStats, 'gamesPlayed' | 'bestWpm' | 'longestStreak' | 'lessonsCompleted'> & { raceStats?: { races: number; wins: number } };
+
+export function buildAchievements(stats: BadgeStats | null): Achievement[] {
   const games = stats?.gamesPlayed ?? 0;
   const best = Math.round(stats?.bestWpm ?? 0);
   const streak = stats?.longestStreak ?? 0;

@@ -66,7 +66,7 @@ router.post('/', optionalAuth, async (request: AuthRequest, response) => {
         durationMs: Math.round(last[0]),
         timeline: samples,
       });
-      void logActivity('challenge', `${challenge.name} created a ${challenge.wpm} WPM challenge`, user?._id);
+      void logActivity('challenge', `${challenge.name} created a ${challenge.wpm} WPM challenge`, user?._id, { who: challenge.name });
       return response.status(201).json({ challenge: publicView(challenge, user?.username ?? null) });
     } catch (error) {
       if ((error as { code?: number }).code !== 11000) throw error;

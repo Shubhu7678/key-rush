@@ -1,58 +1,57 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowRight, Check, X } from 'lucide-react';
+import { ArrowRight } from 'lucide-react';
+import { AchievementGlyph } from './AchievementIcons';
 import type { UserStats } from './api';
 import { getGuestRuns } from './guestRuns';
+import { factsFromGuest, factsFromStats, nextBadge } from './nextBadge';
 
-const HIDDEN_KEY = 'keyrush-first-steps-hidden';
+const HIDDEN_KEY = 'keyrush-next-badge-hidden';
 
-/** Which of the three first things this player has done. */
-function progressOf(stats: UserStats | null, signedIn: boolean) {
-  if (signedIn) {
-    return { test: (stats?.modeRecords.length ?? 0) > 0, lesson: (stats?.lessonsCompleted ?? 0) > 0, race: (stats?.raceStats?.wins ?? 0) > 0 };
-  }
-  const runs = getGuestRuns();
-  return {
-    test: runs.some((run) => run.mode !== 'race' && !run.lessonId.startsWith('lesson-')),
-    lesson: runs.some((run) => run.lessonId.startsWith('lesson-')),
-    race: runs.some((run) => run.mode === 'race' && run.racePlace === 1),
-  };
-}
-
-/** A short list for someone new. It goes away once all three are done, or when closed. */
-export default function FirstSteps({ stats, signedIn }: { stats: UserStats | null; signedIn: boolean }) {
+/** The one badge to aim for next: the three first ones for someone new, then whichever is nearest. */
+export default function FirstSteps({ stats, signedIn, onType }: { stats: UserStats | null; signedIn: boolean; onType: () => void }) {
   const [hidden, setHidden] = useState(() => localStorage.getItem(HIDDEN_KEY) === '1');
   // Until a signed-in player's record has arrived, there is no telling what they have done.
   if (hidden || (signedIn && !stats)) return null;
-  const done = progressOf(stats, signedIn);
-  const steps = [
-    { done: done.test, title: 'Finish a test', badge: 'First steps', to: '/' },
-    { done: done.lesson, title: 'Finish a lesson', badge: 'Quick learner', to: '/learn' },
-    { done: done.race, title: 'Win a race', badge: 'First victory', to: '/game-zone' },
-  ];
-  const count = steps.filter((step) => step.done).length;
-  if (count === steps.length) return null;
+  const { next, first, earned } = nextBadge(signedIn && stats ? factsFromStats(stats) : factsFromGuest(getGuestRuns()));
+  if (!next) return null;
 
-  function close() {
+  function hide() {
     localStorage.setItem(HIDDEN_KEY, '1');
     setHidden(true);
   }
 
   return (
     <section className="fsteps" aria-labelledby="fsteps-title">
-      <header>
-        <h2 id="fsteps-title">Getting started <span>{count} of {steps.length}</span></h2>
-        <button type="button" onClick={close} aria-label="Hide getting started"><X size={15} aria-hidden="true" /></button>
-      </header>
-      <ol>
-        {steps.map((step) => (
-          <li className={step.done ? 'fsteps-done' : ''} key={step.title}>
-            <span className="fsteps-mark" aria-hidden="true">{step.done && <Check size={13} strokeWidth={3} />}</span>
-            <span><strong>{step.title}</strong><small>{step.done ? `${step.badge} badge earned` : `Earns the ${step.badge} badge`}</small></span>
-            {!step.done && step.to !== '/' && <Link to={step.to} aria-label={step.title}><ArrowRight size={15} aria-hidden="true" /></Link>}
-          </li>
-        ))}
-      </ol>
+      <AchievementGlyph id={next.id} size={64} />
+      <div className="fsteps-text">
+        <h2 id="fsteps-title">{next.title}</h2>
+        <p>{next.why}</p>
+        {next.progress ? (
+          <>
+            <div className="fsteps-bar" aria-hidden="true"><i style={{ width: `${Math.min(100, (next.progress.now / next.progress.target) * 100)}%` }} /></div>
+            <small><span>{next.progress.from}</span><span>{next.progress.goal}</span></small>
+          </>
+        ) : (
+          <>
+            <div className="fsteps-bar fsteps-parts" aria-hidden="true">{[0, 1, 2].map((part) => <span className={part < (first ?? 0) ? 'fsteps-on' : ''} key={part} />)}</div>
+            <small>{first} of 3 first badges</small>
+          </>
+        )}
+      </div>
+      <div className="fsteps-side">
+        <div>
+          <button type="button" className="fsteps-hide" onClick={hide}>Hide this</button>
+          {next.to === '/'
+            ? <button type="button" className="fsteps-go" onClick={onType}>{next.action}</button>
+            : <Link className="fsteps-go" to={next.to}>{next.action} <ArrowRight size={16} aria-hidden="true" /></Link>}
+        </div>
+        {earned.length > 0 && (
+          <Link className="fsteps-earned" to="/stats?tab=overview" aria-label={`${earned.length} ${earned.length === 1 ? 'badge' : 'badges'} earned. See my progress`}>
+            Earned {earned.slice(-3).map((id) => <AchievementGlyph id={id} size={19} key={id} />)}{earned.length > 3 && <span>+{earned.length - 3}</span>}
+          </Link>
+        )}
+      </div>
     </section>
   );
 }

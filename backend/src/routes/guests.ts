@@ -31,7 +31,7 @@ router.post('/runs', async (request, response) => {
     : run.mode === 'race' ? 'finished a race'
     : run.mode === 'time' ? `finished a ${run.timeLimitSeconds}s test` : run.mode === 'words' ? `finished a ${run.wordCount}-word test`
       : run.mode === 'quote' ? 'finished a quote test' : run.mode === 'daily' ? 'finished the daily challenge' : 'finished a lesson';
-  void logActivity('run', `Guest ${run.clientId.slice(0, 4)} ${what} at ${Math.round(run.wpm)} WPM`);
+  void logActivity('run', `Guest ${run.clientId.slice(0, 4)} ${what} at ${Math.round(run.wpm)} WPM`, null, { who: `Guest ${run.clientId.slice(0, 4)}`, wpm: run.wpm });
   return response.status(204).end();
 });
 

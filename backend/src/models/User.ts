@@ -5,11 +5,15 @@ const userSchema = new mongoose.Schema(
     name: { type: String, required: true, trim: true, maxlength: 60 },
     email: { type: String, required: true, unique: true, lowercase: true, trim: true },
     passwordHash: { type: String, select: false },
+    // Sign-ins from before this moment no longer count.
+    passwordChangedAt: { type: Date },
     googleId: { type: String, unique: true, sparse: true },
     // Public handle for /u/:username. Lowercase letters, digits and underscores.
     username: { type: String, lowercase: true, trim: true, unique: true, sparse: true, match: /^[a-z0-9_]{3,20}$/ },
     // ISO 3166-1 alpha-2, used for country leaderboards.
     country: { type: String, uppercase: true, match: /^[A-Z]{2}$/, index: true },
+    // How many minutes a day the player wants to type.
+    dailyMinutes: { type: Number, enum: [5, 10, 15, 20] },
   },
   { timestamps: true },
 );

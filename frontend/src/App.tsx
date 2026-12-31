@@ -1,12 +1,14 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent, type KeyboardEvent } from 'react';
 import { DailyIcon, RaceIcon, SpeedIcon, LeagueIcon, LeaderboardIcon, LearnIcon, ProgressIcon, DashboardIcon } from './NavIcons';
 import Logo from './Logo';
-import { Link, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
+import { Link, Route, Routes, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { GoogleLogin, GoogleOAuthProvider } from '@react-oauth/google';
 import { ArrowDownRight, ArrowLeft, ArrowRight, ArrowUpRight, BarChart3, BookOpen, Check, ChevronDown, ChevronsUpDown, Clock3, Eye, EyeOff, Flame, ListOrdered, LogOut, Moon, PanelLeftClose, PanelLeftOpen, Play, RotateCcw, Shuffle, Sun, Trophy, Type, UserRound, X } from 'lucide-react';
 import {
+  RequestError,
   getCurrentAccount,
   getSessions,
+  getAuthOptions,
   getStats,
   saveSession,
   signIn,
@@ -36,6 +38,9 @@ import FirstSteps from './FirstSteps';
 import { addGuestRun, getGuestRuns, guestBest, importGuestRuns, guestStreak, guestSummary } from './guestRuns';
 import { KeepProgress, TypingLine } from './AuthArt';
 import { LoadingScreen } from './Loading';
+import RaceInvites from './RaceInvites';
+import { useBusy } from './busy';
+import OnlineMenu from './OnlineMenu';
 import { usePresence } from './usePresence';
 import ChallengePage from './ChallengePage';
 import LeaderboardPage from './LeaderboardPage';
@@ -45,7 +50,11 @@ import { addSample, buildChallengeRun, type Sample } from './recording';
 import { keySound, setSound, soundOn } from './sound';
 import { levelInfo } from './progress';
 import { MatchList, winRate } from './RaceRecord';
-import { Achievements, GoalRow, PersonalBests, ProfileHero, Rankings, SpeedChart } from './ProgressExtras';
+import SignupCode, { getWaitingSignup, keepWaitingSignup, type WaitingSignup } from './SignupCode';
+import { ForgotPage, ResetPage } from './PasswordReset';
+import DailyTime from './DailyTime';
+import { DEFAULT_GOAL_MINUTES, guestWeek, localDay, shortTime, timeNote } from './typingTime';
+import { Achievements, PersonalBests, ProfileHero, Rankings, SpeedChart, SpeedGoal } from './ProgressExtras';
 import { detectCountry } from './countries';
 import KeyboardGuide, { KeyInstruction } from './KeyboardGuide';
 import LessonResults from './LessonResults';
@@ -98,25 +107,42 @@ export default function App() {
       setCheckingAccount(false);
       return;
     }
-    getCurrentAccount(token)
-      .then(async ({ user: account }) => {
+    let stopped = false;
+    let timer: number | undefined;
+    const check = async (attempt: number) => {
+      try {
+        const { user: account } = await getCurrentAccount(token);
+        if (stopped) return;
         await importGuestRuns(token);
+        if (stopped) return;
         setUser(account);
+        setCheckingAccount(false);
         // Accounts start without a country; fill it in from the browser so country rankings work straight away.
         const detected = account.country ? null : detectCountry();
-        if (detected) updateCountry(token, detected).then(({ user: updated }) => setUser(updated)).catch(() => undefined);
-      })
-      .catch(() => {
-        localStorage.removeItem('keyrush-token');
-        setToken('');
-        setUser(null);
-      })
-      .finally(() => setCheckingAccount(false));
+        if (detected) updateCountry(token, detected).then(({ user: updated }) => { if (!stopped) setUser(updated); }).catch(() => undefined);
+      } catch (reason) {
+        if (stopped) return;
+        // Only the server saying this sign-in is no good ends it. A server that is restarting or busy is asked again.
+        if (reason instanceof RequestError && (reason.status === 401 || reason.status === 404)) {
+          if (localStorage.getItem('keyrush-token') === token) localStorage.removeItem('keyrush-token');
+          setToken('');
+          setUser(null);
+          setCheckingAccount(false);
+          return;
+        }
+        if (attempt >= 3) setCheckingAccount(false);
+        timer = window.setTimeout(() => void check(attempt + 1), Math.min(10_000, 1000 * 2 ** attempt));
+      }
+    };
+    void check(0);
+    return () => { stopped = true; window.clearTimeout(timer); };
   }, [token]);
 
   async function completeSignIn(result: AuthResult) {
     await importGuestRuns(result.token);
     localStorage.setItem('keyrush-token', result.token);
+    // Someone with an account is past the first-visit page, also when they came straight to sign in.
+    localStorage.setItem(STARTED_KEY, '1');
     setToken(result.token);
     setUser(result.user);
     navigate('/');
@@ -165,6 +191,8 @@ export default function App() {
         path="/login"
         element={<AuthPage mode="login" theme={theme} onToggleTheme={toggleTheme} onAuth={completeSignIn} />}
       />
+      <Route path="/forgot" element={<ForgotPage />} />
+      <Route path="/reset" element={<ResetPage onAuth={completeSignIn} />} />
       <Route
         path="/signup"
         element={<AuthPage mode="signup" theme={theme} onToggleTheme={toggleTheme} onAuth={completeSignIn} />}
@@ -178,9 +206,10 @@ export default function App() {
     </Routes>
   );
   const googleClientId = import.meta.env.VITE_GOOGLE_CLIENT_ID;
+  const page = <RaceInvites token={user ? token : ''} online={online}>{routes}</RaceInvites>;
   return googleClientId
-    ? <GoogleOAuthProvider clientId={googleClientId}>{routes}</GoogleOAuthProvider>
-    : routes;
+    ? <GoogleOAuthProvider clientId={googleClientId}>{page}</GoogleOAuthProvider>
+    : page;
 }
 
 interface AuthPageProps {
@@ -200,6 +229,14 @@ function AuthPage({ mode, theme, onToggleTheme, onAuth }: AuthPageProps) {
   const [loading, setLoading] = useState(false);
   const [googleLoading, setGoogleLoading] = useState(false);
   const location = useLocation();
+  const [waiting, setWaiting] = useState<WaitingSignup | null>(getWaitingSignup);
+  const [canReset, setCanReset] = useState(false);
+  useEffect(() => {
+    if (isSignup) { setCanReset(false); return; }
+    let cancelled = false;
+    getAuthOptions().then(({ passwordReset }) => { if (!cancelled) setCanReset(passwordReset); }).catch(() => undefined);
+    return () => { cancelled = true; };
+  }, [isSignup]);
   // Read once: signing up moves these runs into the account while this page is still showing.
   const [saved] = useState(() => guestSummary());
   const keep = isSignup ? saved : null;
@@ -212,7 +249,11 @@ function AuthPage({ mode, theme, onToggleTheme, onAuth }: AuthPageProps) {
       const result = isSignup
         ? await signUp(name, email, password)
         : await signIn(email, password);
-      onAuth(result);
+      if ('signupId' in result) {
+        const signup = { signupId: result.signupId, email: email.trim() };
+        keepWaitingSignup(signup);
+        setWaiting(signup);
+      } else onAuth(result);
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'Something went wrong. Please try again.');
     } finally {
@@ -259,6 +300,7 @@ function AuthPage({ mode, theme, onToggleTheme, onAuth }: AuthPageProps) {
         </div>
         <div className="auth-form-wrap">
           <div className="auth-mark" aria-hidden="true"><Logo size={40} /></div>
+          {isSignup && waiting ? <SignupCode key={waiting.signupId} signup={waiting} onAuth={onAuth} onBack={() => setWaiting(null)} /> : <>
           <h1 className="auth-title">{isSignup ? 'Create your account' : 'Welcome back'}</h1>
           <p className="auth-subtitle">{keep ? `Free, and your ${keep.tests === 1 ? 'test comes' : `${keep.tests} tests come`} with you.` : isSignup ? 'Free. It takes less than a minute.' : 'Sign in to continue where you left off.'}</p>
           {import.meta.env.VITE_GOOGLE_CLIENT_ID && (
@@ -290,7 +332,10 @@ function AuthPage({ mode, theme, onToggleTheme, onAuth }: AuthPageProps) {
               <input type="email" autoComplete="email" value={email} onChange={(event) => setEmail(event.target.value)} placeholder="you@example.com" required />
             </label>
             <div className="field-label">
-              <label htmlFor="auth-password">Password</label>
+              <span className="auth-label-row">
+                <label htmlFor="auth-password">Password</label>
+                {canReset && <Link to="/forgot" state={{ email }}>Forgot password?</Link>}
+              </span>
               <span className="password-field">
                 <input id="auth-password" type={showPassword ? 'text' : 'password'} autoComplete={isSignup ? 'new-password' : 'current-password'} value={password} onChange={(event) => setPassword(event.target.value)} placeholder={isSignup ? 'At least 8 characters' : 'Your password'} required minLength={isSignup ? 8 : undefined} />
                 <button type="button" onClick={() => setShowPassword((shown) => !shown)} aria-label={showPassword ? 'Hide password' : 'Show password'} aria-pressed={showPassword}>
@@ -307,6 +352,7 @@ function AuthPage({ mode, theme, onToggleTheme, onAuth }: AuthPageProps) {
             {isSignup ? 'Already have an account?' : 'New to KeyRush?'}{' '}
             <Link to={isSignup ? '/login' : '/signup'} state={location.state}>{isSignup ? 'Sign in' : 'Create an account'}</Link>
           </p>
+          </>}
         </div>
       </main>
     </div>
@@ -358,8 +404,10 @@ function PracticeApp({ user, token, online, onSignOut, onCountryChange, onUserna
   useEffect(() => { localStorage.setItem('keyrush-nav-collapsed', navCollapsed ? '1' : '0'); }, [navCollapsed]);
   const [isFocused, setIsFocused] = useState(false);
   const [sessions, setSessions] = useState<SavedSession[]>([]);
-  const [, setGuestSaves] = useState(0);
+  const [guestSaves, setGuestSaves] = useState(0);
   const [stats, setStats] = useState<UserStats | null>(null);
+  // Today's typing time after the run on screen. Empty until that run is counted.
+  const [runTimeNote, setRunTimeNote] = useState('');
   const [saveMessage, setSaveMessage] = useState('');
   const [earnedXp, setEarnedXp] = useState<number | null>(null);
   const textInput = useRef<HTMLTextAreaElement>(null);
@@ -367,6 +415,7 @@ function PracticeApp({ user, token, online, onSignOut, onCountryChange, onUserna
   const typingCopy = useRef<HTMLDivElement>(null);
   const [typingLineOffset, setTypingLineOffset] = useState(0);
   const didSave = useRef(false);
+  const runCount = useRef(0);
   // Keystroke timing for the current run, so it can be sent to a friend as a ghost-car challenge.
   const runSamples = useRef<Sample[]>([]);
   const [sharingRun, setSharingRun] = useState(false);
@@ -435,27 +484,20 @@ function PracticeApp({ user, token, online, onSignOut, onCountryChange, onUserna
   const guestRunCount = useMemo(() => (user ? 0 : getGuestRuns().length), [user, finishedRun, location.pathname]);
   // Sidebar "Today's goal": the account's numbers when signed in, otherwise this device's guest runs.
   const sidebarGoal = useMemo(() => {
-    // The last seven days, oldest first. Accounts count days in UTC, as the server's streak does.
-    if (user && stats) {
-      const active = new Set(stats.activityDays.filter(({ runs }) => runs > 0).map(({ date }) => date));
-      const week = Array.from({ length: 7 }, (_, index) => {
-        const day = new Date(Date.now() - (6 - index) * 86400000);
-        return { letter: 'SMTWTFS'[day.getUTCDay()], played: active.has(day.toISOString().slice(0, 10)) };
-      });
-      return { done: stats.todayRuns, goal: Math.max(1, stats.dailyGoal), streak: stats.currentStreak, week };
-    }
-    if (user) return null;
-    const dayKey = (date: Date) => `${date.getFullYear()}-${date.getMonth()}-${date.getDate()}`;
-    const days = new Set(getGuestRuns().map((run) => dayKey(new Date(run.playedAt))));
-    const today = new Date();
-    const done = getGuestRuns().filter((run) => dayKey(new Date(run.playedAt)) === dayKey(today)).length;
-    const streak = guestStreak(getGuestRuns(), today);
-    const week = Array.from({ length: 7 }, (_, index) => {
-      const day = new Date(today.getFullYear(), today.getMonth(), today.getDate() - (6 - index));
-      return { letter: 'SMTWTFS'[day.getDay()], played: days.has(dayKey(day)) };
-    });
-    return { done, goal: 3, streak, week };
-  }, [user, stats, finishedRun, location.pathname]);
+    if (user && !stats?.typingWeek) return null;
+    const runs = user ? [] : getGuestRuns();
+    const days = user ? stats!.typingWeek : guestWeek(runs);
+    const seconds = days[days.length - 1].seconds;
+    const minutes = user ? stats!.dailyMinutes : DEFAULT_GOAL_MINUTES;
+    return {
+      seconds,
+      minutes,
+      share: Math.min(1, seconds / (minutes * 60)),
+      streak: user ? stats!.currentStreak : guestStreak(runs),
+      label: seconds >= minutes * 60 ? `${shortTime(seconds)} today` : `${seconds < 60 && seconds > 0 ? shortTime(seconds) : Math.floor(seconds / 60)} of ${minutes} min`,
+      week: days.map((day) => ({ letter: 'SMTWTFS'[new Date(`${day.date}T00:00:00.000Z`).getUTCDay()], played: day.runs > 0 })),
+    };
+  }, [user, stats, finishedRun, guestSaves, location.pathname]);
   const guestPlayedDaily = useMemo(() => !user && getGuestRuns().some((run) => run.dailyDate === new Date().toISOString().slice(0, 10)), [user, location.pathname]);
   const playerLevel = stats ? levelInfo(stats.totalXp) : null;
   const accountMenu = useRef<HTMLDetailsElement>(null);
@@ -625,15 +667,21 @@ function PracticeApp({ user, token, online, onSignOut, onCountryChange, onUserna
     }
     if (!token) {
       addGuestRun(record);
+      setRunTimeNote(timeNote(guestWeek(getGuestRuns()), DEFAULT_GOAL_MINUTES));
       // Guest runs are read from storage while rendering, so ask for one more render.
       setGuestSaves((count) => count + 1);
       return;
     }
     setSaveMessage('Saving result…');
+    const thisRun = runCount.current;
     saveSession(token, record).then(({ session }) => {
       setSessions((current) => [session, ...current].slice(0, 10));
       setEarnedXp(session.xpEarned ?? 0);
-      getStats(token).then(({ stats: accountStats }) => setStats(accountStats)).catch(() => undefined);
+      getStats(token).then(({ stats: accountStats }) => {
+        setStats(accountStats);
+        // A slow answer must not land on the next run.
+        if (runCount.current === thisRun) setRunTimeNote(timeNote(accountStats.typingWeek ?? [], accountStats.dailyMinutes));
+      }).catch(() => undefined);
       setSaveMessage('Result saved to your practice history.');
     }).catch(() => setSaveMessage('Result complete. It could not be saved right now.'));
   }, [isComplete, token, lesson.id, currentSentence, isModesPage, typingMode, beginnerPracticeMode, beginnerWordCount, difficulty, timeLimitSeconds, selectedWordCount, quoteLength, includePunctuation, includeNumbers, metrics.wpm, metrics.accuracy, metrics.mistakes, elapsedSeconds, isTimedMode]);
@@ -647,6 +695,31 @@ function PracticeApp({ user, token, online, onSignOut, onCountryChange, onUserna
     resetPractice(selectedId, false, false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [location.pathname]);
+
+  // A page left open overnight still shows yesterday as today, so look again when the player comes back.
+  const statsDay = stats?.typingWeek?.[6]?.date;
+  useEffect(() => {
+    if (!token || !statsDay) return;
+    const check = () => {
+      if (document.visibilityState === 'visible' && localDay() !== statsDay) getStats(token).then(({ stats: accountStats }) => setStats(accountStats)).catch(() => undefined);
+    };
+    document.addEventListener('visibilitychange', check);
+    window.addEventListener('focus', check);
+    return () => { document.removeEventListener('visibilitychange', check); window.removeEventListener('focus', check); };
+  }, [token, statsDay]);
+
+  async function changeDailyMinutes(dailyMinutes: number) {
+    const before = stats?.dailyMinutes;
+    const show = (minutes: number) => setStats((current) => current && { ...current, dailyMinutes: minutes });
+    show(dailyMinutes);
+    try {
+      await updateProfile(token, { dailyMinutes });
+      return true;
+    } catch {
+      if (before) show(before);
+      return false;
+    }
+  }
 
   function refreshAccountData() {
     if (!token) return;
@@ -668,6 +741,8 @@ function PracticeApp({ user, token, online, onSignOut, onCountryChange, onUserna
     setNow(Date.now());
     setSaveMessage('');
     setEarnedXp(null);
+    setRunTimeNote('');
+    runCount.current += 1;
     didSave.current = false;
     if (closePanel) setMobileMenuOpen(false);
     if (shouldFocus) window.setTimeout(() => textInput.current?.focus({ preventScroll: true }), 0);
@@ -695,6 +770,7 @@ function PracticeApp({ user, token, online, onSignOut, onCountryChange, onUserna
   }, [isModesPage, isComplete, sharingRun]);
 
   const isRunning = isModesPage && startedAt !== null && !isComplete;
+  useBusy((isModesPage || isLearningPage) && (startedAt !== null || countdownEndsAt !== null) && !isComplete ? 'test' : null);
   const wordsDone = input.split(' ').length - 1;
   const modeBest = !isModesPage ? 0 : !user
     ? guestBest((run) => !run.lessonId.startsWith('lesson-') && run.mode === typingMode && (typingMode === 'time' ? run.timeLimitSeconds === timeLimitSeconds : typingMode === 'words' ? run.wordCount === selectedWordCount : false))
@@ -841,16 +917,16 @@ function PracticeApp({ user, token, online, onSignOut, onCountryChange, onUserna
         </div>
         <div className="sidebar-bottom">
           {sidebarGoal && (user || sidebarGoal.week.some((day) => day.played)) && (
-            <Link className="side-week" to={user ? '/stats' : '/'} title={`${sidebarGoal.streak} day streak`} aria-label={`${sidebarGoal.streak} day streak. Today: ${Math.min(sidebarGoal.done, sidebarGoal.goal)} of ${sidebarGoal.goal} tests`}>
+            <Link className="side-week" to={user ? '/stats' : '/'} title={`${sidebarGoal.streak} day streak`} aria-label={`${sidebarGoal.streak} day streak. Typing time: ${sidebarGoal.label}`}>
               <span className="side-week-head">
                 <Flame size={16} aria-hidden="true" />
                 <b>{sidebarGoal.streak > 0 ? <>{sidebarGoal.streak}<span> day streak</span></> : <span>Start a streak</span>}</b>
-                <small>{sidebarGoal.done >= sidebarGoal.goal ? 'Goal done' : `${sidebarGoal.done} of ${sidebarGoal.goal} today`}</small>
+                <small>{sidebarGoal.label}</small>
               </span>
               <span className="side-week-days" aria-hidden="true">
                 {sidebarGoal.week.map((day, index) => {
                   const today = index === 6;
-                  const fill = today ? Math.min(1, sidebarGoal.done / sidebarGoal.goal) : day.played ? 1 : 0;
+                  const fill = today ? sidebarGoal.share : day.played ? 1 : 0;
                   return <span key={index} className={today ? 'side-week-today' : ''}><i><i style={{ width: `${fill * 100}%` }} /></i>{day.letter}</span>;
                 })}
               </span>
@@ -978,10 +1054,11 @@ function PracticeApp({ user, token, online, onSignOut, onCountryChange, onUserna
           </div>
           <div className="topbar-right">
             {/* A lone "1 online" is only the player themselves. */}
-            {online !== null && online > 1 && <span className="online-count" title="People using KeyRush right now, guests included"><span aria-hidden="true" />{online.toLocaleString()} online</span>}
+            {online !== null && online > 1 && <OnlineMenu online={online} token={token} />}
             {stats && (
-              <Link className="tb-today" to="/stats" title={`${stats.currentStreak} day streak. ${stats.todayRuns >= stats.dailyGoal ? 'Daily goal done' : `${stats.todayRuns} of ${stats.dailyGoal} runs today`}.`}>
+              <Link className="tb-today" to="/stats" title={`${stats.currentStreak} day streak. Typing time: ${sidebarGoal?.label ?? ''}.`}>
                 <span className={stats.currentStreak > 0 ? 'tb-hot' : ''}><Flame size={14} aria-hidden="true" /><b>{stats.currentStreak}</b><span className="visually-hidden"> day streak</span></span>
+                {sidebarGoal && <span>{sidebarGoal.label}</span>}
               </Link>
             )}
             {nextStep && <Link className="tb-next" to={nextStep.to}><nextStep.icon size={17} />{nextStep.label}</Link>}
@@ -1075,6 +1152,8 @@ function PracticeApp({ user, token, online, onSignOut, onCountryChange, onUserna
               country={user?.country ?? null}
               raceStats={stats?.raceStats ?? null}
               averageWpm={stats?.averageWpm ?? 0}
+              online={online}
+              timeNote={token ? timeNote(stats?.typingWeek ?? [], stats?.dailyMinutes ?? DEFAULT_GOAL_MINUTES) : ''}
               onRaceSaved={refreshAccountData}
             />
           ) : isLeaguePage ? (
@@ -1090,7 +1169,7 @@ function PracticeApp({ user, token, online, onSignOut, onCountryChange, onUserna
           ) : challengeCode ? (
             <ChallengePage code={challengeCode} user={user} token={token} onSaved={refreshAccountData} />
           ) : isStatsPage ? (
-            <TotalStats user={user} token={token} stats={stats} sessions={sessions} onSelectLesson={selectLesson} onCountryChange={onCountryChange} onUsernameChange={onUsernameChange} />
+            <TotalStats user={user} token={token} stats={stats} sessions={sessions} onSelectLesson={selectLesson} onCountryChange={onCountryChange} onUsernameChange={onUsernameChange} onGoalChange={changeDailyMinutes} />
           ) : (
           <>
           {isModesPage && !isComplete && <div className="speed-room">{/* A click here keeps the cursor in the test, so nothing around the text changes. */}
@@ -1198,6 +1277,7 @@ function PracticeApp({ user, token, online, onSignOut, onCountryChange, onUserna
               metrics={metrics}
               keyStats={calculateKeyStats(runText, input)}
               earnedXp={earnedXp}
+              timeNote={runTimeNote}
               saveMessage={saveMessage}
               signedIn={Boolean(user)}
               onRetry={() => resetPractice()}
@@ -1231,7 +1311,7 @@ function PracticeApp({ user, token, online, onSignOut, onCountryChange, onUserna
           )}
 
 
-          {isModesPage && !isComplete && <FirstSteps stats={stats} signedIn={Boolean(user)} />}
+          {isModesPage && !isComplete && <FirstSteps stats={stats} signedIn={Boolean(user)} onType={() => { textInput.current?.focus({ preventScroll: true }); window.scrollTo({ top: 0, behavior: 'smooth' }); }} />}
           {isModesPage && !isComplete && <FocusStats stats={stats} signedIn={Boolean(user)} mode={typingMode} target={typingMode === 'time' ? timeLimitSeconds : selectedWordCount} />}
           {!isLearningPage && (
             <div className="below">
@@ -1243,12 +1323,15 @@ function PracticeApp({ user, token, online, onSignOut, onCountryChange, onUserna
           )}
         </div>
       </main>
-      <MobileNav user={user} dailyPending={dailyPending} onSignOut={onSignOut} />
+      <MobileNav user={user} online={online} dailyPending={dailyPending} onSignOut={onSignOut} />
     </div>
   );
 }
 
-function TotalStats({ user, token, stats, sessions, onSelectLesson, onCountryChange, onUsernameChange }: {
+const PROGRESS_TABS = [{ id: 'time', label: 'Typing time' }, { id: 'overview', label: 'Overview' }, { id: 'races', label: 'Races' }] as const;
+
+function TotalStats({ user, token, stats, sessions, onSelectLesson, onCountryChange, onUsernameChange, onGoalChange }: {
+  onGoalChange: (minutes: number) => Promise<boolean>;
   user: Account | null;
   token: string;
   onCountryChange: (country: string) => void;
@@ -1257,6 +1340,8 @@ function TotalStats({ user, token, stats, sessions, onSelectLesson, onCountryCha
   sessions: SavedSession[];
   onSelectLesson: (lessonId: string) => void;
 }) {
+  const [query] = useSearchParams();
+  const tab = PROGRESS_TABS.find(({ id }) => id === query.get('tab'))?.id ?? 'time';
   if (!user) {
     return (
       <section className="stats-signin">
@@ -1267,7 +1352,7 @@ function TotalStats({ user, token, stats, sessions, onSelectLesson, onCountryCha
     );
   }
 
-  const activityWeeks = buildActivityGrid(stats?.activityDays ?? []);
+  const activityWeeks = buildActivityGrid(stats?.activityDays ?? [], new Date(`${localDay()}T00:00:00.000Z`));
   const activeDays = (stats?.activityDays ?? []).filter(({ runs }) => runs > 0).length;
   const yearRuns = (stats?.activityDays ?? []).reduce((total, day) => total + day.runs, 0);
   const weakestKey = (stats?.keyStats ?? [])
@@ -1277,11 +1362,14 @@ function TotalStats({ user, token, stats, sessions, onSelectLesson, onCountryCha
   const timeRecords = buildModeRecords(stats?.modeRecords ?? [], 'time', [15, 30, 60, 120]);
   const wordRecords = buildModeRecords(stats?.modeRecords ?? [], 'words', [10, 25, 50, 100]);
   const hasRuns = Boolean(stats?.gamesPlayed);
+  const monthOf = (week: (typeof activityWeeks)[number]) => new Date(`${week[0].date}T00:00:00.000Z`);
   const activityMonths = activityWeeks.map((week, index) => {
-    const month = new Date(`${week[0].date}T00:00:00.000Z`).getUTCMonth();
-    return index === 0 || month !== new Date(`${activityWeeks[index - 1][0].date}T00:00:00.000Z`).getUTCMonth()
-      ? new Date(`${week[0].date}T00:00:00.000Z`).toLocaleDateString(undefined, { month: 'short', timeZone: 'UTC' })
-      : '';
+    const month = monthOf(week);
+    // The year can start on the last weeks of a month, too few to fit its name before the next one.
+    const starts = index === 0
+      ? activityWeeks.slice(1, 3).every((next) => monthOf(next).getUTCMonth() === month.getUTCMonth())
+      : month.getUTCMonth() !== monthOf(activityWeeks[index - 1]).getUTCMonth();
+    return starts ? month.toLocaleDateString(undefined, { month: 'short', timeZone: 'UTC' }) : '';
   });
   const raceStats = stats?.raceStats;
   const lessonsDone = stats?.lessonsCompleted ?? 0;
@@ -1289,10 +1377,43 @@ function TotalStats({ user, token, stats, sessions, onSelectLesson, onCountryCha
   return (
     <div className="stats-page pg">
       <ProfileHero user={user} stats={stats} onCountryChange={onCountryChange} onUsernameChange={onUsernameChange} />
-      <Rankings token={token} country={user.country ?? null} refreshKey={stats?.gamesPlayed ?? 0} />
-      {hasRuns && <PersonalBests time={timeRecords} words={wordRecords} />}
-      <GoalRow stats={stats} />
+      <div className="pg-records">
+        <Rankings token={token} country={user.country ?? null} refreshKey={stats?.gamesPlayed ?? 0} />
+        {hasRuns && <PersonalBests time={timeRecords} words={wordRecords} />}
+      </div>
 
+      {hasRuns && <section className="pg-card" aria-labelledby="pg-activity-title">
+        <div className="pg-card-head">
+          <h2 id="pg-activity-title">Activity</h2>
+          <span>{yearRuns} {yearRuns === 1 ? 'run' : 'runs'} on {activeDays} {activeDays === 1 ? 'day' : 'days'} in the last year</span>
+        </div>
+        <div className="activity-scroll">
+          <div className="activity-months" aria-hidden="true">
+            <span className="activity-day-label-spacer" />
+            <div className="activity-week-labels" style={{ gridTemplateColumns: `repeat(${activityWeeks.length}, minmax(0, 1fr))` }}>
+              {activityMonths.map((month, index) => month && <span key={`month-${index}`} style={{ gridColumnStart: index + 1 }}>{month}</span>)}
+            </div>
+          </div>
+          <div className="activity-body">
+            <div className="activity-day-labels" aria-hidden="true"><span>Sun</span><span /><span>Tue</span><span /><span>Thu</span><span /><span>Sat</span></div>
+            <div className="activity-weeks" role="img" aria-label={`Practice activity for the last year: ${activeDays} active days`} style={{ gridTemplateColumns: `repeat(${activityWeeks.length}, minmax(0, 1fr))` }}>
+              {activityWeeks.map((week, weekIndex) => (
+                <div className="activity-week" key={`week-${weekIndex}`}>
+                  {week.map((day) => <span className={`activity-cell activity-level-${day.level}`} key={day.date} title={`${day.date}: ${day.runs} ${day.runs === 1 ? 'run' : 'runs'}`} />)}
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+        <div className="activity-legend"><span>Less</span>{[0, 1, 2, 3, 4].map((level) => <i key={level} className={`activity-cell activity-level-${level}`} />)}<span>More</span></div>
+      </section>}
+
+      <nav className="pg-tabs" aria-label="Progress sections">
+        {PROGRESS_TABS.map(({ id, label }) => <Link key={id} to={id === 'time' ? '/stats' : `/stats?tab=${id}`} replace aria-current={tab === id ? 'page' : undefined}>{label}</Link>)}
+      </nav>
+      <div className="pg-panel">
+      {tab === 'time' && stats?.typingWeek && <DailyTime week={stats.typingWeek} goal={stats.dailyMinutes} streak={stats.currentStreak} onGoalChange={onGoalChange} />}
+      {tab === 'overview' && <>
       <div className="pg-split">
         <section className="pg-card" aria-labelledby="pg-speed-title">
           <div className="pg-card-head"><h2 id="pg-speed-title">Your speed</h2><span>Speed tests and races</span></div>
@@ -1322,11 +1443,13 @@ function TotalStats({ user, token, stats, sessions, onSelectLesson, onCountryCha
             <span className="sp-steps" aria-hidden="true">{lessons.map((item, index) => <i key={item.id} className={index < lessonsDone ? 'sp-step-done' : ''} />)}</span>
             <span className="sp-lessons-go">{lessonsDone ? 'Continue learning' : 'Start the first lesson'} <ArrowRight size={14} /></span>
           </Link>
+          <SpeedGoal stats={stats} />
         </div>
       </div>
 
       <Achievements stats={stats} />
-
+      </>}
+      {tab === 'races' && <>
       <section className="pg-card" aria-labelledby="pg-race-title">
         <div className="pg-card-head">
           <h2 id="pg-race-title">Races</h2>
@@ -1343,38 +1466,14 @@ function TotalStats({ user, token, stats, sessions, onSelectLesson, onCountryCha
               <div><strong>{raceStats.currentWinStreak}</strong><span>win streak (best {raceStats.bestWinStreak})</span></div>
               <div><strong>{Math.round(raceStats.bestWpm)}</strong><span>best race WPM</span></div>
             </div>
-            <MatchList matches={raceStats.recent} limit={5} />
+            <MatchList matches={raceStats.recent} limit={10} />
           </>
         ) : (
           <p className="pg-muted">No races yet. Race other typists online and your wins and matches will show up here.</p>
         )}
       </section>
-
-      {hasRuns && <section className="pg-card" aria-labelledby="pg-activity-title">
-        <div className="pg-card-head">
-          <h2 id="pg-activity-title">Activity</h2>
-          <span>{yearRuns} {yearRuns === 1 ? 'run' : 'runs'} on {activeDays} {activeDays === 1 ? 'day' : 'days'} in the last year</span>
-        </div>
-        <div className="activity-scroll">
-          <div className="activity-months" aria-hidden="true">
-            <span className="activity-day-label-spacer" />
-            <div className="activity-week-labels" style={{ gridTemplateColumns: `repeat(${activityWeeks.length}, minmax(0, 1fr))` }}>
-              {activityMonths.map((month, index) => month && <span key={`month-${index}`} style={{ gridColumnStart: index + 1 }}>{month}</span>)}
-            </div>
-          </div>
-          <div className="activity-body">
-            <div className="activity-day-labels" aria-hidden="true"><span>Sun</span><span /><span>Tue</span><span /><span>Thu</span><span /><span>Sat</span></div>
-            <div className="activity-weeks" role="img" aria-label={`Practice activity for the last year: ${activeDays} active days`} style={{ gridTemplateColumns: `repeat(${activityWeeks.length}, minmax(0, 1fr))` }}>
-              {activityWeeks.map((week, weekIndex) => (
-                <div className="activity-week" key={`week-${weekIndex}`}>
-                  {week.map((day) => <span className={`activity-cell activity-level-${day.level}`} key={day.date} title={`${day.date}: ${day.runs} ${day.runs === 1 ? 'run' : 'runs'}`} />)}
-                </div>
-              ))}
-            </div>
-          </div>
-        </div>
-        <div className="activity-legend"><span>Less</span>{[0, 1, 2, 3, 4].map((level) => <i key={level} className={`activity-cell activity-level-${level}`} />)}<span>More</span></div>
-      </section>}
+      </>}
+      </div>
     </div>
   );
 }

@@ -19,6 +19,8 @@ interface LessonResultsProps {
   metrics: TypingMetrics;
   keyStats: KeyStat[];
   earnedXp: number | null;
+  /** What today's typing time still needs, or ''. */
+  timeNote: string;
   saveMessage: string;
   signedIn: boolean;
   onRetry: () => void;
@@ -83,7 +85,7 @@ export function Confetti({ pieces }: { pieces: number }) {
 }
 
 /** Takes over the typing box when a run ends. */
-export default function LessonResults({ lesson, metrics, keyStats, earnedXp, saveMessage, signedIn, onRetry, onNext, onSelectLesson, onShare, seconds, testName, timed = false, previousBest, lastWpm, totalXp, replay }: LessonResultsProps) {
+export default function LessonResults({ lesson, metrics, keyStats, earnedXp, timeNote, saveMessage, signedIn, onRetry, onNext, onSelectLesson, onShare, seconds, testName, timed = false, previousBest, lastWpm, totalXp, replay }: LessonResultsProps) {
   const [before] = useState(() => ({ best: previousBest, last: lastWpm, xp: totalXp }));
   const weakKeys = getWeakKeys(keyStats);
   const nothingTyped = metrics.typedCharacters === 0;
@@ -165,6 +167,8 @@ export default function LessonResults({ lesson, metrics, keyStats, earnedXp, sav
           {isRecord ? <p><TrendingUp size={14} aria-hidden="true" /> <b>{wpm - Math.round(before.best)} WPM</b> over your old best</p>
             : passed && before.last > 0 && wpm > Math.round(before.last) ? <p><b>{wpm - Math.round(before.last)} WPM faster</b> than last time</p>
               : !passed && !nothingTyped && <p>Aim for {PASSING_ACCURACY}% accuracy before going faster.</p>}
+          {/* Its line is kept free while the run is being saved, so nothing below it moves. */}
+          {!nothingTyped && <p className="rr-time">{timeNote}</p>}
         </div>
 
         <div className="run-results-actions">

@@ -92,7 +92,7 @@ function view(race: RaceData, now: number) {
   return { status, racers };
 }
 
-function serializeRace(race: RaceData, now: number) {
+export function serializeRace(race: RaceData, now: number) {
   const { status, racers } = view(race, now);
   return {
     id: race._id,
@@ -121,6 +121,17 @@ async function startRace(race: RaceData, now: number) {
   ).lean<RaceData>();
   // Someone else started it, or a player joined meanwhile: read what is stored now.
   return started ?? RaceModel.findById(race._id).lean<RaceData>();
+}
+
+// Whoever asked hears the yes up to 2 seconds later, so an invited race opens a little slower.
+const duelCountdownMs = 8000;
+
+/** A race for exactly these players. It is never `waiting`, so no stranger can join it and no bots are added. */
+export async function createDuel(names: string[], now: number) {
+  const racers = names.map((name) => createHuman(name.slice(0, 24), now));
+  const race: RaceData = { _id: randomUUID(), sentence: shorten(createPassage()), createdAt: now, startedAt: now + duelCountdownMs, racers };
+  await RaceModel.create({ ...race, expiresAt: new Date(now + raceTtlMs) });
+  return { race, seats: racers.map((racer) => racer.id) };
 }
 
 /** The race, with the waiting period closed out if nobody joined in time. */
