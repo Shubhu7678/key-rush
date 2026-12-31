@@ -2,10 +2,11 @@ import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowRight, Flag, RotateCcw, Swords, Trophy } from 'lucide-react';
 import { keySound } from './sound';
-import { createChallenge, getChallenge, reportChallengeResult, saveSession, type Account, type Challenge } from './api';
+import { createChallenge, getChallenge, reportChallengeResult, type Account, type Challenge } from './api';
 import { useBusy } from './busy';
 import { countryFlag } from './countries';
 import { addGuestRun } from './guestRuns';
+import { notSavedNote, saveRun } from './unsavedRuns';
 import { calculateKeyStats } from './keyStats';
 import { calculateMetrics } from './metrics';
 import { PageSkeleton } from './Loading';
@@ -113,8 +114,8 @@ export default function ChallengePage({ code, user, token, onSaved }: { code: st
       racePlace: youWon ? 1 : 2,
       raceSize: 2,
     };
-    if (!token) { addGuestRun(record); return; }
-    saveSession(token, record).then(({ session }) => { setSaveNote(`Saved to your progress. +${session.xpEarned ?? 0} XP`); onSaved(); }).catch(() => setSaveNote(''));
+    if (!token) { addGuestRun(record); onSaved(); return; }
+    saveRun(token, record).then(({ session }) => { setSaveNote(`Saved to your progress. +${session.xpEarned ?? 0} XP`); onSaved(); }).catch((reason) => setSaveNote(notSavedNote(reason)));
   }
 
   if (error) {

@@ -10,6 +10,8 @@ const racerSchema = new mongoose.Schema({
   finishedAt: { type: Number, default: null },
   botWpm: { type: Number },
   joinedAt: { type: Number, required: true },
+  // Set for players with an account, so they can be asked for a rematch. Never sent to anyone.
+  userId: { type: String },
 }, { _id: false });
 
 /**
@@ -42,6 +44,7 @@ export interface RacerData {
   finishedAt: number | null;
   botWpm?: number;
   joinedAt: number;
+  userId?: string;
 }
 
 export interface RaceData {

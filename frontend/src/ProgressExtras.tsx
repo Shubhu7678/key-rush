@@ -142,6 +142,9 @@ function RankStat({ label, place }: { label: ReactNode; place: RankPlace | null 
   );
 }
 
+/** Sets the speed test up for one kind of test, just before going there. */
+export type TryTest = (mode: 'time' | 'words', target: number) => void;
+
 const DEFEND = 'You’re number one. Defend it!';
 
 function rankHint(test: TestRanking, countryLabel: string | null) {
@@ -160,9 +163,13 @@ export function topOfEveryBoard(tests: TestRanking[]) {
   return tests.length > 0 && tests.every((test) => rankHint(test, null) === DEFEND && (!test.country || test.country.rank === 1));
 }
 
-/** One column per timed test. `own` adds the Play links that only make sense on your own page. */
-export function RankCards({ tests, country, own = false }: { tests: TestRanking[]; country: string | null; own?: boolean }) {
+/** One line per timed test. `onTry` adds the Play links that only make sense on your own page. */
+export function RankCards({ tests: all, country, onTry }: { tests: TestRanking[]; country: string | null; onTry?: TryTest }) {
   const countryLabel = country ? countryName(country) : null;
+  const own = Boolean(onTry);
+  // Boards without a run yet are left out: "Not tried yet" further down names them.
+  const tests = all.filter((test) => test.best !== null);
+  if (!tests.length) return own ? <p className="pg-muted">Finish a 15, 30 or 60 second test to get on the board. <Link to="/" className="lobby-record-link" onClick={() => onTry?.('time', 30)}>Take a 30 second test <ArrowRight size={14} /></Link></p> : null;
   return (
     <div className="rk" role="table" aria-label="Leaderboard ranks">
       {tests.map((test) => {
@@ -171,20 +178,14 @@ export function RankCards({ tests, country, own = false }: { tests: TestRanking[
           <div className="rk-tile" role="row" key={test.seconds}>
             <span className="rk-top">
               <span className="rk-test" role="cell">{test.seconds}s test</span>
-              {own && <span role="cell"><Link to="/" className="rk-play" aria-label={`Play a ${test.seconds} second test`}>Play <ArrowRight size={13} /></Link></span>}
+              {own && <span role="cell"><Link to="/" className="rk-play" onClick={() => onTry?.('time', test.seconds)} aria-label={`Play a ${test.seconds} second test`}>Play <ArrowRight size={13} /></Link></span>}
             </span>
-            {test.best === null ? (
-              <span className="rk-invite" role="cell">{test.players >= 10 ? `${test.players.toLocaleString()} on this board. ` : ''}One test puts you on the board.</span>
-            ) : (
-              <>
-                <span className="rk-best" role="cell"><strong>{Math.round(test.best)}</strong> wpm</span>
-                <span className="rk-places">
-                  <RankStat label="World" place={test.world} />
-                  <RankStat label={countryLabel ?? 'Country'} place={test.country} />
-                </span>
-                {own && hint && hint !== DEFEND && <span className="rk-hint">{hint}</span>}
-              </>
-            )}
+            <span className="rk-best" role="cell"><strong>{Math.round(test.best ?? 0)}</strong> wpm</span>
+            <span className="rk-places">
+              <RankStat label="World" place={test.world} />
+              <RankStat label={countryLabel ?? 'Country'} place={test.country} />
+            </span>
+            {own && hint && hint !== DEFEND && <span className="rk-hint" role="cell">{hint}</span>}
           </div>
         );
       })}
@@ -192,7 +193,7 @@ export function RankCards({ tests, country, own = false }: { tests: TestRanking[
   );
 }
 
-export function Rankings({ token, country, refreshKey }: { token: string; country: string | null; refreshKey: number }) {
+export function Rankings({ token, country, refreshKey, onTry }: { token: string; country: string | null; refreshKey: number; onTry: TryTest }) {
   const [tests, setTests] = useState<TestRanking[] | null>(null);
   useEffect(() => {
     let cancelled = false;
@@ -205,15 +206,12 @@ export function Rankings({ token, country, refreshKey }: { token: string; countr
         <h2 id="pg-ranks-title">All-time leaderboards{tests && topOfEveryBoard(tests) && <span className="rk-crowned"><Crown size={13} aria-hidden="true" />#1 on every board</span>}</h2>
         <Link to="/leaderboard" className="lobby-record-link">Full leaderboard <ArrowRight size={14} /></Link>
       </div>
-      {tests === null ? <PageSkeleton shape="rows" label="Loading your rankings" /> : <RankCards tests={tests} country={country} own />}
+      {tests === null ? <PageSkeleton shape="rows" label="Loading your rankings" /> : <RankCards tests={tests} country={country} onTry={onTry} />}
     </section>
   );
 }
 
 function BestCell({ record, unit }: { record: ModeRecord; unit: string }) {
-  if (!record.runs) {
-    return <Link to="/" className="pg-best pg-best-empty"><span>{record.target} {unit}</span><strong>–</strong><small>Try it</small></Link>;
-  }
   return (
     <div className="pg-best" tabIndex={0}>
       <span>{record.target} {unit}</span>
@@ -231,11 +229,16 @@ function BestCell({ record, unit }: { record: ModeRecord; unit: string }) {
   );
 }
 
-export function PersonalBests({ time, words }: { time: ModeRecord[]; words: ModeRecord[] }) {
+export function PersonalBests({ time, words, onTry }: { time: ModeRecord[]; words: ModeRecord[]; onTry?: TryTest }) {
+  const all = [...time.map((record) => ({ record, mode: 'time' as const, unit: 'seconds' })), ...words.map((record) => ({ record, mode: 'words' as const, unit: 'words' }))];
+  const tried = all.filter(({ record }) => record.runs > 0);
+  const untried = onTry ? all.filter(({ record }) => !record.runs) : [];
+  if (!tried.length && !untried.length) return null;
   return (
-    <section className="pg-bests" aria-label="Personal bests">
-      <div className="pg-bests-group">{time.map((record) => <BestCell record={record} unit="seconds" key={record.target} />)}</div>
-      <div className="pg-bests-group">{words.map((record) => <BestCell record={record} unit="words" key={record.target} />)}</div>
+    <section className="pg-card pg-bests" aria-labelledby="pg-bests-title">
+      <div className="pg-card-head"><h2 id="pg-bests-title">Personal bests</h2></div>
+      {tried.length > 0 && <div className="pg-bests-row">{tried.map(({ record, unit }) => <BestCell record={record} unit={unit} key={`${unit}-${record.target}`} />)}</div>}
+      {untried.length > 0 && <p className="pg-untried"><span>Not tried yet</span>{untried.map(({ record, mode, unit }) => <Link to="/" key={`${unit}-${record.target}`} onClick={() => onTry?.(mode, record.target)}>{record.target} {unit}</Link>)}</p>}
     </section>
   );
 }
@@ -301,15 +304,19 @@ export function SpeedChart({ sessions }: { sessions: SavedSession[] }) {
   const active = hover === null ? null : runs[hover];
 
   return (
-    <div className="pg-chart">
-      <dl className="sp-stats">
-        <div><dt>Recent average</dt><dd>{Math.round(recent)}<small>WPM</small></dd></div>
-        <div><dt>Best of these</dt><dd>{Math.round(best)}<small>WPM</small></dd></div>
-        <div><dt>Trend</dt><dd className={change > 0 ? 'sp-up' : change < 0 ? 'sp-down' : ''}>
-          {change > 0 ? <TrendingUp size={18} aria-hidden="true" /> : change < 0 ? <TrendingDown size={18} aria-hidden="true" /> : null}
-          {change > 0 ? '+' : ''}{change}<small>WPM</small>
-        </dd></div>
-      </dl>
+    <div className="tt tt-body sp">
+      <div>
+        <p className="tt-now"><strong>{Math.round(recent)}</strong> wpm lately</p>
+        <p className="tt-note">Average of your last {Math.max(1, Math.min(5, runs.length))} speed tests and races</p>
+        <div className="tt-rows">
+          <p><span>Best of these</span><span><b>{Math.round(best)}</b> wpm</span></p>
+          {change !== 0 && <p><span>Trend</span><span className={change > 0 ? 'sp-up' : 'sp-down'}>
+            {change > 0 ? <TrendingUp size={17} aria-hidden="true" /> : <TrendingDown size={17} aria-hidden="true" />}
+            <b>{change > 0 ? '+' : ''}{change}</b> wpm
+          </span></p>}
+        </div>
+      </div>
+      <div className="pg-chart">
       <div className="pg-chart-plot"
         onMouseMove={(event) => {
           const box = event.currentTarget.getBoundingClientRect();
@@ -340,6 +347,7 @@ export function SpeedChart({ sessions }: { sessions: SavedSession[] }) {
         )}
       </div>
       <div className="pg-chart-axis"><span>{runs.length} runs ago</span><span>Latest</span></div>
+      </div>
     </div>
   );
 }

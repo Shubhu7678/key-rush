@@ -1,14 +1,15 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowRight, Check, Copy, UserRound } from 'lucide-react';
-import { getPublicProfile, type Account, type PublicProfile } from './api';
+import { ArrowRight, Check, Copy, UserPlus, UserRound } from 'lucide-react';
+import { addFriend, getPublicProfile, type Account, type PublicProfile } from './api';
 import { countryFlag, countryName } from './countries';
 import { buildModeRecords } from './keyStats';
 import { PageSkeleton } from './Loading';
 import { levelInfo } from './progress';
 import { formatDuration, PersonalBests, RankCards } from './ProgressExtras';
 
-export default function PublicProfilePage({ username, user }: { username: string; user: Account | null }) {
+export default function PublicProfilePage({ username, user, token }: { username: string; user: Account | null; token: string }) {
+  const [friend, setFriend] = useState('');
   const [profile, setProfile] = useState<PublicProfile | null>(null);
   const [error, setError] = useState('');
   const [copied, setCopied] = useState(false);
@@ -16,6 +17,7 @@ export default function PublicProfilePage({ username, user }: { username: string
   useEffect(() => {
     setProfile(null);
     setError('');
+    setFriend('');
     getPublicProfile(username).then(({ profile: loaded }) => setProfile(loaded)).catch((reason) => setError(reason instanceof Error ? reason.message : 'Could not load this profile.'));
   }, [username]);
 
@@ -50,6 +52,8 @@ export default function PublicProfilePage({ username, user }: { username: string
               <span>{profile.country ? `${countryName(profile.country)} · ` : ''}Joined {new Date(profile.joinedAt).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })}</span>
             </div>
           </div>
+          {user && !isMe && (friend ? <p className="pub-friend" role="status">{friend}</p>
+            : <button type="button" className="secondary-button compact-button pub-friend" onClick={() => { addFriend(token, profile.username).then(({ status }) => setFriend(status === 'friends' ? 'You are friends.' : 'Asked to be friends.')).catch((reason) => setFriend(reason instanceof Error ? reason.message : 'That did not work.')); }}><UserPlus size={15} /> Add friend</button>)}
           <div className="pg-level" role="progressbar" aria-label={`Level ${level}`} aria-valuemin={0} aria-valuemax={levelXp} aria-valuenow={intoLevel}>
             <strong>{level}</strong><span className="pg-level-bar"><span style={{ width: `${fraction * 100}%` }} /></span><small>{profile.totalXp.toLocaleString()} XP</small>
           </div>

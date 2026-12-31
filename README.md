@@ -33,6 +33,8 @@ KeyRush is a MERN typing-practice app with 25 guided lessons, timed/word-count/q
 
 5. Optional: to offer "Forgot password?" and to check new email addresses with a 6-digit code, set `SMTP_USER`, `SMTP_PASSWORD` and `APP_URL` (the website's address) in the backend environment. With Gmail, turn on 2-Step Verification and use an [app password](https://myaccount.google.com/apppasswords). For another mail service, also set `SMTP_HOST`, `SMTP_PORT` and `EMAIL_FROM`. Without these the link stays hidden and new accounts need no code.
 
+6. Optional: to offer the streak reminder email, also set `CRON_SECRET` in the backend environment to a private random value (`openssl rand -hex 32`). On Vercel the timer in `backend/vercel.json` then runs once a day, shortly after 14:00 UTC. Without the secret the switch stays hidden in Settings. If you change the hour, change `REMINDER_HOUR_UTC` in `backend/src/lib/reminders.ts` too.
+
 6. Start the API and Vite app together:
 
    ```sh

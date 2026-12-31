@@ -1,6 +1,6 @@
 import type { CSSProperties } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowRight, CalendarDays, Gamepad2, GraduationCap, Keyboard, Quote, Timer, Type } from 'lucide-react';
+import { ArrowRight, CalendarDays, ClipboardCheck, FileText, Gamepad2, GraduationCap, Keyboard, Quote, Timer, Type } from 'lucide-react';
 import type { SavedSession } from './api';
 import { getGuestRuns } from './guestRuns';
 import { lessons } from './lessons';
@@ -14,11 +14,15 @@ const kinds = {
   words: { icon: Type },
   quote: { icon: Quote },
   lesson: { icon: GraduationCap },
+  exam: { icon: ClipboardCheck },
+  own: { icon: FileText },
 };
 
 /** What was played, in a few words: the thing that makes two speeds comparable. */
 function runName(session: SavedSession) {
   if (session.mode === 'daily') return 'Daily challenge';
+  if (session.mode === 'own') return 'Own text';
+  if (session.mode === 'exam') return session.passed ? 'Exam practice · passed' : 'Exam practice';
   if (session.mode === 'race') return session.racePlace ? `Race · ${ordinal(session.racePlace)} place` : 'Race';
   if (session.mode === 'lesson' || session.lessonId.startsWith('lesson-')) return lessons.find((item) => item.id === session.lessonId)?.title ?? 'Lesson';
   if (session.mode === 'time') return `${session.timeLimitSeconds} second test`;

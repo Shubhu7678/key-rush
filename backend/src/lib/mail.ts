@@ -1,4 +1,4 @@
-import nodemailer from 'nodemailer';
+import nodemailer, { type Transporter } from 'nodemailer';
 
 const settings = () => {
   const { SMTP_USER, SMTP_PASSWORD, SMTP_HOST, SMTP_PORT, EMAIL_FROM, APP_URL } = process.env;
@@ -18,16 +18,19 @@ const settings = () => {
 /** False until the mail settings are filled in. Without them nobody is offered a reset they cannot get. */
 export const canSendMail = () => settings() !== null;
 
-async function send(to: string, subject: string, text: string, html: string) {
+function connection() {
   const mail = settings();
   if (!mail) throw new Error('Mail is not configured');
-  const transport = nodemailer.createTransport({
+  return {
     host: mail.host, port: mail.port, secure: mail.port === 465, requireTLS: mail.port === 587,
     auth: { user: mail.user, pass: mail.pass },
     connectionTimeout: 8000, greetingTimeout: 8000, socketTimeout: 8000,
-  });
-  await transport.sendMail({
-    from: mail.from, to, subject, text,
+  };
+}
+
+async function send(to: string, subject: string, text: string, html: string, { transport, headers }: { transport?: Pick<Transporter, 'sendMail'>; headers?: Record<string, string> } = {}) {
+  await (transport ?? nodemailer.createTransport(connection())).sendMail({
+    from: settings()?.from, to, subject, text, headers,
     html: `<div style="max-width:440px;margin:0 auto;padding:24px;font:16px/1.5 -apple-system,Segoe UI,Arial,sans-serif;color:#18181b">${html}</div>`,
   });
 }
@@ -50,4 +53,24 @@ export async function sendSignupCode(to: string, code: string, minutes: number) 
 <p style="margin:0 0 12px">Enter this code on the KeyRush sign-up page:</p>
 <p style="margin:0 0 20px;font-size:34px;font-weight:700;letter-spacing:6px">${code}</p>
 <p style="margin:0;color:#71717a;font-size:14px">It works for ${minutes} minutes. Never share it with anyone. If this wasn’t you, ignore this email. No account will be made.</p>`);
+}
+
+/** Sends the streak reminders over a few shared connections, since there can be many at once. */
+export function reminderMailer() {
+  const transport = nodemailer.createTransport({ ...connection(), pool: true, maxConnections: 3 });
+  const appUrl = settings()?.appUrl;
+  return {
+    close: () => transport.close(),
+    async send(to: string, streak: number, offToken: string) {
+      const off = `${appUrl}/reminder-off#${offToken}`;
+      const days = `${streak} day streak`;
+      await send(to, `Keep your ${days}`,
+        `You haven't typed today yet. One short test keeps your ${days} going.\n\nType now:\n${appUrl}\n\nYou get this email because you turned on the streak reminder. Turn it off:\n${off}`,
+        `<p style="margin:0 0 20px;font-size:20px;font-weight:700">Keep your ${days}</p>
+<p style="margin:0 0 20px">You haven’t typed today yet. One short test keeps it going.</p>
+<p style="margin:0 0 24px"><a href="${appUrl}" style="display:inline-block;padding:12px 20px;border-radius:10px;background:#f5b800;color:#18181b;font-weight:600;text-decoration:none">Type now</a></p>
+<p style="margin:0;color:#71717a;font-size:14px">You get this email because you turned on the streak reminder. <a href="${off}" style="color:#71717a">Turn it off</a></p>`,
+        { transport, headers: { 'List-Unsubscribe': `<${off}>` } });
+    },
+  };
 }

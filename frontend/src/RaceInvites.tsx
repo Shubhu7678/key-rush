@@ -13,7 +13,8 @@ const NOTICE_MS = 5_000;
 interface Invites {
   /** The person being asked right now. */
   asking: { userId: string; name: string } | null;
-  ask: (person: { id: string; name: string }) => void;
+  /** `raceId` when it is a rival from that race; `id` is then their place in it, not their account. */
+  ask: (person: { id: string; name: string; raceId?: string }) => void;
 }
 const Context = createContext<Invites>({ asking: null, ask: () => undefined });
 export const useInvites = () => useContext(Context);
@@ -137,12 +138,12 @@ export default function RaceInvites({ token, online, children }: { token: string
     return () => window.clearTimeout(timer);
   }, [notice, busy]);
 
-  const ask = useCallback((person: { id: string; name: string }) => {
+  const ask = useCallback((person: { id: string; name: string; raceId?: string }) => {
     setNotice('');
     setSent(null);
     sentId.current = '';
     setAsking({ userId: person.id, name: person.name });
-    sendInvite(token, person.id).then((answer) => {
+    sendInvite(token, person.raceId ? { raceId: person.raceId, racerId: person.id } : { to: person.id }).then((answer) => {
       if (answer.joined) return goRace(answer.joined);
       if (!answer.invite) return;
       sentId.current = answer.invite.id;
@@ -178,7 +179,7 @@ export default function RaceInvites({ token, online, children }: { token: string
         {!busy && (incoming ? (
           <section className="iv-card iv-ask" key={incoming.id}>
             <Waiting name={incoming.name} leftMs={incoming.leftMs} />
-            <p><strong title={incoming.name}><em>{incoming.name}</em></strong><span>Wants to race{incoming.wpm > 0 && ` · ${incoming.wpm} wpm`}</span></p>
+            <p><strong title={incoming.name}><em>{incoming.name}</em></strong><span>{incoming.rematch ? 'Wants a rematch' : <>Wants to race{incoming.wpm > 0 && ` · ${incoming.wpm} wpm`}</>}</span></p>
             <div><button type="button" onClick={() => answer(false)} disabled={answering}>Not now</button><button type="button" className="iv-yes" onClick={() => answer(true)} disabled={answering}>Race</button></div>
           </section>
         ) : sent ? (

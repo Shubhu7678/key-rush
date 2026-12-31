@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowRight, RotateCcw, Swords, TrendingUp, Trophy } from 'lucide-react';
+import { ArrowRight, Award, Check, RotateCcw, Swords, TrendingUp, Trophy } from 'lucide-react';
 import { missedFrom, wrongStrokes } from './drill';
 import { getKeyHint } from './fingers';
 import { recommendLessonForKey, type KeyStat } from './keyStats';
@@ -21,6 +21,8 @@ interface LessonResultsProps {
   earnedXp: number | null;
   /** What today's typing time still needs, or ''. */
   timeNote: string;
+  /** This run is the one that reached today's typing goal. */
+  goalReached: boolean;
   saveMessage: string;
   signedIn: boolean;
   onRetry: () => void;
@@ -39,8 +41,12 @@ interface LessonResultsProps {
   totalXp: number | null;
   /** Speed tests only: opens the share / challenge dialog. */
   onShare?: () => void;
+  /** The length of a test that has a leaderboard. */
+  rankedSeconds?: number;
   /** Speed tests only: how the run was typed, for the replay and the missed-key practice. */
   replay?: Replay | null;
+  /** Offered once a run good enough for a certificate has been saved. Returns what went wrong. */
+  onCertificate?: () => Promise<string>;
 }
 
 const reducedMotion = () => typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -85,7 +91,7 @@ export function Confetti({ pieces }: { pieces: number }) {
 }
 
 /** Takes over the typing box when a run ends. */
-export default function LessonResults({ lesson, metrics, keyStats, earnedXp, timeNote, saveMessage, signedIn, onRetry, onNext, onSelectLesson, onShare, seconds, testName, timed = false, previousBest, lastWpm, totalXp, replay }: LessonResultsProps) {
+export default function LessonResults({ lesson, metrics, keyStats, earnedXp, timeNote, goalReached, saveMessage, signedIn, onRetry, onNext, onSelectLesson, onShare, seconds, testName, timed = false, previousBest, lastWpm, totalXp, rankedSeconds, replay, onCertificate }: LessonResultsProps) {
   const [before] = useState(() => ({ best: previousBest, last: lastWpm, xp: totalXp }));
   const weakKeys = getWeakKeys(keyStats);
   const nothingTyped = metrics.typedCharacters === 0;
@@ -98,6 +104,8 @@ export default function LessonResults({ lesson, metrics, keyStats, earnedXp, tim
   const shownWpm = useCountUp(wpm);
   const isRecord = passed && before.best > 0 && wpm > Math.round(before.best);
   const isFirst = passed && before.xp !== null && before.best === 0;
+  // Guests are asked once there is something new to keep, not after every run.
+  const worthKeeping = !signedIn && passed && (isRecord || (before.best === 0 && before.last === 0));
   const gained = earnedXp ?? 0;
   const level = before.xp === null ? null : levelInfo(before.xp + gained);
   const leveledUp = level !== null && level.level > levelInfo(before.xp ?? 0).level;
@@ -112,9 +120,10 @@ export default function LessonResults({ lesson, metrics, keyStats, earnedXp, tim
   const near = nextSpeedMilestone(top);
   const dialMax = top / near > 0.93 ? nextSpeedMilestone(near) : near;
   const [drilling, setDrilling] = useState(false);
+  const [certificateNote, setCertificateNote] = useState('');
 
-  const retry = <button key="retry" className={passed ? 'secondary-button' : 'primary-button'} onClick={onRetry}><RotateCcw size={15} /> Try again</button>;
-  const next = <button key="next" className={passed ? 'primary-button' : 'secondary-button'} onClick={onNext}>{nextLabel} <ArrowRight size={15} /></button>;
+  const retry = <button key="retry" className={passed ? 'secondary-button' : 'primary-button'} onClick={onRetry}><RotateCcw size={15} /> Try again <kbd>Esc</kbd></button>;
+  const next = <button key="next" className={passed ? 'primary-button' : 'secondary-button'} onClick={onNext}>{nextLabel} <kbd>Tab</kbd></button>;
 
   const keysRow = !nothingTyped && (missedKeys.length > 0 || Boolean(missed?.words.length)) && (
     <div className="rr-keys">
@@ -168,7 +177,8 @@ export default function LessonResults({ lesson, metrics, keyStats, earnedXp, tim
             : passed && before.last > 0 && wpm > Math.round(before.last) ? <p><b>{wpm - Math.round(before.last)} WPM faster</b> than last time</p>
               : !passed && !nothingTyped && <p>Aim for {PASSING_ACCURACY}% accuracy before going faster.</p>}
           {/* Its line is kept free while the run is being saved, so nothing below it moves. */}
-          {!nothingTyped && <p className="rr-time">{timeNote}</p>}
+          {!nothingTyped && <p className="rr-time">{goalReached && <Check size={16} aria-hidden="true" />}{goalReached ? <b>{timeNote}</b> : timeNote}</p>}
+          {worthKeeping && <p className="rr-keep"><Link to="/signup" state={rankedSeconds ? { next: '/leaderboard', seconds: rankedSeconds } : undefined}>Save your {wpm} WPM {rankedSeconds ? 'and see your rank' : 'for good'} <ArrowRight size={15} aria-hidden="true" /></Link></p>}
         </div>
 
         <div className="run-results-actions">
@@ -181,7 +191,8 @@ export default function LessonResults({ lesson, metrics, keyStats, earnedXp, tim
         {drilling && missed && <WeakKeyDrill missed={missed} onClose={() => setDrilling(false)} />}
 
         <p className="run-results-foot">
-          {signedIn ? saveMessage : <><Link to="/signup">Create an account</Link> to save your results, set records and level up.</>}
+          {signedIn ? saveMessage : !nothingTyped && 'Saved on this device.'}
+          {onCertificate && (certificateNote || <button type="button" className="rr-certificate" onClick={() => { setCertificateNote('Making your certificate…'); void onCertificate().then(setCertificateNote); }}><Award size={15} aria-hidden="true" /> Get your certificate</button>)}
         </p>
       </div>
     </section>

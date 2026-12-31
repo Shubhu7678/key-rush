@@ -76,6 +76,7 @@ function OnlineList({ online, token, first = null, onPick }: { online: number; t
             )}
             {!all && people.length > FIRST && <button type="button" className="on-more" onClick={() => setAll(true)}>Show all {data.signedIn.toLocaleString()}</button>}
             {all && unlisted > 0 && <p className="on-note">and {unlisted.toLocaleString()} more</p>}
+            {Boolean(data.hidden) && <p className="on-note">{shown.length > 0 && '+ '}{data.hidden!.toLocaleString()} not listed</p>}
             {data.guests > 0 && <p className="on-note on-guests">{shown.length > 0 && '+ '}{data.guests.toLocaleString()} {data.guests === 1 ? 'guest' : 'guests'}{!token && (data.guests === 1 ? ' (you)' : ', including you')}</p>}
             {!token && shown.length > 0 && <Link className="on-more" to="/login">Sign in to race them</Link>}
           </>

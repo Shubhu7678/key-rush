@@ -1,11 +1,11 @@
-import { useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { ArrowLeft, Eye, EyeOff } from 'lucide-react';
-import { requestPasswordReset, resetPassword, type Account } from './api';
+import { requestPasswordReset, resetPassword, turnOffReminder, type Account } from './api';
 import { TypingLine } from './AuthArt';
 import Logo from './Logo';
 
-function Shell({ title, subtitle, children }: { title: string; subtitle: string; children: ReactNode }) {
+function Shell({ title, subtitle, back = { to: '/login', label: 'Back to sign in' }, children }: { title: string; subtitle: string; back?: { to: string; label: string }; children?: ReactNode }) {
   return (
     <div className="auth-layout">
       <aside className="auth-art">
@@ -18,7 +18,7 @@ function Shell({ title, subtitle, children }: { title: string; subtitle: string;
         <div className="auth-art-copy"><TypingLine /></div>
       </aside>
       <main className="auth-main">
-        <div className="auth-main-top"><Link className="auth-back" to="/login"><ArrowLeft size={16} /> Back to sign in</Link></div>
+        <div className="auth-main-top"><Link className="auth-back" to={back.to}><ArrowLeft size={16} /> {back.label}</Link></div>
         <div className="auth-form-wrap">
           <div className="auth-mark" aria-hidden="true"><Logo size={40} /></div>
           <h1 className="auth-title">{title}</h1>
@@ -115,5 +115,21 @@ export function ResetPage({ onAuth }: { onAuth: (result: { token: string; user: 
       </form>
       <p className="auth-switch">Link not working? <Link to="/forgot">Send a new one</Link></p>
     </Shell>
+  );
+}
+
+/** Opened from the link in a streak reminder. Works signed out, and one visit is enough. */
+export function ReminderOffPage() {
+  const { hash } = useLocation();
+  const [state, setState] = useState<'asking' | 'off' | string>('asking');
+  useEffect(() => {
+    turnOffReminder(hash.slice(1)).then(() => setState('off')).catch((reason) => setState(messageOf(reason)));
+  }, [hash]);
+  return (
+    <Shell
+      back={{ to: '/', label: 'Back to KeyRush' }}
+      title={state === 'asking' ? 'Turning it off…' : state === 'off' ? 'Streak reminder is off' : 'That didn’t work'}
+      subtitle={state === 'asking' ? 'One moment.' : state === 'off' ? 'You won’t get this email again. You can turn it back on in Settings.' : state}
+    />
   );
 }

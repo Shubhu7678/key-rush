@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import type { NextFunction, Request, Response } from 'express';
 import { botSpeeds, GENTLE_RACES } from '../lib/bots.js';
 import { passages as racePassages } from '../lib/passages.js';
+import { optionalAuth, type AuthRequest } from '../middleware/authenticate.js';
 import { RaceModel, type RaceData, type RacerData } from '../models/Race.js';
 
 const router = Router();
@@ -60,8 +61,8 @@ function createBot(index: number, now: number, botWpm: number): RacerData {
   };
 }
 
-function createHuman(name: string, now: number): RacerData {
-  return { id: randomUUID(), name, isBot: false, progress: 0, mistakes: 0, wpm: 0, finishedAt: null, joinedAt: now };
+function createHuman(name: string, now: number, userId?: string, id: string = randomUUID()): RacerData {
+  return { id, name, isBot: false, progress: 0, mistakes: 0, wpm: 0, finishedAt: null, joinedAt: now, ...(userId ? { userId } : {}) };
 }
 
 /** A bot's speed is fixed, so where it is and when it finishes follow from the clock alone. Nothing about a bot needs saving. */
@@ -101,7 +102,7 @@ export function serializeRace(race: RaceData, now: number) {
     startedAt: race.startedAt,
     countdownSeconds: status === 'countdown' && race.startedAt ? Math.ceil((race.startedAt - now) / 1000) : 0,
     elapsedSeconds: race.startedAt ? Math.max(0, Math.floor((now - race.startedAt) / 1000)) : 0,
-    racers: racers.map(({ id, name, isBot, progress, mistakes, wpm, finishedAt }) => ({ id, name, isBot, progress, mistakes, wpm, finishedAt })),
+    racers: racers.map(({ id, name, isBot, progress, mistakes, wpm, finishedAt, userId }) => ({ id, name, isBot, progress, mistakes, wpm, finishedAt, hasAccount: Boolean(userId) })),
   };
 }
 
@@ -127,8 +128,8 @@ async function startRace(race: RaceData, now: number) {
 const duelCountdownMs = 8000;
 
 /** A race for exactly these players. It is never `waiting`, so no stranger can join it and no bots are added. */
-export async function createDuel(names: string[], now: number) {
-  const racers = names.map((name) => createHuman(name.slice(0, 24), now));
+export async function createDuel(players: Array<{ name: string; userId?: string; seat?: string }>, now: number) {
+  const racers = players.map(({ name, userId, seat }) => createHuman(name.slice(0, 24), now, userId, seat));
   const race: RaceData = { _id: randomUUID(), sentence: shorten(createPassage()), createdAt: now, startedAt: now + duelCountdownMs, racers };
   await RaceModel.create({ ...race, expiresAt: new Date(now + raceTtlMs) });
   return { race, seats: racers.map((racer) => racer.id) };
@@ -141,9 +142,9 @@ async function loadRace(id: string, now: number) {
   return race;
 }
 
-router.post('/join', route(async (request, response) => {
+router.post('/join', optionalAuth, route(async (request: AuthRequest, response) => {
   const playerName = typeof request.body?.name === 'string' ? request.body.name.trim().slice(0, 24) : '';
-  const player = createHuman(playerName || 'Guest', Date.now());
+  const player = createHuman(playerName || 'Guest', Date.now(), request.userId);
   const now = Date.now();
 
   // Take a seat in the oldest race still waiting. The filter only matches a race with one player, so a seat goes to one joiner.

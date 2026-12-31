@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import ErrorState from './ErrorState';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { ArrowRight, Check, ChevronDown, Globe2, Link2 } from 'lucide-react';
 import { getLeaderboard, type Account, type LeaderboardRow } from './api';
 import { countries, countryFlag, countryName, detectCountry } from './countries';
@@ -10,7 +10,9 @@ import { PageSkeleton } from './Loading';
 const TESTS = [15, 30, 60] as const;
 
 export default function LeaderboardPage({ user, token }: { user: Account | null; token: string }) {
-  const [seconds, setSeconds] = useState<(typeof TESTS)[number]>(30);
+  // Someone who just signed up to see their rank arrives with the test they took.
+  const { state } = useLocation();
+  const [seconds, setSeconds] = useState<(typeof TESTS)[number]>(() => TESTS.find((test) => test === (state as { seconds?: number } | null)?.seconds) ?? 30);
   const [period, setPeriod] = useState<'all' | 'week'>('all');
   const [scope, setScope] = useState<string>(() => user?.country ?? detectCountry() ?? 'world');
   const [data, setData] = useState<{ total: number; rows: LeaderboardRow[]; me: LeaderboardRow | null } | null>(null);

@@ -1,8 +1,9 @@
-import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { keySound } from './sound';
 import { calculateMetrics } from './metrics';
 import { addSample, type Sample } from './recording';
 import { useBusy } from './busy';
+import { withIndent } from './ownText';
 import type { RunResult } from './TypingRun';
 
 interface Props {
@@ -11,10 +12,12 @@ interface Props {
   pace: { wpm: number; label: string } | null;
   heading: React.ReactNode;
   onFinish: (result: RunResult) => void;
+  /** A text of the player's own: it can be long and have lines, so it stays in a box that moves along. */
+  scrolls?: boolean;
 }
 
 /** The passage itself is the typing surface: the first key starts the clock. */
-export default function DailyRun({ passage, pace, heading, onFinish }: Props) {
+export default function DailyRun({ passage, pace, heading, onFinish, scrolls = false }: Props) {
   const [typed, setTyped] = useState('');
   const [startedAt, setStartedAt] = useState<number | null>(null);
   const [now, setNow] = useState(0);
@@ -56,6 +59,11 @@ export default function DailyRun({ passage, pace, heading, onFinish }: Props) {
     if (!character || !caret.current) return;
     caret.current.style.height = `${character.offsetHeight}px`;
     caret.current.style.transform = `translate(${character.offsetLeft}px, ${character.offsetTop}px)`;
+    const box = text.current!;
+    if (!scrolls) return;
+    // The line being typed is kept second from the top.
+    const line = Number.parseFloat(getComputedStyle(box).lineHeight);
+    box.scrollTop = Math.max(0, Math.round(character.offsetTop / line) - 1) * line;
   };
   useLayoutEffect(placeCaret);
   useEffect(() => {
@@ -74,7 +82,8 @@ export default function DailyRun({ passage, pace, heading, onFinish }: Props) {
 
   function handleTyping(event: FormEvent<HTMLTextAreaElement>) {
     if (done.current) return;
-    const next = event.currentTarget.value.slice(0, passage.length);
+    const value = event.currentTarget.value;
+    const next = (scrolls ? withIndent(passage, typed, value) : value).slice(0, passage.length);
     const time = Date.now();
     const start = startedAt ?? time;
     if (startedAt === null) { setStartedAt(time); setNow(time); }
@@ -94,8 +103,15 @@ export default function DailyRun({ passage, pace, heading, onFinish }: Props) {
     if (running) restart(); else event.currentTarget.blur();
   }
 
+  // Redrawn for each key, not for each tick of the clock. Split by unit, as the typed text is, so an emoji cannot shift the rest.
+  const characters = useMemo(() => passage.split('').map((character, index) => {
+    const value = typed[index];
+    const state = value === undefined ? '' : value === character ? 'dr-ok' : 'dr-bad';
+    return <span className={character === '\n' ? `${state} dr-line` : state} key={index}>{character}</span>;
+  }), [passage, typed]);
+
   return (
-    <section className={`dr-run ${running ? 'dr-running' : ''}`} aria-label="Today’s passage">
+    <section className={`dr-run ${running ? 'dr-running' : ''}`} aria-label={scrolls ? 'Your text' : 'Today’s passage'}>
       {running ? (
         <dl className="dr-live">
           <div className="dr-count"><dd>{Math.floor(elapsed)}</dd><dt>seconds</dt></div>
@@ -105,19 +121,15 @@ export default function DailyRun({ passage, pace, heading, onFinish }: Props) {
         </dl>
       ) : heading}
 
-      <div className={`dr-text ${focused ? 'dr-focused' : ''}`} ref={text} onClick={() => input.current?.focus()}>
-        {Array.from(passage).map((character, index) => {
-          const value = typed[index];
-          const state = value === undefined ? '' : value === character ? 'dr-ok' : 'dr-bad';
-          return <span className={state} key={index}>{character}</span>;
-        })}
+      <div className={`dr-text ${scrolls ? 'dr-scrolls' : ''} ${focused ? 'dr-focused' : ''}`} ref={text} onClick={() => input.current?.focus()}>
+        {characters}
         <i className="fx-caret" ref={caret} aria-hidden="true" />
       </div>
       <textarea ref={input} className="typing-input" value={typed} onChange={handleTyping} onKeyDown={handleKey} onPaste={(event) => event.preventDefault()} onFocus={() => setFocused(true)} onBlur={() => setFocused(false)} aria-label="Type the passage shown above" autoCapitalize="off" autoComplete="off" autoCorrect="off" spellCheck={false} rows={1} />
 
       <div className="fx-hint">
         {!running && <span className="fx-hint-lead fx-desktop">Start typing to begin</span>}
-        {!running && <button type="button" className="primary-button dr-touch-start" onClick={() => input.current?.focus()}>Start today’s run</button>}
+        {!running && <button type="button" className="primary-button dr-touch-start" onClick={() => input.current?.focus()}>{scrolls ? 'Start typing' : 'Start today’s run'}</button>}
         {running && <button type="button" onClick={restart}><kbd>Esc</kbd> restart</button>}
       </div>
     </section>

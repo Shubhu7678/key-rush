@@ -14,6 +14,8 @@ export interface InviteData {
   seenAt: number;
   answeredAt?: number;
   raceId?: string;
+  /** Asked from the results of a race these two just had. */
+  rematch?: boolean;
   /** The sender's seat in the race. */
   fromPlayer?: string;
 }
@@ -30,6 +32,7 @@ const inviteSchema = new mongoose.Schema({
   seenAt: { type: Number, required: true },
   answeredAt: { type: Number },
   raceId: { type: String },
+  rematch: { type: Boolean },
   fromPlayer: { type: String },
   // MongoDB deletes old invites on its own.
   expiresAt: { type: Date, required: true, index: { expireAfterSeconds: 0 } },

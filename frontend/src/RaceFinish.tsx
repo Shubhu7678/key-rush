@@ -1,5 +1,5 @@
 import type { CSSProperties, ReactNode } from 'react';
-import { Trophy } from 'lucide-react';
+import { Check, Trophy } from 'lucide-react';
 import type { RaceState } from './api';
 import { Confetti } from './LessonResults';
 import RaceCar from './RaceCar';
@@ -16,12 +16,14 @@ interface RaceFinishProps {
   xp: number | null;
   /** What today's typing time still needs, or ''. */
   timeNote: string;
+  /** This race is the one that reached today's typing goal. */
+  goalReached: boolean;
   note: string;
   children: ReactNode;
 }
 
 /** The end of a race: where you came, everyone's speed as lanes, then your own numbers. */
-export default function RaceFinish({ standings, playerId, length, colorOf, accuracy, signedIn, xp, timeNote, note, children }: RaceFinishProps) {
+export default function RaceFinish({ standings, playerId, length, colorOf, accuracy, signedIn, xp, timeNote, goalReached, note, children }: RaceFinishProps) {
   const place = standings.findIndex((racer) => racer.id === playerId) + 1;
   const own = standings[place - 1];
   const won = place === 1;
@@ -61,7 +63,7 @@ export default function RaceFinish({ standings, playerId, length, colorOf, accur
         {signedIn && <div className="rf-xp"><dt>XP</dt><dd>{xp === null ? '–' : `+${xp}`}</dd></div>}
       </dl>
       <div className="run-results-actions">{children}</div>
-      <p className="rf-note">{note || timeNote}</p>
+      <p className="rf-note">{note || (goalReached ? <><Check size={16} aria-hidden="true" /><b>{timeNote}</b></> : timeNote)}</p>
     </section>
   );
 }

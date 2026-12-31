@@ -60,7 +60,10 @@ router.get('/', optionalAuth, async (request: AuthRequest, response) => {
     ]),
     Presence.countDocuments({ ...recent, userId: { $exists: false } }),
   ]);
-  const ids = rows.map((row) => String(row._id));
+  // Players who asked not to be listed are only counted. They still see themselves.
+  const hiding = await User.find({ _id: { $in: rows.map((row) => row._id) }, hideOnline: true }).select('_id').lean();
+  const hidden = new Set(hiding.map((user) => String(user._id)).filter((id) => id !== request.userId));
+  const ids = rows.map((row) => String(row._id)).filter((id) => !hidden.has(id));
   const you = request.userId && ids.includes(request.userId) ? [request.userId] : [];
   const listed = [...ids.filter((id) => id !== request.userId).slice(0, LISTED - you.length), ...you];
   const [found, totals] = await Promise.all([
@@ -83,7 +86,7 @@ router.get('/', optionalAuth, async (request: AuthRequest, response) => {
     const user = users.get(id);
     return user ? [{ id, name: user.name, username: user.username ?? null, country: user.country ?? null, bestWpm: best.get(id) || null, todaySeconds: today.has(id) ? today.get(id)! : 0, busy: away.has(id) ? null : busy.get(id) ?? null, away: away.has(id), isYou: id === request.userId }] : [];
   });
-  return response.json({ signedIn: ids.length, guests, people });
+  return response.json({ signedIn: ids.length, guests, hidden: hidden.size, people });
 });
 
 /** Called when a tab closes so it stops counting straight away. */

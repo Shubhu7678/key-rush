@@ -121,12 +121,15 @@ export function addRun(totals: TotalsData, run: Run): boolean {
   totals.counted = [...totals.counted, id].slice(-COUNTED);
 
   const xp = run.xpEarned ?? 0;
-  totals.runs += 1;
   totals.durationSeconds += run.durationSeconds;
-  totals.wpmSum += run.wpm;
-  totals.bestWpm = Math.max(totals.bestWpm, run.wpm);
-  totals.accuracySum += run.accuracy;
-  totals.mistakes += run.mistakes;
+  // A text the player brought can be anything, so it counts as time typed but never as a speed.
+  if (run.mode !== 'own') {
+    totals.runs += 1;
+    totals.wpmSum += run.wpm;
+    totals.bestWpm = Math.max(totals.bestWpm, run.wpm);
+    totals.accuracySum += run.accuracy;
+    totals.mistakes += run.mistakes;
+  }
   totals.xp += xp;
   if (!totals.lastAt || run.createdAt > totals.lastAt) totals.lastAt = run.createdAt;
 

@@ -16,6 +16,10 @@ import presenceRoutes from './routes/presence.js';
 import dailyRoutes from './routes/daily.js';
 import leagueRoutes from './routes/leagues.js';
 import guestRoutes from './routes/guests.js';
+import reminderRoutes from './routes/reminders.js';
+import roomRoutes from './routes/rooms.js';
+import friendRoutes from './routes/friends.js';
+import certificateRoutes from './routes/certificates.js';
 
 export const app = express();
 
@@ -74,16 +78,19 @@ app.get('/api/health', (_request, response) =>
 // Every route has this overall ceiling per visitor, set high because a school or office shares one address.
 // Races are capped separately: they are called several times a second by each racer.
 const overall = rateLimit('all', 1500, 5);
-app.use('/api', (request, response, next) => (/^\/(races|health)(\/|$)/i.test(request.path) ? next() : overall(request, response, next)));
-app.use('/api/races', memoryLimit(3000, 1));
+app.use('/api', (request, response, next) => (/^\/(races|rooms|health)(\/|$)/i.test(request.path) ? next() : overall(request, response, next)));
+// The limit leaves room for a whole class racing from one address.
+app.use('/api/races', memoryLimit(6000, 1));
+app.use('/api/rooms', memoryLimit(1500, 1));
+app.post(['/api/rooms', '/api/rooms/:code/join'], rateLimit('rooms', 100, 10));
 
 // Tighter limits where a request is costly or worth guessing at.
 app.post('/api/auth/login', rateLimit('login', 10, 15), rateLimit('login-email', 20, 60, byEmail));
 app.post('/api/auth/forgot', rateLimit('forgot', 10, 15), rateLimit('forgot-email', 3, 60, byEmail));
 app.post('/api/auth/reset', rateLimit('reset', 10, 15));
 app.post('/api/auth/google', rateLimit('google', 20, 15));
-app.patch('/api/auth/me', rateLimit('profile', 20, 10));
-app.post('/api/sessions/import', rateLimit('import', 10, 60));
+app.patch('/api/auth/me', rateLimit('profile', 40, 10));
+app.post('/api/sessions/import', rateLimit('import', 40, 60));
 app.get('/api/public/*', rateLimit('public', 120, 5));
 app.post('/api/races/join', rateLimit('race-join', 30, 5));
 app.post('/api/auth/signup', rateLimit('signup', 10, 60), rateLimit('signup-email', 5, 60, byEmail));
@@ -98,6 +105,10 @@ app.get('/api/presence', rateLimit('presence-list', 300, 5));
 app.post('/api/invites', rateLimit('invites', 20, 5));
 app.use('/api/invites', memoryLimit(600, 5));
 app.get('/api/daily', rateLimit('daily', 300, 5));
+app.use('/api/reminders', memoryLimit(30, 5));
+app.post('/api/friends', rateLimit('friends', 30, 10));
+app.post('/api/certificates', rateLimit('certificates', 30, 10));
+app.delete('/api/auth/me', rateLimit('delete', 10, 15));
 
 app.use('/api/auth', authRoutes);
 app.use('/api/races', raceRoutes);
@@ -110,6 +121,10 @@ app.use('/api/invites', inviteRoutes);
 app.use('/api/daily', dailyRoutes);
 app.use('/api/leagues', leagueRoutes);
 app.use('/api/guests', guestRoutes);
+app.use('/api/reminders', reminderRoutes);
+app.use('/api/rooms', roomRoutes);
+app.use('/api/friends', friendRoutes);
+app.use('/api/certificates', certificateRoutes);
 
 app.use((request, response) =>
   response.status(404).json({

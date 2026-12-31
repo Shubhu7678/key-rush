@@ -7,7 +7,7 @@ const guestSessionSchema = new mongoose.Schema({
   // The random id the browser already uses for the online count. It names a browser, not a person.
   clientId: { type: String, required: true, index: true },
   lessonId: { type: String, required: true, maxlength: 60 },
-  mode: { type: String, enum: ['lesson', 'time', 'words', 'quote', 'race', 'daily'], required: true },
+  mode: { type: String, enum: ['lesson', 'time', 'words', 'quote', 'race', 'daily', 'exam', 'own'], required: true },
   timeLimitSeconds: { type: Number, min: 0, default: 0 },
   wordCount: { type: Number, min: 0, default: 0 },
   wpm: { type: Number, required: true, min: 0, max: 500 },

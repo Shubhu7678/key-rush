@@ -1,9 +1,9 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent, type KeyboardEvent } from 'react';
-import { ArrowLeft, ArrowRight, Clock3, Eye, Flag, Flame, LoaderCircle, RotateCcw, Swords, Trophy, Zap } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Clock3, Eye, Flag, Flame, LoaderCircle, Repeat, RotateCcw, Swords, Trophy, Users, Zap } from 'lucide-react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useBusy } from './busy';
 import { keySound } from './sound';
-import { createChallenge, getRace, joinRace, saveSession, updateRaceProgress, type JoinedRace, type RaceState, type RaceStats } from './api';
+import { createChallenge, getRace, joinRace, lookAtRoom, updateRaceProgress, type JoinedRace, type RaceState, type RaceStats } from './api';
 import { calculateMetrics } from './metrics';
 import { calculateKeyStats } from './keyStats';
 import RaceCar from './RaceCar';
@@ -12,7 +12,10 @@ import { OnlineHere } from './OnlineMenu';
 import { addGuestRun, guestPace } from './guestRuns';
 import { describeMatch, formatWhen, ordinal, winRate } from './RaceRecord';
 import { addSample, buildChallengeRun, type Sample } from './recording';
+import { useInvites } from './RaceInvites';
 import ShareDialog from './ShareDialog';
+import { keepSeat, readSeat } from './roomSeat';
+import { notSavedNote, saveRun } from './unsavedRuns';
 
 interface GameZoneProps {
   playerName: string;
@@ -24,16 +27,19 @@ interface GameZoneProps {
   online: number | null;
   /** What today's typing time still needs once the race is counted, or ''. */
   timeNote: string;
+  goalReached: boolean;
   onRaceSaved: () => void;
 }
 
 type LobbyState = 'idle' | 'searching' | 'error';
 
 const RIVAL_COLORS = ['#c8a26a', '#f0713a', '#5b8def'];
+// A room can hold 20. Past this the lanes get thinner, and the text moves above them so it stays on screen.
+const FEW_LANES = 5;
 // Matches the server: after this long, bots take the empty lanes.
 const BOTS_JOIN_AFTER = 7;
 
-export default function GameZone({ playerName, token, country, raceStats, averageWpm, online, timeNote, onRaceSaved }: GameZoneProps) {
+export default function GameZone({ playerName, token, country, raceStats, averageWpm, online, timeNote, goalReached, onRaceSaved }: GameZoneProps) {
   const [lobbyState, setLobbyState] = useState<LobbyState>('idle');
   const [race, setRace] = useState<RaceState | null>(null);
   const [playerId, setPlayerId] = useState('');
@@ -44,6 +50,9 @@ export default function GameZone({ playerName, token, country, raceStats, averag
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const savedRaceId = useRef('');
   const progressSent = useRef(0);
+  const lastSentAt = useRef(0);
+  // Set for a race that belongs to a friends' room, to go back there afterwards.
+  const [room, setRoom] = useState('');
   const promptRef = useRef<HTMLDivElement>(null);
   const caretRef = useRef<HTMLSpanElement>(null);
   const caretIdle = useRef(0);
@@ -79,7 +88,8 @@ export default function GameZone({ playerName, token, country, raceStats, averag
   const wordEnd = nextSpace === -1 ? race?.sentence.length ?? 0 : nextSpace;
 
   const ownPlace = hasFinished ? placeOf(playerId) : 0;
-  const canStartWithEnter = (!race && lobbyState !== 'searching') || hasFinished;
+  const canStartWithEnter = (!race && lobbyState !== 'searching') || hasFinished || isFinished;
+  const isCrowded = (race?.racers.length ?? 0) > FEW_LANES;
 
   const isWaiting = race?.status === 'waiting';
   useEffect(() => {
@@ -92,7 +102,7 @@ export default function GameZone({ playerName, token, country, raceStats, averag
   useEffect(() => {
     if (!canStartWithEnter) return;
     function startOnEnter(event: globalThis.KeyboardEvent) {
-      if (event.key === 'Enter' && (event.target === document.body || event.target === inputRef.current)) void findRace();
+      if (event.key === 'Enter' && (event.target === document.body || event.target === inputRef.current)) { if (race && room) leaveRace(); else void findRace(); }
     }
     window.addEventListener('keydown', startOnEnter);
     return () => window.removeEventListener('keydown', startOnEnter);
@@ -149,16 +159,21 @@ export default function GameZone({ playerName, token, country, raceStats, averag
         if (!cancelled) setError(reason instanceof Error ? reason.message : 'Race connection lost.');
       }
     };
-    const interval = window.setInterval(poll, 500);
+    const interval = window.setInterval(poll, isCrowded ? 1000 : 500);
     return () => {
       cancelled = true;
       window.clearInterval(interval);
     };
-  }, [race?.id, race?.status]);
+  }, [race?.id, race?.status, isCrowded]);
 
   useEffect(() => {
     if (!race || !playerId || race.status !== 'racing') return;
+    // Counted from the last report, not from the last key, so fast typing cannot hold it back.
+    // With many racers each one reports less often. The last letter always goes out at once.
+    const gap = typedText.length >= race.sentence.length ? 0 : isCrowded ? 400 : 100;
+    const wait = Math.max(0, gap - (Date.now() - lastSentAt.current));
     const timeout = window.setTimeout(() => {
+      lastSentAt.current = Date.now();
       const sent = ++progressSent.current;
       updateRaceProgress(race.id, playerId, typedText)
         .then(({ race: updated }) => {
@@ -169,7 +184,7 @@ export default function GameZone({ playerName, token, country, raceStats, averag
         })
         // The next keystroke or the 500 ms poll catches up, and the poll reports a lost race.
         .catch(() => undefined);
-    }, 90);
+    }, wait);
     return () => window.clearTimeout(timeout);
   }, [typedText, race?.id, race?.status, playerId]);
 
@@ -196,28 +211,48 @@ export default function GameZone({ playerName, token, country, raceStats, averag
     };
     if (!token) {
       addGuestRun(record);
+      onRaceSaved();
       setSaveNotice('Saved on this device. Sign up to keep it.');
       return;
     }
-    saveSession(token, record).then(({ session }) => {
+    saveRun(token, record).then(({ session }) => {
       setRaceXp(session.xpEarned ?? 0);
       setSaveNotice('Race saved to your stats.');
       onRaceSaved();
-    }).catch(() => setSaveNotice('Race complete. Sign in to save your stats.'));
+    }).catch((reason) => setSaveNotice(notSavedNote(reason)));
   }, [race, ownRacer, token, metrics.accuracy]);
 
   // An accepted invite brings its race along. Taken out of the history entry, so going back doesn't reopen it.
   const { state: arrival } = useLocation();
   const navigate = useNavigate();
   useEffect(() => {
-    const invited = (arrival as { invited?: JoinedRace } | null)?.invited;
+    const { invited, room: from } = (arrival ?? {}) as { invited?: JoinedRace; room?: string };
     if (!invited) return;
     clearRace();
     setLobbyState('idle');
     setPlayerId(invited.playerId);
     setRace(invited.race);
+    setRoom(from ?? '');
     navigate('/game-zone', { replace: true, state: null });
   }, [arrival, navigate]);
+
+  // Reading the results, a player is still in the room: their seat stays, and the next race takes them along.
+  const inRoom = Boolean(room && (hasFinished || isFinished) && !sharing);
+  useEffect(() => {
+    if (!inRoom) return;
+    let stopped = false;
+    const look = async () => {
+      const seat = readSeat(room);
+      if (!seat) return;
+      const next = (await lookAtRoom(room, seat.key).catch(() => null))?.room.race;
+      if (stopped || !next || next.id === seat.raced) return;
+      keepSeat(room, { ...seat, raced: next.id });
+      navigate('/game-zone', { state: { invited: { race: next, playerId: seat.id }, room } });
+    };
+    void look();
+    const timer = window.setInterval(look, 2000);
+    return () => { stopped = true; window.clearInterval(timer); };
+  }, [inRoom, room, navigate]);
 
   function clearRace() {
     setError('');
@@ -231,11 +266,12 @@ export default function GameZone({ playerName, token, country, raceStats, averag
 
   async function findRace() {
     setLobbyState('searching');
+    setRoom('');
     clearRace();
     try {
       const result = await joinRace(playerName || 'Guest', token
         ? { wpm: Math.round(raceStats?.averageWpm || averageWpm), races: raceStats?.races ?? 0 }
-        : guestPace());
+        : guestPace(), token);
       setPlayerId(result.playerId);
       setRace(result.race);
       setLobbyState('idle');
@@ -245,7 +281,12 @@ export default function GameZone({ playerName, token, country, raceStats, averag
     }
   }
 
+  // Someone real, with an account to send the question to. Bots and guests have none.
+  const { asking, ask } = useInvites();
+  const rival = token && !room ? race?.racers.find((racer) => racer.id !== playerId && !racer.isBot && racer.hasAccount) : undefined;
+
   function leaveRace() {
+    if (room) { navigate(`/room/${room}`); return; }
     clearRace();
     setLobbyState('idle');
   }
@@ -294,6 +335,8 @@ export default function GameZone({ playerName, token, country, raceStats, averag
             <span className="rl-finish" />
           </div>
         </section>
+
+        <Link to="/room" className="rl-friends"><Users size={20} aria-hidden="true" /><span><strong>Race with friends</strong><small>Send one link. Up to 20 people, no account needed.</small></span><ArrowRight size={18} aria-hidden="true" /></Link>
 
         <OnlineHere online={online} token={token} />
 
@@ -363,9 +406,9 @@ export default function GameZone({ playerName, token, country, raceStats, averag
   const colorOf = (racerId: string, index: number) => (racerId === playerId ? 'var(--fill)' : RIVAL_COLORS[(index - 1) % RIVAL_COLORS.length]);
 
   return (
-    <div className={`game-zone race-view rx ${hasFinished ? 'rx-done' : ''}`}>
+    <div className={`game-zone race-view rx ${hasFinished ? 'rx-done' : ''} ${isCrowded ? 'rx-many' : ''}`}>
       <div className="rx-bar">
-        <button className="race-back" onClick={leaveRace}><ArrowLeft size={15} /> {isWaiting ? 'Cancel search' : 'Leave race'}</button>
+        <button className="race-back" onClick={leaveRace}><ArrowLeft size={15} /> {isWaiting ? 'Cancel search' : room ? 'Back to the room' : 'Leave race'}</button>
         {!isWaiting && <span className="rx-clock"><Clock3 size={14} /> {formatRaceTime(elapsedSeconds)}</span>}
       </div>
 
@@ -414,11 +457,14 @@ export default function GameZone({ playerName, token, country, raceStats, averag
               signedIn={Boolean(token)}
               xp={raceXp}
               timeNote={timeNote}
+              goalReached={goalReached}
               note={raceXp !== null ? '' : saveNotice || (!token ? 'Sign in to save results and earn XP.' : 'Saving your result…')}
             >
-              <button className="primary-button" onClick={findRace}><RotateCcw size={16} /> Race again <kbd>Enter</kbd></button>
+              {room ? <button className="primary-button" onClick={leaveRace}>Back to the room <kbd>Enter</kbd></button>
+                : <button className="primary-button" onClick={findRace}><RotateCcw size={16} /> Race again <kbd>Enter</kbd></button>}
+              {rival && <button className="secondary-button rf-rematch" disabled={asking?.userId === rival.id} onClick={() => ask({ id: rival.id, name: rival.name, raceId: race.id })}><Repeat size={15} /> {asking?.userId === rival.id ? <span>Asked <em>{rival.name}</em></span> : <span>Rematch with <em>{rival.name}</em></span>}</button>}
               <button className="secondary-button" onClick={() => setSharing(true)}><Swords size={15} /> Challenge a friend</button>
-              {token && <Link to="/stats?tab=races" className="secondary-button">My matches <ArrowRight size={15} /></Link>}
+              {token && !rival && !room && <Link to="/stats?tab=races" className="secondary-button">My matches <ArrowRight size={15} /></Link>}
             </RaceFinish>
           ) : (
             <>
@@ -465,7 +511,7 @@ export default function GameZone({ playerName, token, country, raceStats, averag
                 </div>
                 <p className="rx-hint" aria-live="polite">
                   {isCountdown ? 'Rest your fingers on the home row: A S D F and J K L ;'
-                    : isFinished ? 'Press Enter for a new race.'
+                    : isFinished ? room ? 'Press Enter to go back to the room.' : 'Press Enter for a new race.'
                       : !inputFocused ? 'Paused. Click the text to keep typing.'
                         : `Racing ${rivalsText}. Mistakes turn red; backspace to fix them. Esc pauses.`}
                 </p>

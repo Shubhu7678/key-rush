@@ -1,10 +1,12 @@
+import { GOAL_DONE } from './typingTime';
 import { useCallback, useEffect, useState, type CSSProperties } from 'react';
 import ErrorState from './ErrorState';
 import { Link } from 'react-router-dom';
 import { ArrowRight, Check, Flame, RotateCcw, Swords } from 'lucide-react';
-import { createChallenge, getDaily, saveSession, type Account, type DailyChallenge } from './api';
+import { createChallenge, getDaily, type Account, type DailyChallenge } from './api';
 import DailyRun, { DailyGraph } from './DailyRun';
 import { addGuestRun, guestBest } from './guestRuns';
+import { notSavedNote, saveRun } from './unsavedRuns';
 import { Confetti } from './LessonResults';
 import { calculateKeyStats } from './keyStats';
 import Lane from './Lane';
@@ -29,7 +31,7 @@ function Countdown({ seconds }: { seconds: number }) {
 
 const dayLabel = (date: string, options: Intl.DateTimeFormatOptions) => new Date(`${date}T00:00:00.000Z`).toLocaleDateString(undefined, { ...options, timeZone: 'UTC' });
 
-export default function DailyPage({ user, token, onSaved }: { user: Account | null; token: string; onSaved: () => void }) {
+export default function DailyPage({ user, token, goalReached, onSaved }: { user: Account | null; token: string; goalReached: boolean; onSaved: () => void }) {
   const [daily, setDaily] = useState<DailyChallenge | null>(null);
   const [error, setError] = useState('');
   const [attempt, setAttempt] = useState(0);
@@ -72,11 +74,11 @@ export default function DailyPage({ user, token, onSaved }: { user: Account | nu
       wpm: run.metrics.wpm, accuracy: run.metrics.accuracy, mistakes: run.metrics.mistakes, durationSeconds: run.seconds,
       keyStats: calculateKeyStats(daily.passage, run.typed),
     };
-    if (!token) { addGuestRun(record); setNote('Saved on this device. Create an account to join today’s leaderboard.'); return; }
+    if (!token) { addGuestRun(record); onSaved(); setNote('Saved on this device. Create an account to join today’s leaderboard.'); return; }
     setNote('Saving your result…');
-    saveSession(token, record)
+    saveRun(token, record)
       .then(({ session }) => { setNote(`Saved. +${session.xpEarned ?? 0} XP`); load(); onSaved(); })
-      .catch(() => setNote('Could not save this attempt.'));
+      .catch((reason) => setNote(notSavedNote(reason)));
   }
 
   function retry() {
@@ -178,7 +180,7 @@ export default function DailyPage({ user, token, onSaved }: { user: Account | nu
                 {result && <button type="button" className="secondary-button" onClick={() => setSharing(true)}><Swords size={15} /> Challenge a friend</button>}
                 <Link to="/" className="secondary-button">Speed test <ArrowRight size={15} /></Link>
               </div>
-              {note && <p className="dr-saved" role="status">{note}</p>}
+              {note && <p className="dr-saved" role="status">{note}{goalReached && note.startsWith('Saved') && ` ${GOAL_DONE}.`}</p>}
             </div>
             {weekBars}
           </div></div>

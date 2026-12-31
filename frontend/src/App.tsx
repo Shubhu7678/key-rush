@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent, type KeyboardEvent } from 'react';
-import { DailyIcon, RaceIcon, SpeedIcon, LeagueIcon, LeaderboardIcon, LearnIcon, ProgressIcon, DashboardIcon } from './NavIcons';
+import { DailyIcon, RaceIcon, SpeedIcon, LeaderboardIcon, LearnIcon, ProgressIcon, DashboardIcon, SettingsIcon, ExamIcon } from './NavIcons';
 import Logo from './Logo';
-import { Link, Route, Routes, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, Navigate, Route, Routes, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { GoogleLogin, GoogleOAuthProvider } from '@react-oauth/google';
 import { ArrowDownRight, ArrowLeft, ArrowRight, ArrowUpRight, BarChart3, BookOpen, Check, ChevronDown, ChevronsUpDown, Clock3, Eye, EyeOff, Flame, ListOrdered, LogOut, Moon, PanelLeftClose, PanelLeftOpen, Play, RotateCcw, Shuffle, Sun, Trophy, Type, UserRound, X } from 'lucide-react';
 import {
@@ -10,7 +10,6 @@ import {
   getSessions,
   getAuthOptions,
   getStats,
-  saveSession,
   signIn,
   signInWithGoogle,
   signUp,
@@ -20,10 +19,14 @@ import {
   updateCountry,
   type PracticeResult,
   updateProfile,
+  type ProfileChanges,
   createChallenge,
+  createCertificate,
+  getWaitingFriends,
 } from './api';
 import { buildLessonPracticeText, lessons, stages } from './lessons';
 import { buildActivityGrid, buildModeRecords, calculateKeyStats, recommendLessonForKey } from './keyStats';
+import { loginNeedsRenewal, newestLogin } from './login';
 import { calculateMetrics } from './metrics';
 import { buildPracticeText, type QuoteLength, type TypingMode } from './practiceText';
 import { advanceDeck, createSentenceDeck, saveSentenceDeck, sentencesFor } from './sentences';
@@ -33,7 +36,6 @@ import { dismissBoot } from './boot';
 import DailyPage from './DailyPage';
 import MobileNav from './MobileNav';
 import LeaguePage from './LeaguePage';
-import StartTest, { STARTED_KEY } from './StartTest';
 import FirstSteps from './FirstSteps';
 import { addGuestRun, getGuestRuns, guestBest, importGuestRuns, guestStreak, guestSummary } from './guestRuns';
 import { KeepProgress, TypingLine } from './AuthArt';
@@ -51,10 +53,23 @@ import { keySound, setSound, soundOn } from './sound';
 import { levelInfo } from './progress';
 import { MatchList, winRate } from './RaceRecord';
 import SignupCode, { getWaitingSignup, keepWaitingSignup, type WaitingSignup } from './SignupCode';
-import { ForgotPage, ResetPage } from './PasswordReset';
+import { ForgotPage, ReminderOffPage, ResetPage } from './PasswordReset';
+import SettingsPage from './SettingsPage';
+import CertificatePage from './CertificatePage';
+import CertificateList from './CertificateList';
+import ExamPage from './ExamPage';
+import { examInMenu, setExamInMenu } from './examMenu';
+import { hasGrown, keepGrown, readGrown, setShowsAll, showsAll } from './menuGrowth';
+import CompeteTabs, { isCompetePath } from './CompeteTabs';
+import FriendsPage from './FriendsPage';
+import OwnTextPage from './OwnTextPage';
+import PrivacyPage from './PrivacyPage';
+import RoomPage from './RoomPage';
+import { applyTextSize } from './textSize';
+import { KEPT, KEPT_ADDED, notSavedNote, saveRun, useKeptRuns } from './unsavedRuns';
 import DailyTime from './DailyTime';
-import { DEFAULT_GOAL_MINUTES, guestWeek, localDay, shortTime, timeNote } from './typingTime';
-import { Achievements, PersonalBests, ProfileHero, Rankings, SpeedChart, SpeedGoal } from './ProgressExtras';
+import { DEFAULT_GOAL_MINUTES, GOAL_DONE, goalJustReached, guestWeek, localDay, shortTime, timeNote } from './typingTime';
+import { Achievements, PersonalBests, ProfileHero, Rankings, SpeedChart, SpeedGoal, type TryTest } from './ProgressExtras';
 import { detectCountry } from './countries';
 import KeyboardGuide, { KeyInstruction } from './KeyboardGuide';
 import LessonResults from './LessonResults';
@@ -82,7 +97,11 @@ function getTypingLineOffset(windowElement: HTMLDivElement | null, copyElement: 
   return Math.max(0, currentLine - (linesShown >= 3 ? 1 : 0)) * lineHeight;
 }
 
+applyTextSize();
+
 const NEXT_LESSON_KEY = 'keyrush-next-lesson';
+/** The last day the daily challenge was played. */
+const DAILY_DONE_KEY = 'keyrush-daily-done';
 
 export default function App() {
   const [theme, setTheme] = useState<Theme>(() =>
@@ -96,6 +115,7 @@ export default function App() {
     if (!checkingAccount) dismissBoot();
   }, [checkingAccount]);
   const navigate = useNavigate();
+  const { state: arrival } = useLocation();
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
@@ -124,7 +144,7 @@ export default function App() {
         if (stopped) return;
         // Only the server saying this sign-in is no good ends it. A server that is restarting or busy is asked again.
         if (reason instanceof RequestError && (reason.status === 401 || reason.status === 404)) {
-          if (localStorage.getItem('keyrush-token') === token) localStorage.removeItem('keyrush-token');
+          if (localStorage.getItem('keyrush-token') === newestLogin(token)) localStorage.removeItem('keyrush-token');
           setToken('');
           setUser(null);
           setCheckingAccount(false);
@@ -138,14 +158,31 @@ export default function App() {
     return () => { stopped = true; window.clearTimeout(timer); };
   }, [token]);
 
+  // A tab can stay open for days, so coming back to it counts as a visit too.
+  useEffect(() => {
+    if (!token) return;
+    let stopped = false;
+    let asking = false;
+    const renew = () => {
+      if (asking || document.visibilityState !== 'visible' || !loginNeedsRenewal(token)) return;
+      asking = true;
+      getCurrentAccount(token).catch((reason) => {
+        if (!stopped && reason instanceof RequestError && (reason.status === 401 || reason.status === 404)) signOut();
+      }).finally(() => { asking = false; });
+    };
+    const timer = window.setInterval(renew, 60 * 60_000);
+    document.addEventListener('visibilitychange', renew);
+    return () => { stopped = true; window.clearInterval(timer); document.removeEventListener('visibilitychange', renew); };
+  }, [token]);
+
   async function completeSignIn(result: AuthResult) {
     await importGuestRuns(result.token);
     localStorage.setItem('keyrush-token', result.token);
-    // Someone with an account is past the first-visit page, also when they came straight to sign in.
-    localStorage.setItem(STARTED_KEY, '1');
     setToken(result.token);
     setUser(result.user);
-    navigate('/');
+    // Someone who signed up to see their rank is taken there.
+    const { next, seconds } = (arrival ?? {}) as { next?: string; seconds?: number };
+    navigate(next ?? '/', { state: next ? { seconds } : null });
   }
 
   function changeCountry(country: string) {
@@ -153,14 +190,14 @@ export default function App() {
     updateCountry(token, country).then(({ user: updated }) => setUser(updated)).catch(() => undefined);
   }
 
-  async function changeUsername(username: string) {
+  async function changeProfile(changes: ProfileChanges) {
     if (!token) return 'Sign in first.';
     try {
-      const { user: updated } = await updateProfile(token, { username });
+      const { user: updated } = await updateProfile(token, changes);
       setUser(updated);
       return null;
     } catch (reason) {
-      return reason instanceof Error ? reason.message : 'Could not change your username.';
+      return reason instanceof RequestError ? reason.message : 'Could not save this. Check your connection and try again.';
     }
   }
 
@@ -174,24 +211,16 @@ export default function App() {
     setTheme((current) => current === 'light' ? 'dark' : 'light');
   }
 
-  const { pathname } = useLocation();
-  // Only the bare home page: challenge, profile and leaderboard links open what they point to.
-  const isFirstVisit = pathname === '/' && !token && !localStorage.getItem(STARTED_KEY) && !getGuestRuns().length;
-  useEffect(() => {
-    if (pathname === '/start') localStorage.setItem(STARTED_KEY, '1');
-  }, [pathname]);
-  useEffect(() => {
-    if (isFirstVisit) navigate('/start', { replace: true });
-  }, [isFirstVisit, navigate]);
-
   const routes = (
     <Routes>
-      <Route path="/start" element={checkingAccount ? <LoadingScreen /> : <StartTest user={user} token={token} />} />
+      {/* Everyone starts on the speed test. This was once a page of its own, so old links still land somewhere. */}
+      <Route path="/start" element={<Navigate to="/" replace />} />
       <Route
         path="/login"
         element={<AuthPage mode="login" theme={theme} onToggleTheme={toggleTheme} onAuth={completeSignIn} />}
       />
       <Route path="/forgot" element={<ForgotPage />} />
+      <Route path="/reminder-off" element={<ReminderOffPage />} />
       <Route path="/reset" element={<ResetPage onAuth={completeSignIn} />} />
       <Route
         path="/signup"
@@ -200,7 +229,7 @@ export default function App() {
       <Route
         path="*"
         element={checkingAccount ? <LoadingScreen /> : (
-          <PracticeApp user={user} token={token} online={online} onSignOut={signOut} onCountryChange={changeCountry} onUsernameChange={changeUsername} theme={theme} onToggleTheme={toggleTheme} />
+          <PracticeApp user={user} token={token} online={online} onSignOut={signOut} onCountryChange={changeCountry} onProfileChange={changeProfile} theme={theme} onToggleTheme={toggleTheme} />
         )}
       />
     </Routes>
@@ -352,6 +381,7 @@ function AuthPage({ mode, theme, onToggleTheme, onAuth }: AuthPageProps) {
             {isSignup ? 'Already have an account?' : 'New to KeyRush?'}{' '}
             <Link to={isSignup ? '/login' : '/signup'} state={location.state}>{isSignup ? 'Sign in' : 'Create an account'}</Link>
           </p>
+          {isSignup && <p className="auth-switch auth-privacy">See <Link to="/privacy">what we keep</Link> about you.</p>}
           </>}
         </div>
       </main>
@@ -365,12 +395,13 @@ interface PracticeAppProps {
   online: number | null;
   onSignOut: () => void;
   onCountryChange: (country: string) => void;
-  onUsernameChange: (username: string) => Promise<string | null>;
+  /** Returns what went wrong, or null. */
+  onProfileChange: (changes: ProfileChanges) => Promise<string | null>;
   theme: Theme;
   onToggleTheme: () => void;
 }
 
-function PracticeApp({ user, token, online, onSignOut, onCountryChange, onUsernameChange, theme, onToggleTheme }: PracticeAppProps) {
+function PracticeApp({ user, token, online, onSignOut, onCountryChange, onProfileChange, theme, onToggleTheme }: PracticeAppProps) {
   const location = useLocation();
   const navigate = useNavigate();
   // Signed in, start from the lesson this device last knew was next, so the page doesn't open on one and switch.
@@ -378,8 +409,12 @@ function PracticeApp({ user, token, online, onSignOut, onCountryChange, onUserna
   const [selectedId, setSelectedId] = useState(firstLesson.id);
   // Each new page fades up. Restarted by hand, because keying the element would remount the page.
   const pageRef = useRef<HTMLDivElement>(null);
+  const shownPath = useRef('');
   useLayoutEffect(() => {
-    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
+    // Between the Compete tabs only the part under them changes, so the page holds still.
+    const sameTabs = isCompetePath(shownPath.current) && isCompetePath(location.pathname);
+    shownPath.current = location.pathname;
+    if (sameTabs || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
     pageRef.current?.animate?.([{ opacity: 0, translate: '0 14px' }, { opacity: 1, translate: '0 0' }], { duration: 280, easing: 'cubic-bezier(.2, .8, .2, 1)' });
   }, [location.pathname]);
   const [typingMode, setTypingMode] = useState<TypingMode>('time');
@@ -408,8 +443,12 @@ function PracticeApp({ user, token, online, onSignOut, onCountryChange, onUserna
   const [stats, setStats] = useState<UserStats | null>(null);
   // Today's typing time after the run on screen. Empty until that run is counted.
   const [runTimeNote, setRunTimeNote] = useState('');
+  // The last saved run was the one that reached today's typing goal.
+  const [goalReached, setGoalReached] = useState(false);
   const [saveMessage, setSaveMessage] = useState('');
   const [earnedXp, setEarnedXp] = useState<number | null>(null);
+  // The saved run on screen, when it is good enough for a certificate.
+  const [certificateRun, setCertificateRun] = useState('');
   const textInput = useRef<HTMLTextAreaElement>(null);
   const typingWindow = useRef<HTMLDivElement>(null);
   const typingCopy = useRef<HTMLDivElement>(null);
@@ -420,6 +459,7 @@ function PracticeApp({ user, token, online, onSignOut, onCountryChange, onUserna
   const runSamples = useRef<Sample[]>([]);
   const [sharingRun, setSharingRun] = useState(false);
   const [sounds, setSounds] = useState(soundOn);
+  const [examMenu, setExamMenu] = useState(examInMenu);
   // What was typed and when, so the latest speed test can be played back.
   const runKeys = useRef<KeyEvent[]>([]);
   const [replaySaves, setReplaySaves] = useState(0);
@@ -435,7 +475,15 @@ function PracticeApp({ user, token, online, onSignOut, onCountryChange, onUserna
   const isAdminPage = location.pathname === '/admin';
   const isDailyPage = location.pathname === '/daily';
   const isLeaguePage = location.pathname === '/league';
-  const isPublicPage = isLeaguePage || isDailyPage || isAdminPage || isLeaderboardPage || profileUsername !== null || challengeCode !== null;
+  const isSettingsPage = location.pathname === '/settings';
+  const isExamPage = location.pathname === '/exam';
+  const isFriendsPage = location.pathname === '/friends';
+  const isOwnTextPage = location.pathname === '/own-text';
+  const isPrivacyPage = location.pathname === '/privacy';
+  const roomCode = location.pathname.match(/^\/room(?:\/([^/]*))?\/?$/) ? (location.pathname.split('/')[2] ?? '').toLowerCase() : null;
+  const certificateCode = location.pathname.match(/^\/certificate\/([^/]+)/)?.[1] ?? null;
+  const isCompetePage = isCompetePath(location.pathname);
+  const isPublicPage = isExamPage || isFriendsPage || isOwnTextPage || isPrivacyPage || roomCode !== null || certificateCode !== null || isSettingsPage || isLeaguePage || isDailyPage || isAdminPage || isLeaderboardPage || profileUsername !== null || challengeCode !== null;
   // Pages that use the full content width, without the lesson / practice side panel.
   const isWidePage = isStatsPage || isGameZone || isPublicPage;
   const isModesPage = !isStatsPage && !isLearningPage && !isGameZone && !isPublicPage;
@@ -481,8 +529,31 @@ function PracticeApp({ user, token, online, onSignOut, onCountryChange, onUserna
   const [openStage, setOpenStage] = useState<string | null>(null); // null: the stage of the lesson on screen
   const finishedRun = finishedAt !== null;
   // Read once per page or finished run, not on every keystroke.
-  const guestRunCount = useMemo(() => (user ? 0 : getGuestRuns().length), [user, finishedRun, location.pathname]);
+  const guestRunCount = useMemo(() => (user ? 0 : getGuestRuns().length), [user, finishedRun, guestSaves, location.pathname]);
+  const [fullMenu, setFullMenu] = useState(showsAll);
+  const [rememberedGrown] = useState(readGrown);
+  const menuGrown = hasGrown({ signedIn: Boolean(user), stats, guestRuns: guestRunCount, remembered: user ? rememberedGrown : readGrown() });
+  // Only what is certain is remembered, not the guess made while the account loads.
+  useEffect(() => { if (!user || stats) keepGrown(menuGrown); }, [user, stats, menuGrown]);
   // Sidebar "Today's goal": the account's numbers when signed in, otherwise this device's guest runs.
+  const [friendsWaiting, setFriendsWaiting] = useState(0);
+  useEffect(() => {
+    if (!token) { setFriendsWaiting(0); return; }
+    let stopped = false;
+    const look = () => {
+      if (document.visibilityState === 'visible') getWaitingFriends(token).then(({ waiting }) => { if (!stopped) setFriendsWaiting(waiting); }).catch(() => undefined);
+    };
+    look();
+    const timer = window.setInterval(look, 3 * 60_000);
+    return () => { stopped = true; window.clearInterval(timer); };
+  }, [token]);
+  // Someone who followed a link to one of these pages, or has a friend request, needs it in the menu too.
+  const showCompete = menuGrown || fullMenu || isCompetePage || friendsWaiting > 0;
+  const showProgress = menuGrown || fullMenu || isStatsPage;
+  /** A first-time visitor's four items need no titles; two groups do. */
+  const navGroups = showCompete || showProgress || Boolean(user?.isAdmin);
+  const latestStats = useRef(stats);
+  latestStats.current = stats;
   const sidebarGoal = useMemo(() => {
     if (user && !stats?.typingWeek) return null;
     const runs = user ? [] : getGuestRuns();
@@ -498,7 +569,7 @@ function PracticeApp({ user, token, online, onSignOut, onCountryChange, onUserna
       week: days.map((day) => ({ letter: 'SMTWTFS'[new Date(`${day.date}T00:00:00.000Z`).getUTCDay()], played: day.runs > 0 })),
     };
   }, [user, stats, finishedRun, guestSaves, location.pathname]);
-  const guestPlayedDaily = useMemo(() => !user && getGuestRuns().some((run) => run.dailyDate === new Date().toISOString().slice(0, 10)), [user, location.pathname]);
+  const guestPlayedDaily = useMemo(() => !user && getGuestRuns().some((run) => run.dailyDate === new Date().toISOString().slice(0, 10)), [user, guestSaves, location.pathname]);
   const playerLevel = stats ? levelInfo(stats.totalXp) : null;
   const accountMenu = useRef<HTMLDetailsElement>(null);
   const headerMenu = useRef<HTMLDetailsElement>(null);
@@ -517,10 +588,15 @@ function PracticeApp({ user, token, online, onSignOut, onCountryChange, onUserna
   const todayKey = new Date().toISOString().slice(0, 10);
   const page = isStatsPage ? { title: 'My progress', icon: ProgressIcon, tint: 'stats' }
     : isDailyPage ? { title: 'Daily challenge', icon: DailyIcon, tint: 'daily' }
-    : isLeaguePage ? { title: 'Weekly league', icon: LeagueIcon, tint: 'league' }
+    : isSettingsPage ? { title: 'Settings', icon: SettingsIcon, tint: 'other' }
+    : isExamPage ? { title: 'Exam practice', icon: ExamIcon, tint: 'other' }
+    : isCompetePage ? { title: 'Rankings', icon: LeaderboardIcon, tint: 'board' }
+    : isOwnTextPage ? { title: 'Your own text', icon: SpeedIcon, tint: 'test' }
+    : isPrivacyPage ? { title: 'Privacy', icon: SettingsIcon, tint: 'other' }
+    : roomCode !== null ? { title: 'Race with friends', icon: RaceIcon, tint: 'race' }
+    : certificateCode ? { title: 'Certificate', icon: Trophy, tint: 'other' }
     : isAdminPage ? { title: 'Admin', icon: DashboardIcon, tint: 'other' }
     : isGameZone ? { title: 'Race online', icon: RaceIcon, tint: 'race' }
-    : isLeaderboardPage ? { title: 'Leaderboard', icon: LeaderboardIcon, tint: 'board' }
     : profileUsername ? { title: 'Profile', icon: UserRound, tint: 'other' }
     : challengeCode ? { title: 'Challenge', icon: Trophy, tint: 'race' }
     : isModesPage ? { title: 'Speed test', icon: SpeedIcon, tint: 'test' }
@@ -529,10 +605,10 @@ function PracticeApp({ user, token, online, onSignOut, onCountryChange, onUserna
     ? stats?.dailyDoneToday || sessions.some((session) => session.mode === 'daily' && session.createdAt.slice(0, 10) === todayKey)
     : guestPlayedDaily) && (!user || stats !== null);
   const dailyDone = !dailyPending && (!user || stats !== null);
-  useEffect(() => {
-    if (location.pathname !== '/' || !user || !stats || stats.gamesPlayed > 0 || localStorage.getItem(STARTED_KEY)) return;
-    navigate('/start', { replace: true });
-  }, [location.pathname, user, stats, navigate]);
+  // Waiting challenges lead the menu. While the account loads, what this browser saw last today decides, so the menu does not jump.
+  const dailyKnown = !user || stats !== null;
+  const dailyFirst = dailyKnown ? dailyPending : localStorage.getItem(DAILY_DONE_KEY) !== todayKey;
+  useEffect(() => { if (dailyKnown && dailyDone) localStorage.setItem(DAILY_DONE_KEY, todayKey); }, [dailyKnown, dailyDone, todayKey]);
   const completedLessonIds = new Set((stats?.lessonProgress ?? []).map(({ lessonId }) => lessonId));
   const lessonBests = new Map((stats?.lessonProgress ?? []).map(({ lessonId, bestWpm }) => [lessonId, bestWpm]));
   const nextChallenge = lessons.find((item) => !completedLessonIds.has(item.id)) ?? lessons[lessons.length - 1];
@@ -549,17 +625,12 @@ function PracticeApp({ user, token, online, onSignOut, onCountryChange, onUserna
   }, [user, stats]);
   useEffect(() => { if (user && stats) localStorage.setItem(NEXT_LESSON_KEY, nextChallenge.id); }, [user, stats]);
   const raceWins = stats?.raceStats?.wins ?? 0;
-  // One fact beside the page title, left out until there is something to show.
-  const guestTop = useMemo(() => (user ? 0 : guestBest((run) => run.mode !== 'race')), [user, finishedRun, location.pathname]);
-  const testBest = user ? stats?.bestWpm ?? 0 : guestTop;
-  const raceBest = stats?.raceStats?.bestWpm ?? 0;
-  const pageFact = isModesPage && testBest > 0 ? `Best ${Math.round(testBest)} WPM`
-    : isGameZone && raceBest > 0 ? `Best ${Math.round(raceBest)} WPM`
-    : null;
+  // Today's typing time beside the page title. Guests see it after their first run.
+  const headerGoal = sidebarGoal && (user || sidebarGoal.seconds > 0) ? sidebarGoal : null;
   // One thing to do next: today's challenge while it is waiting, otherwise a race. A lesson is its own next step.
   const nextStep = isLearningPage ? null : dailyPending
-    ? (isDailyPage ? null : { to: '/daily', label: 'Play today’s challenge', icon: DailyIcon })
-    : (isGameZone || (user && !stats) ? null : { to: '/game-zone', label: 'Quick race', icon: RaceIcon });
+    ? (isDailyPage ? null : { to: '/daily', label: 'Today’s challenge', icon: DailyIcon, waiting: true })
+    : (isGameZone || (user && !stats) ? null : { to: '/game-zone', label: 'Quick race', icon: RaceIcon, waiting: false });
 
   // A timed passage is thousands of characters long, far more than fits on screen. Draw only up to a
   // little past the cursor (growing in steps), and keep the timer ticks from redrawing the text at all.
@@ -666,24 +737,36 @@ function PracticeApp({ user, token, online, onSignOut, onCountryChange, onUserna
       setReplaySaves((count) => count + 1);
     }
     if (!token) {
+      const weekBefore = guestWeek(getGuestRuns());
       addGuestRun(record);
-      setRunTimeNote(timeNote(guestWeek(getGuestRuns()), DEFAULT_GOAL_MINUTES));
+      const week = guestWeek(getGuestRuns());
+      const reached = goalJustReached(weekBefore, week, DEFAULT_GOAL_MINUTES);
+      setGoalReached(reached);
+      setRunTimeNote(reached ? GOAL_DONE : timeNote(week, DEFAULT_GOAL_MINUTES));
       // Guest runs are read from storage while rendering, so ask for one more render.
       setGuestSaves((count) => count + 1);
       return;
     }
     setSaveMessage('Saving result…');
     const thisRun = runCount.current;
-    saveSession(token, record).then(({ session }) => {
+    saveRun(token, record).then(({ session }) => {
       setSessions((current) => [session, ...current].slice(0, 10));
       setEarnedXp(session.xpEarned ?? 0);
+      if (isModesPage && record.mode === 'time' && record.timeLimitSeconds >= 60 && record.accuracy >= 90 && runCount.current === thisRun) setCertificateRun(session._id);
       getStats(token).then(({ stats: accountStats }) => {
+        const reached = goalJustReached(latestStats.current?.typingWeek, accountStats.typingWeek, accountStats.dailyMinutes);
         setStats(accountStats);
         // A slow answer must not land on the next run.
-        if (runCount.current === thisRun) setRunTimeNote(timeNote(accountStats.typingWeek ?? [], accountStats.dailyMinutes));
+        if (runCount.current !== thisRun) return;
+        setGoalReached(reached);
+        setRunTimeNote(reached ? GOAL_DONE : timeNote(accountStats.typingWeek ?? [], accountStats.dailyMinutes));
       }).catch(() => undefined);
       setSaveMessage('Result saved to your practice history.');
-    }).catch(() => setSaveMessage('Result complete. It could not be saved right now.'));
+    }).catch((reason) => {
+      if (runCount.current !== thisRun) return;
+      setSaveMessage('');
+      setRunTimeNote(notSavedNote(reason));
+    });
   }, [isComplete, token, lesson.id, currentSentence, isModesPage, typingMode, beginnerPracticeMode, beginnerWordCount, difficulty, timeLimitSeconds, selectedWordCount, quoteLength, includePunctuation, includeNumbers, metrics.wpm, metrics.accuracy, metrics.mistakes, elapsedSeconds, isTimedMode]);
 
   // Each page owns its own run: leaving Beginner Learning / Typing Modes must not carry typed text,
@@ -721,18 +804,35 @@ function PracticeApp({ user, token, online, onSignOut, onCountryChange, onUserna
     }
   }
 
+  /** After a race, a daily challenge or a friend's challenge was saved. */
   function refreshAccountData() {
-    if (!token) return;
+    // A guest's runs are read from this browser while rendering, so ask for one more render.
+    if (!token) { setGuestSaves((count) => count + 1); return; }
+    setGoalReached(false);
     getSessions(token).then(({ sessions: saved }) => setSessions(saved)).catch(() => undefined);
-    getStats(token).then(({ stats: accountStats }) => setStats(accountStats)).catch(() => undefined);
+    getStats(token).then(({ stats: accountStats }) => {
+      setGoalReached(goalJustReached(latestStats.current?.typingWeek, accountStats.typingWeek, accountStats.dailyMinutes));
+      setStats(accountStats);
+    }).catch(() => undefined);
   }
 
-  function resetPractice(nextLessonId = selectedId, shouldFocus = true, closePanel = true) {
+  // Runs that could not be saved when they were typed, and have arrived now.
+  useKeptRuns(token, () => {
+    setRunTimeNote((note) => (note === KEPT ? KEPT_ADDED : note));
+    refreshAccountData();
+  });
+
+  /** "Try again" on the results: the same text once more. */
+  function tryAgain() {
+    resetPractice(selectedId, true, true, true);
+  }
+
+  function resetPractice(nextLessonId = selectedId, shouldFocus = true, closePanel = true, sameText = false) {
     runSamples.current = [];
     runKeys.current = [];
     setSharingRun(false);
     // A run that was started counts as seen, so the next one gets new text.
-    if (startedAt !== null) dealNewText();
+    if (startedAt !== null && !sameText) dealNewText();
     setSelectedId(nextLessonId);
     setInput('');
     setStartedAt(null);
@@ -741,7 +841,9 @@ function PracticeApp({ user, token, online, onSignOut, onCountryChange, onUserna
     setNow(Date.now());
     setSaveMessage('');
     setEarnedXp(null);
+    setCertificateRun('');
     setRunTimeNote('');
+    setGoalReached(false);
     runCount.current += 1;
     didSave.current = false;
     if (closePanel) setMobileMenuOpen(false);
@@ -769,6 +871,8 @@ function PracticeApp({ user, token, online, onSignOut, onCountryChange, onUserna
     return () => window.removeEventListener('keydown', typeAnywhere);
   }, [isModesPage, isComplete, sharingRun]);
 
+  /** Only these lengths have a leaderboard. */
+  const rankedSeconds = isModesPage && typingMode === 'time' && [15, 30, 60].includes(timeLimitSeconds) ? timeLimitSeconds : undefined;
   const isRunning = isModesPage && startedAt !== null && !isComplete;
   useBusy((isModesPage || isLearningPage) && (startedAt !== null || countdownEndsAt !== null) && !isComplete ? 'test' : null);
   const wordsDone = input.split(' ').length - 1;
@@ -816,6 +920,21 @@ function PracticeApp({ user, token, online, onSignOut, onCountryChange, onUserna
     resetPractice(nextLessonId);
   }
 
+  function changeFullMenu(on: boolean) {
+    setFullMenu(on);
+    setShowsAll(on);
+  }
+
+  function changeExamMenu(on: boolean) {
+    setExamMenu(on);
+    setExamInMenu(on);
+  }
+
+  function changeSound(on: boolean) {
+    setSounds(on);
+    setSound(on);
+  }
+
   function dealNewText() {
     setSentenceDeck((deck) => advanceDeck(deck, input.length, deckLength, difficulty === 'easy'));
   }
@@ -849,6 +968,25 @@ function PracticeApp({ user, token, online, onSignOut, onCountryChange, onUserna
     return () => { document.removeEventListener('pointerdown', close); document.removeEventListener('keydown', close); };
   }, []);
 
+  // On the results the keys go on working, so nobody has to reach for the mouse between two tests.
+  useEffect(() => {
+    if (isWidePage || !isComplete || sharingRun) return;
+    function onKey(event: globalThis.KeyboardEvent) {
+      if (event.repeat || event.shiftKey || event.metaKey || event.ctrlKey || event.altKey || (event.key !== 'Tab' && event.key !== 'Escape')) return;
+      const target = event.target as HTMLElement;
+      // Someone moving through the buttons with Tab, typing in the key practice, or closing a menu, means just that.
+      if (event.key === 'Tab' ? target !== document.body && target !== textInput.current : target.matches('input, textarea:enabled')) return;
+      if (document.querySelector('[role="dialog"], details[open]')) return;
+      event.preventDefault();
+      if (event.key === 'Escape') tryAgain();
+      else if (isModesPage) startNewSentence();
+      else advanceLesson();
+    }
+    // Ahead of the menus' own Escape, which would already have closed them.
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  });
+
   function handleTypingKey(event: KeyboardEvent<HTMLTextAreaElement>) {
     if (isModesPage && event.key === 'Tab' && !event.shiftKey && startedAt === null) {
       event.preventDefault();
@@ -877,40 +1015,48 @@ function PracticeApp({ user, token, online, onSignOut, onCountryChange, onUserna
         </div>
         <div className="sidebar-scroll">
         <nav className="primary-nav" aria-label="Main navigation">
-          <Link className={`primary-nav-link ${isModesPage ? 'primary-nav-link-active' : ''}`} to="/" aria-label="Speed test" aria-current={isModesPage ? 'page' : undefined} title="Speed test">
-            <SpeedIcon /><span className="nav-copy">Speed test</span>
-          </Link>
-          <Link className={`primary-nav-link ${isGameZone ? 'primary-nav-link-active' : ''}`} to="/game-zone" aria-label="Race online" aria-current={isGameZone ? 'page' : undefined} title="Race online">
-            <RaceIcon /><span className="nav-copy">Race online</span>
-            {raceWins > 0 && <span className="nav-meta" title={`${raceWins} races won`}>{raceWins} {raceWins === 1 ? 'win' : 'wins'}</span>}
-          </Link>
-          <Link className={`primary-nav-link ${isDailyPage ? 'primary-nav-link-active' : ''}`} to="/daily" aria-label={dailyDone ? 'Daily challenge, done today' : 'Daily challenge'} aria-current={isDailyPage ? 'page' : undefined} title="Daily challenge">
-            <DailyIcon /><span className="nav-copy">Daily challenge</span>
-            {dailyPending && <span className="nav-new" title="Today’s challenge is waiting">New</span>}
-            {dailyDone && <Check className="nav-done" size={16} aria-hidden="true" />}
-          </Link>
-          <span className="nav-group-title">Compete</span>
-          <Link className={`primary-nav-link ${isLeaderboardPage ? 'primary-nav-link-active' : ''}`} to="/leaderboard" aria-label="Leaderboard" aria-current={isLeaderboardPage ? 'page' : undefined} title="Leaderboard">
-            <LeaderboardIcon /><span className="nav-copy">Leaderboard</span>
-          </Link>
-          <Link className={`primary-nav-link ${isLeaguePage ? 'primary-nav-link-active' : ''}`} to="/league" aria-label="Weekly league" aria-current={isLeaguePage ? 'page' : undefined} title="Weekly league">
-            <LeagueIcon /><span className="nav-copy">Weekly league</span>
-          </Link>
-          <span className="nav-group-title">Improve</span>
-          <Link className={`primary-nav-link ${isLearningPage ? 'primary-nav-link-active' : ''}`} to="/learn" aria-label="Learn to type" aria-current={isLearningPage ? 'page' : undefined} title="Learn to type">
-            <LearnIcon /><span className="nav-copy">Learn to type</span>
-            {completedLessonIds.size > 0 && <span className="nav-meta">{completedLessonIds.size}/{lessons.length}</span>}
-          </Link>
-          <Link className={`primary-nav-link ${isStatsPage ? 'primary-nav-link-active' : ''}`} to="/stats" aria-label="My progress" aria-current={isStatsPage ? 'page' : undefined} title="My progress">
-            <ProgressIcon /><span className="nav-copy">My progress</span>
-          </Link>
-          {user?.isAdmin && (
-            <>
-              <span className="nav-rule" aria-hidden="true" />
-              <Link className={`primary-nav-link ${isAdminPage ? 'primary-nav-link-active' : ''}`} to="/admin" aria-label="Admin dashboard" aria-current={isAdminPage ? 'page' : undefined} title="Admin dashboard">
-                <DashboardIcon /><span className="nav-copy">Dashboard</span>
+          {navGroups && <p className="nav-group-title">Play</p>}
+          {(dailyFirst ? ['daily', 'test', 'learn', 'race'] as const : ['test', 'race', 'learn', 'daily'] as const).map((name) => ({
+            learn: (
+              <Link key="learn" className={`primary-nav-link ${isLearningPage ? 'primary-nav-link-active' : ''}`} to="/learn" aria-label="Learn to type" aria-current={isLearningPage ? 'page' : undefined} title="Learn to type">
+                <LearnIcon /><span className="nav-copy">Learn to type</span>
+                {completedLessonIds.size > 0 && <span className="nav-meta">{completedLessonIds.size} of {lessons.length}</span>}
               </Link>
-            </>
+            ),
+            test: (
+              <Link key="test" className={`primary-nav-link ${isModesPage ? 'primary-nav-link-active' : ''}`} to="/" aria-label="Speed test" aria-current={isModesPage ? 'page' : undefined} title="Speed test">
+                <SpeedIcon /><span className="nav-copy">Speed test</span>
+              </Link>
+            ),
+            race: (
+              <Link key="race" className={`primary-nav-link ${isGameZone || roomCode !== null ? 'primary-nav-link-active' : ''}`} to="/game-zone" aria-label="Race online" aria-current={isGameZone ? 'page' : undefined} title="Race online">
+                <RaceIcon /><span className="nav-copy">Race online</span>
+                {raceWins > 0 && <span className="nav-meta" title={`${raceWins} races won`}>{raceWins} {raceWins === 1 ? 'win' : 'wins'}</span>}
+              </Link>
+            ),
+            daily: (
+              <Link key="daily" className={`primary-nav-link ${isDailyPage ? 'primary-nav-link-active' : ''}`} to="/daily" aria-label={dailyDone ? 'Daily challenge, done today' : dailyPending ? 'Daily challenge, waiting for you' : 'Daily challenge'} aria-current={isDailyPage ? 'page' : undefined} title="Daily challenge">
+                <DailyIcon /><span className="nav-copy">Daily challenge</span>
+                {dailyPending && <span className="nav-wait" title="Today’s challenge is waiting" />}
+                {dailyDone && <Check className="nav-done" size={16} aria-hidden="true" />}
+              </Link>
+            ),
+          })[name])}
+          {examMenu && <Link className={`primary-nav-link ${isExamPage ? 'primary-nav-link-active' : ''}`} to="/exam" aria-label="Exam practice" aria-current={isExamPage ? 'page' : undefined} title="Exam practice">
+            <ExamIcon /><span className="nav-copy">Exam practice</span>
+          </Link>}
+          {navGroups && <p className="nav-group-title">You</p>}
+          {showCompete && <Link className={`primary-nav-link ${isCompetePage ? 'primary-nav-link-active' : ''}`} to="/leaderboard" aria-label={friendsWaiting ? `Rankings, ${friendsWaiting} waiting to be friends` : 'Rankings'} aria-current={isCompetePage ? 'page' : undefined} title="Rankings: leaderboard, weekly league and friends">
+            <LeaderboardIcon /><span className="nav-copy">Rankings</span>
+            {friendsWaiting > 0 && <span className="nav-new" title="Waiting to be friends">{friendsWaiting}</span>}
+          </Link>}
+          {showProgress && <Link className={`primary-nav-link ${isStatsPage ? 'primary-nav-link-active' : ''}`} to="/stats" aria-label="My progress" aria-current={isStatsPage ? 'page' : undefined} title="My progress">
+            <ProgressIcon /><span className="nav-copy">My progress</span>
+          </Link>}
+          {user?.isAdmin && (
+            <Link className={`primary-nav-link ${isAdminPage ? 'primary-nav-link-active' : ''}`} to="/admin" aria-label="Admin dashboard" aria-current={isAdminPage ? 'page' : undefined} title="Admin dashboard">
+              <DashboardIcon /><span className="nav-copy">Dashboard</span>
+            </Link>
           )}
         </nav>
 
@@ -921,7 +1067,6 @@ function PracticeApp({ user, token, online, onSignOut, onCountryChange, onUserna
               <span className="side-week-head">
                 <Flame size={16} aria-hidden="true" />
                 <b>{sidebarGoal.streak > 0 ? <>{sidebarGoal.streak}<span> day streak</span></> : <span>Start a streak</span>}</b>
-                <small>{sidebarGoal.label}</small>
               </span>
               <span className="side-week-days" aria-hidden="true">
                 {sidebarGoal.week.map((day, index) => {
@@ -951,6 +1096,7 @@ function PracticeApp({ user, token, online, onSignOut, onCountryChange, onUserna
                   </div>
                 )}
                 <Link to={user.username ? `/u/${user.username}` : '/stats'} title="View profile"><UserRound size={16} aria-hidden="true" />View profile</Link>
+                <Link to="/settings" title="Settings" aria-current={isSettingsPage ? 'page' : undefined}><SettingsIcon size={16} />Settings</Link>
                 <button type="button" className="player-signout" title="Sign out" onClick={onSignOut}><LogOut size={16} aria-hidden="true" />Sign out</button>
               </div>
             </details>
@@ -959,6 +1105,7 @@ function PracticeApp({ user, token, online, onSignOut, onCountryChange, onUserna
               <div className="account-guest-copy"><strong>Playing as guest</strong><span>{guestRunCount > 0 ? `${guestRunCount} ${guestRunCount === 1 ? 'run' : 'runs'} saved on this device. Sign up to keep ${guestRunCount === 1 ? 'it' : 'them'} for good.` : 'Sign up free to keep your scores, streaks and race wins.'}</span></div>
               <Link className="account-signin" to="/signup" aria-label="Create a free account" title="Create a free account"><UserRound size={15} /><span>Create free account</span></Link>
               <Link className="account-login" to="/login">I already have an account</Link>
+              <Link className="account-settings" to="/settings" aria-label="Settings" title="Settings" aria-current={isSettingsPage ? 'page' : undefined}><SettingsIcon size={16} /><span>Settings</span></Link>
             </div>
           )}
         </div>
@@ -969,8 +1116,7 @@ function PracticeApp({ user, token, online, onSignOut, onCountryChange, onUserna
             <Link className="primary-nav-link" to="/game-zone" aria-label="Race online" onClick={() => setMobileMenuOpen(false)}><RaceIcon size={17} /><span>Race online</span></Link>
             <Link className="primary-nav-link" to="/daily" aria-label="Daily challenge" onClick={() => setMobileMenuOpen(false)}><DailyIcon size={17} /><span>Daily</span></Link>
             <Link className={`primary-nav-link ${isModesPage ? 'primary-nav-link-active' : ''}`} to="/" aria-label="Speed test" onClick={() => setMobileMenuOpen(true)}><SpeedIcon size={17} /><span>Speed test</span></Link>
-            <Link className={`primary-nav-link ${isLeaderboardPage ? 'primary-nav-link-active' : ''}`} to="/leaderboard" aria-label="Leaderboard" onClick={() => setMobileMenuOpen(false)}><LeaderboardIcon size={17} /><span>Leaderboard</span></Link>
-            <Link className="primary-nav-link" to="/league" aria-label="Weekly league" onClick={() => setMobileMenuOpen(false)}><LeagueIcon size={17} /><span>League</span></Link>
+            <Link className={`primary-nav-link ${isCompetePage ? 'primary-nav-link-active' : ''}`} to="/leaderboard" aria-label="Rankings" onClick={() => setMobileMenuOpen(false)}><LeaderboardIcon size={17} /><span>Rankings</span></Link>
             <Link className={`primary-nav-link ${isLearningPage ? 'primary-nav-link-active' : ''}`} to="/learn" aria-label="Learn to type" onClick={() => setMobileMenuOpen(true)}><LearnIcon size={17} /><span>Learn to type</span></Link>
             <Link className="primary-nav-link" to="/stats" aria-label="My progress" onClick={() => setMobileMenuOpen(false)}><ProgressIcon size={17} /><span>My progress</span></Link>
             {user?.isAdmin && <Link className="primary-nav-link" to="/admin" aria-label="Admin dashboard" onClick={() => setMobileMenuOpen(false)}><DashboardIcon size={17} /><span>Admin</span></Link>}
@@ -1030,8 +1176,7 @@ function PracticeApp({ user, token, online, onSignOut, onCountryChange, onUserna
             <Link className={`primary-nav-link ${isGameZone ? 'primary-nav-link-active' : ''}`} to="/game-zone" aria-label="Race online" onClick={() => setMobileMenuOpen(true)}><RaceIcon size={17} /><span>Race online</span></Link>
             <Link className="primary-nav-link" to="/daily" aria-label="Daily challenge" onClick={() => setMobileMenuOpen(false)}><DailyIcon size={17} /><span>Daily</span></Link>
             <Link className="primary-nav-link" to="/" aria-label="Speed test" onClick={() => setMobileMenuOpen(true)}><SpeedIcon size={17} /><span>Speed test</span></Link>
-            <Link className={`primary-nav-link ${isLeaderboardPage ? 'primary-nav-link-active' : ''}`} to="/leaderboard" aria-label="Leaderboard" onClick={() => setMobileMenuOpen(false)}><LeaderboardIcon size={17} /><span>Leaderboard</span></Link>
-            <Link className="primary-nav-link" to="/league" aria-label="Weekly league" onClick={() => setMobileMenuOpen(false)}><LeagueIcon size={17} /><span>League</span></Link>
+            <Link className={`primary-nav-link ${isCompetePage ? 'primary-nav-link-active' : ''}`} to="/leaderboard" aria-label="Rankings" onClick={() => setMobileMenuOpen(false)}><LeaderboardIcon size={17} /><span>Rankings</span></Link>
             <Link className="primary-nav-link" to="/learn" aria-label="Learn to type" onClick={() => setMobileMenuOpen(true)}><LearnIcon size={17} /><span>Learn to type</span></Link>
             <Link className={`primary-nav-link ${isStatsPage ? 'primary-nav-link-active' : ''}`} to="/stats" aria-label="My progress" onClick={() => setMobileMenuOpen(false)}><ProgressIcon size={17} /><span>My progress</span></Link>
             {user?.isAdmin && <Link className="primary-nav-link" to="/admin" aria-label="Admin dashboard" onClick={() => setMobileMenuOpen(false)}><DashboardIcon size={17} /><span>Admin</span></Link>}
@@ -1050,7 +1195,15 @@ function PracticeApp({ user, token, online, onSignOut, onCountryChange, onUserna
               <span aria-hidden="true"><page.icon size={16} /></span>
               <strong>{page.title}</strong>
             </span>
-            {pageFact && <span className="tb-fact">{pageFact}</span>}
+            {headerGoal && <Link className="tb-fact" to={user ? '/stats' : '/'} title={headerGoal.share >= 1 ? 'Today’s typing goal is done' : `${shortTime(Math.ceil((headerGoal.minutes * 60 - headerGoal.seconds) / 60) * 60)} more to reach today’s goal`}>
+              <svg className={headerGoal.share >= 1 ? 'tb-ring-done' : ''} viewBox="0 0 20 20" width="20" height="20" aria-hidden="true">
+                <circle cx="10" cy="10" r="8" />
+                {headerGoal.share >= 1 ? <path d="m6.3 10.3 2.6 2.6 4.9-5.4" />
+                  : headerGoal.share > 0 && <circle className="tb-ring" cx="10" cy="10" r="8" pathLength={100} strokeDasharray={`${headerGoal.share * 100} 100`} transform="rotate(-90 10 10)" />}
+              </svg>
+              <span>{headerGoal.share >= 1 ? <><b>{shortTime(headerGoal.seconds)}</b> today<span className="visually-hidden">, goal reached</span></>
+                : <><b>{headerGoal.seconds > 0 && headerGoal.seconds < 60 ? shortTime(headerGoal.seconds) : Math.floor(headerGoal.seconds / 60)}</b> of {headerGoal.minutes} min<span className="visually-hidden"> today</span></>}</span>
+            </Link>}
           </div>
           <div className="topbar-right">
             {/* A lone "1 online" is only the player themselves. */}
@@ -1061,11 +1214,12 @@ function PracticeApp({ user, token, online, onSignOut, onCountryChange, onUserna
                 {sidebarGoal && <span>{sidebarGoal.label}</span>}
               </Link>
             )}
-            {nextStep && <Link className="tb-next" to={nextStep.to}><nextStep.icon size={17} />{nextStep.label}</Link>}
+            {nextStep && <Link className="tb-next" to={nextStep.to}><nextStep.icon size={17} />{nextStep.label}{nextStep.waiting && <><i aria-hidden="true" /><span className="visually-hidden"> (not played yet)</span></>}</Link>}
             <button className="icon-button theme-switch" onClick={onToggleTheme} aria-label={`Switch to ${theme === 'light' ? 'dark' : 'light'} mode`} title="Change appearance">
               {theme === 'light' ? <Moon size={18} /> : <Sun size={18} />}
             </button>
             {!user && <Link className="topbar-signin" to="/login">Sign in <ArrowUpRight size={14} /></Link>}
+            {user && <Link className="tb-me" to="/stats" aria-label="My progress" title="My progress" aria-current={isStatsPage ? 'page' : undefined}>{user.name.trim().charAt(0).toUpperCase()}</Link>}
             {user && (
               <details className="tb-profile" ref={headerMenu}>
                 <summary className="tb-avatar" aria-label="Account menu" title={user.name}>{user.name.trim().charAt(0).toUpperCase()}</summary>
@@ -1073,6 +1227,7 @@ function PracticeApp({ user, token, online, onSignOut, onCountryChange, onUserna
                   <div className="tb-profile-who"><strong title={user.name}>{user.name}</strong><span>{playerLevel ? `Level ${playerLevel.level}` : 'Signed in'}</span></div>
                   <Link to={user.username ? `/u/${user.username}` : '/stats'}><UserRound size={16} aria-hidden="true" />View profile</Link>
                   <Link to="/stats"><ProgressIcon size={16} />My progress</Link>
+                  <Link to="/settings"><SettingsIcon size={16} />Settings</Link>
                   <button type="button" className="tb-signout" onClick={onSignOut}><LogOut size={16} aria-hidden="true" />Sign out</button>
                 </div>
               </details>
@@ -1145,6 +1300,7 @@ function PracticeApp({ user, token, online, onSignOut, onCountryChange, onUserna
             </div>}
           </section>}
 
+          {isCompetePage && <CompeteTabs friendsWaiting={friendsWaiting} />}
           {isGameZone ? (
             <GameZone
               playerName={user?.name ?? 'Guest'}
@@ -1153,29 +1309,49 @@ function PracticeApp({ user, token, online, onSignOut, onCountryChange, onUserna
               raceStats={stats?.raceStats ?? null}
               averageWpm={stats?.averageWpm ?? 0}
               online={online}
-              timeNote={token ? timeNote(stats?.typingWeek ?? [], stats?.dailyMinutes ?? DEFAULT_GOAL_MINUTES) : ''}
+              timeNote={!token ? '' : goalReached ? GOAL_DONE : timeNote(stats?.typingWeek ?? [], stats?.dailyMinutes ?? DEFAULT_GOAL_MINUTES)}
+              goalReached={goalReached}
               onRaceSaved={refreshAccountData}
             />
+          ) : isSettingsPage ? (
+            <SettingsPage key={user?.id ?? 'guest'} user={user} token={token} sound={sounds} onSound={changeSound} examMenu={examMenu} onExamMenu={changeExamMenu} menuGrown={menuGrown} fullMenu={fullMenu} onFullMenu={changeFullMenu} onChange={onProfileChange} onDeleted={() => { onSignOut(); navigate('/', { replace: true }); }} />
+          ) : isExamPage ? (
+            <ExamPage user={user} token={token} onSaved={refreshAccountData} />
+          ) : isFriendsPage ? (
+            <FriendsPage user={user} token={token} onChange={setFriendsWaiting} />
+          ) : isOwnTextPage ? (
+            <OwnTextPage token={token} onSaved={refreshAccountData} />
+          ) : isPrivacyPage ? (
+            <PrivacyPage />
+          ) : roomCode !== null ? (
+            <RoomPage code={roomCode} playerName={user?.name ?? 'Guest'} token={token} />
+          ) : certificateCode ? (
+            <CertificatePage code={certificateCode} />
           ) : isLeaguePage ? (
             <LeaguePage user={user} token={token} />
           ) : isDailyPage ? (
-            <DailyPage user={user} token={token} onSaved={refreshAccountData} />
+            <DailyPage user={user} token={token} goalReached={goalReached} onSaved={refreshAccountData} />
           ) : isAdminPage ? (
             <AdminPage user={user} token={token} />
           ) : isLeaderboardPage ? (
             <LeaderboardPage user={user} token={token} />
           ) : profileUsername ? (
-            <PublicProfilePage username={profileUsername} user={user} />
+            <PublicProfilePage username={profileUsername} user={user} token={token} />
           ) : challengeCode ? (
             <ChallengePage code={challengeCode} user={user} token={token} onSaved={refreshAccountData} />
           ) : isStatsPage ? (
-            <TotalStats user={user} token={token} stats={stats} sessions={sessions} onSelectLesson={selectLesson} onCountryChange={onCountryChange} onUsernameChange={onUsernameChange} onGoalChange={changeDailyMinutes} />
+            <TotalStats user={user} token={token} stats={stats} sessions={sessions} onSelectLesson={selectLesson} onCountryChange={onCountryChange} onUsernameChange={(username) => onProfileChange({ username })} onGoalChange={changeDailyMinutes} onTryTest={(mode, target) => {
+              setTypingMode(mode);
+              if (mode === 'time') setTimeLimitSeconds(target as typeof timeLimitSeconds);
+              else { setWordPreset(String(target)); setCustomWordCount(String(target)); }
+            }} />
           ) : (
           <>
           {isModesPage && !isComplete && <div className="speed-room">{/* A click here keeps the cursor in the test, so nothing around the text changes. */}
             <section className="speed-bar" aria-label="Test settings" onMouseDown={(event) => { if (!(event.target instanceof HTMLInputElement)) event.preventDefault(); }}>
             <div role="group" aria-label="Test type">
               {(['time', 'words', 'quote'] as const).map((mode) => <button type="button" key={mode} data-label={mode} aria-pressed={typingMode === mode} onClick={() => { setTypingMode(mode); resetPractice(selectedId, false, false); }}>{mode}</button>)}
+              <button type="button" data-label="Own text" className="speed-own" onClick={() => navigate('/own-text')}>Own text</button>
             </div>
             {typingMode === 'time' && <div role="group" aria-label="Time">
               {([15, 30, 60, 120] as const).map((seconds) => <button type="button" key={seconds} data-label={seconds < 60 ? `${seconds}s` : `${seconds / 60} min`} aria-pressed={timeLimitSeconds === seconds} aria-label={`${seconds} seconds`} onClick={() => { setTimeLimitSeconds(seconds); resetPractice(selectedId, false, false); }}>{seconds < 60 ? `${seconds}s` : `${seconds / 60} min`}</button>)}
@@ -1193,7 +1369,7 @@ function PracticeApp({ user, token, online, onSignOut, onCountryChange, onUserna
             <div role="group" aria-label="Extras" className="speed-extras">
               <button type="button" data-label="@ punctuation" aria-pressed={includePunctuation} aria-label="Punctuation" title="Punctuation" onClick={() => { setIncludePunctuation(!includePunctuation); resetPractice(selectedId, false, false); }}><span>@<span> punctuation</span></span></button>
               <button type="button" data-label="# numbers" aria-pressed={includeNumbers} aria-label="Numbers" title="Numbers" onClick={() => { setIncludeNumbers(!includeNumbers); resetPractice(selectedId, false, false); }}><span>#<span> numbers</span></span></button>
-              <button type="button" data-label="sound" aria-pressed={sounds} aria-label="Typing sound" title={sounds ? 'Sound on' : 'Sound off'} onClick={() => { setSounds(!sounds); setSound(!sounds); }}>sound</button>
+              <button type="button" data-label="sound" aria-pressed={sounds} aria-label="Typing sound" title={sounds ? 'Sound on' : 'Sound off'} onClick={() => changeSound(!sounds)}>sound</button>
             </div>
             <div role="group" aria-label="Level">
               {(['easy', 'medium', 'hard'] as const).map((level) => <button type="button" key={level} data-label={level} aria-pressed={difficulty === level} onClick={() => { setDifficulty(level); resetPractice(selectedId, false, false); }}>{level}</button>)}
@@ -1278,13 +1454,16 @@ function PracticeApp({ user, token, online, onSignOut, onCountryChange, onUserna
               keyStats={calculateKeyStats(runText, input)}
               earnedXp={earnedXp}
               timeNote={runTimeNote}
+              goalReached={goalReached}
               saveMessage={saveMessage}
               signedIn={Boolean(user)}
-              onRetry={() => resetPractice()}
+              rankedSeconds={rankedSeconds}
+              onRetry={tryAgain}
               onNext={isModesPage ? () => startNewSentence() : advanceLesson}
               onSelectLesson={selectLesson}
               onShare={isModesPage && metrics.typedCharacters > 0 ? () => setSharingRun(true) : undefined}
               replay={isModesPage && metrics.typedCharacters > 0 ? replay : null}
+              onCertificate={certificateRun ? () => createCertificate(token, certificateRun).then(({ certificate }) => { navigate(`/certificate/${certificate.code}`); return ''; }, (reason) => (reason instanceof RequestError ? reason.message : 'Could not reach KeyRush. Try again later.')) : undefined}
             />}
             {sharingRun && (
               <ShareDialog
@@ -1294,7 +1473,7 @@ function PracticeApp({ user, token, online, onSignOut, onCountryChange, onUserna
                 accuracy={metrics.accuracy}
                 label={typingMode === 'time' ? `${timeLimitSeconds} second test` : typingMode === 'words' ? `${selectedWordCount} word test` : 'Quote test'}
                 token={token}
-                rankedSeconds={typingMode === 'time' && [15, 30, 60].includes(timeLimitSeconds) ? timeLimitSeconds : undefined}
+                rankedSeconds={rankedSeconds}
                 createLink={async () => {
                   const run = buildChallengeRun(runText, input.length, runSamples.current);
                   if (!run) throw new Error('Run too short to race');
@@ -1323,14 +1502,15 @@ function PracticeApp({ user, token, online, onSignOut, onCountryChange, onUserna
           )}
         </div>
       </main>
-      <MobileNav user={user} online={online} dailyPending={dailyPending} onSignOut={onSignOut} />
+      <MobileNav user={user} online={online} friendsWaiting={friendsWaiting} examMenu={examMenu} showCompete={showCompete} showProgress={showProgress} dailyFirst={dailyFirst} dailyPending={dailyPending} onSignOut={onSignOut} />
     </div>
   );
 }
 
 const PROGRESS_TABS = [{ id: 'time', label: 'Typing time' }, { id: 'overview', label: 'Overview' }, { id: 'races', label: 'Races' }] as const;
 
-function TotalStats({ user, token, stats, sessions, onSelectLesson, onCountryChange, onUsernameChange, onGoalChange }: {
+function TotalStats({ user, token, stats, sessions, onSelectLesson, onCountryChange, onUsernameChange, onGoalChange, onTryTest }: {
+  onTryTest: TryTest;
   onGoalChange: (minutes: number) => Promise<boolean>;
   user: Account | null;
   token: string;
@@ -1378,11 +1558,11 @@ function TotalStats({ user, token, stats, sessions, onSelectLesson, onCountryCha
     <div className="stats-page pg">
       <ProfileHero user={user} stats={stats} onCountryChange={onCountryChange} onUsernameChange={onUsernameChange} />
       <div className="pg-records">
-        <Rankings token={token} country={user.country ?? null} refreshKey={stats?.gamesPlayed ?? 0} />
-        {hasRuns && <PersonalBests time={timeRecords} words={wordRecords} />}
+        <Rankings token={token} country={user.country ?? null} refreshKey={stats?.gamesPlayed ?? 0} onTry={onTryTest} />
+        {hasRuns && <PersonalBests time={timeRecords} words={wordRecords} onTry={onTryTest} />}
       </div>
 
-      {hasRuns && <section className="pg-card" aria-labelledby="pg-activity-title">
+      {hasRuns && <section className="pg-card pg-activity" aria-labelledby="pg-activity-title">
         <div className="pg-card-head">
           <h2 id="pg-activity-title">Activity</h2>
           <span>{yearRuns} {yearRuns === 1 ? 'run' : 'runs'} on {activeDays} {activeDays === 1 ? 'day' : 'days'} in the last year</span>
@@ -1414,12 +1594,11 @@ function TotalStats({ user, token, stats, sessions, onSelectLesson, onCountryCha
       <div className="pg-panel">
       {tab === 'time' && stats?.typingWeek && <DailyTime week={stats.typingWeek} goal={stats.dailyMinutes} streak={stats.currentStreak} onGoalChange={onGoalChange} />}
       {tab === 'overview' && <>
-      <div className="pg-split">
         <section className="pg-card" aria-labelledby="pg-speed-title">
-          <div className="pg-card-head"><h2 id="pg-speed-title">Your speed</h2><span>Speed tests and races</span></div>
+          <h2 className="visually-hidden" id="pg-speed-title">Your speed</h2>
           <SpeedChart sessions={sessions} />
         </section>
-        <div className="pg-side">
+        <div className="pg-trio">
           <section className="pg-card sp-focus" aria-labelledby="pg-focus-title">
             <div className="pg-card-head"><h2 id="pg-focus-title">Next focus</h2></div>
             {weakestKey && recommendedLesson ? (
@@ -1445,31 +1624,34 @@ function TotalStats({ user, token, stats, sessions, onSelectLesson, onCountryCha
           </Link>
           <SpeedGoal stats={stats} />
         </div>
-      </div>
 
       <Achievements stats={stats} />
+      <CertificateList token={token} />
       </>}
       {tab === 'races' && <>
       <section className="pg-card" aria-labelledby="pg-race-title">
-        <div className="pg-card-head">
-          <h2 id="pg-race-title">Races</h2>
-          <Link to="/game-zone" className="lobby-record-link">Race now <ArrowRight size={14} /></Link>
-        </div>
+        <h2 className="visually-hidden" id="pg-race-title">Races</h2>
         {raceStats && raceStats.races > 0 ? (
-          <>
-            <div className="pg-race-strip">
-              <div className="pg-race-wins"><strong><Trophy size={17} aria-hidden="true" />{raceStats.wins}</strong><span>{raceStats.wins === 1 ? 'win' : 'wins'}</span></div>
-              <div><strong>{winRate(raceStats)}%</strong><span>win rate</span></div>
-              <div><strong>{raceStats.races}</strong><span>races</span></div>
-              <div><strong>{raceStats.podiums}</strong><span>top 3 finishes</span></div>
-              <div><strong>{raceStats.averagePlace ? raceStats.averagePlace.toFixed(1) : '–'}</strong><span>average place</span></div>
-              <div><strong>{raceStats.currentWinStreak}</strong><span>win streak (best {raceStats.bestWinStreak})</span></div>
-              <div><strong>{Math.round(raceStats.bestWpm)}</strong><span>best race WPM</span></div>
+          <div className="tt tt-body">
+            <div>
+              <p className="tt-now"><strong>{raceStats.wins}</strong> {raceStats.wins === 1 ? 'race won' : 'races won'}</p>
+              <span className="tt-bar" aria-hidden="true"><i style={{ width: `${winRate(raceStats)}%` }} /></span>
+              <p className="tt-note">{winRate(raceStats)}% win rate</p>
+              <div className="tt-rows">
+                <p><span>Races</span><b>{raceStats.races}</b></p>
+                <p><span>Top 3 finishes</span><b>{raceStats.podiums}</b></p>
+                {raceStats.averagePlace ? <p><span>Average place</span><b>{raceStats.averagePlace.toFixed(1)}</b></p> : null}
+                <p><span>Win streak</span><span><b>{raceStats.currentWinStreak}</b> now, best {raceStats.bestWinStreak}</span></p>
+                <p><span>Best speed</span><span><b>{Math.round(raceStats.bestWpm)}</b> wpm</span></p>
+              </div>
             </div>
-            <MatchList matches={raceStats.recent} limit={10} />
-          </>
+            <div className="pg-matches">
+              <p className="tt-head"><span>Latest races</span><Link to="/game-zone" className="lobby-record-link">Race now <ArrowRight size={14} /></Link></p>
+              <MatchList matches={raceStats.recent} limit={10} />
+            </div>
+          </div>
         ) : (
-          <p className="pg-muted">No races yet. Race other typists online and your wins and matches will show up here.</p>
+          <p className="pg-muted">No races yet. Your wins and matches will show up here. <Link to="/game-zone" className="lobby-record-link">Race now <ArrowRight size={14} /></Link></p>
         )}
       </section>
       </>}

@@ -1,5 +1,6 @@
 import type { Busy } from './busy';
 import { detectCountry } from './countries';
+import { keepRenewedLogin, newestLogin } from './login';
 import type { TypingDay } from './typingTime';
 
 /** So the server knows which day it is for the player. */
@@ -13,7 +14,12 @@ export interface Account {
   country?: string | null;
   joinedAt?: string | null;
   isAdmin?: boolean;
+  /** Left out of the list of people online. */
+  hideOnline?: boolean;
+  streakReminder?: boolean;
 }
+
+export interface ProfileChanges { name?: string; username?: string; country?: string; dailyMinutes?: number; hideOnline?: boolean; streakReminder?: boolean }
 
 export interface RankPlace {
   rank: number;
@@ -32,10 +38,10 @@ export interface TestRanking {
 export interface PracticeResult {
   lessonId: string;
   sentence?: string;
-  mode: 'lesson' | 'time' | 'words' | 'quote' | 'race' | 'daily';
+  mode: 'lesson' | 'time' | 'words' | 'quote' | 'race' | 'daily' | 'exam' | 'own';
   dailyDate?: string;
   difficulty: 'easy' | 'medium' | 'hard';
-  timeLimitSeconds: 0 | 10 | 15 | 30 | 60 | 120;
+  timeLimitSeconds: 0 | 10 | 15 | 30 | 60 | 120 | 600 | 900;
   wordCount: number;
   quoteLength: 'short' | 'medium' | 'long';
   includePunctuation: boolean;
@@ -47,6 +53,8 @@ export interface PracticeResult {
   keyStats?: KeyStat[];
   racePlace?: number;
   raceSize?: number;
+  /** Exams only, and only at their real length. */
+  passed?: boolean;
 }
 
 export interface KeyStat {
@@ -129,6 +137,8 @@ export interface RaceRacer {
   mistakes: number;
   wpm: number;
   finishedAt: number | null;
+  /** Signed in, so they can be asked for a rematch. */
+  hasAccount?: boolean;
 }
 
 export interface RaceState {
@@ -142,10 +152,10 @@ export interface RaceState {
 }
 
 /** `wpm` is the player's usual speed (0 if unknown) and `races` how many they have run: bots are chosen to match. */
-export async function joinRace(name: string, pace: { wpm: number; races: number }) {
+export async function joinRace(name: string, pace: { wpm: number; races: number }, token = '') {
   const response = await fetch(`${API_BASE}/races/join`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${newestLogin(token)}` } : {}) },
     body: JSON.stringify({ name, ...pace }),
   });
   const data = await response.json();
@@ -185,7 +195,7 @@ async function request<T>(path: string, options: RequestInit = {}, token?: strin
     ...options,
     headers: {
       'Content-Type': 'application/json',
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      ...(token ? { Authorization: `Bearer ${newestLogin(token)}` } : {}),
       ...options.headers,
     },
   });
@@ -224,9 +234,9 @@ export function signInWithGoogle(credential: string) {
   });
 }
 
-/** What this server can do on the sign-in page. */
+/** What this server can do. The hour is when streak reminders go out, or null when it sends none. */
 export function getAuthOptions() {
-  return request<{ passwordReset: boolean }>('/auth/options');
+  return request<{ passwordReset: boolean; reminderHourUtc?: number | null }>('/auth/options');
 }
 
 export function requestPasswordReset(email: string) {
@@ -237,8 +247,16 @@ export function resetPassword(token: string, password: string) {
   return request<{ token: string; user: Account }>('/auth/reset', { method: 'POST', body: JSON.stringify({ token, password }) });
 }
 
-export function getCurrentAccount(token: string) {
-  return request<{ user: Account }>('/auth/me', {}, token);
+/** The "turn it off" link in a reminder. */
+export function turnOffReminder(token: string) {
+  return request<{ off: boolean }>('/reminders/off', { method: 'POST', body: JSON.stringify({ token }) });
+}
+
+/** Also renews the login now and then, so coming back within a week keeps someone signed in. */
+export async function getCurrentAccount(token: string) {
+  const { user, token: renewed } = await request<{ user: Account; token?: string }>('/auth/me', {}, token);
+  if (renewed) keepRenewedLogin(renewed);
+  return { user };
 }
 
 export function getSessions(token: string) {
@@ -249,10 +267,13 @@ export function getStats(token: string) {
   return request<{ stats: UserStats }>(`/sessions/stats?timeZone=${encodeURIComponent(timeZone())}`, {}, token);
 }
 
-export function saveSession(token: string, result: PracticeResult) {
+/** `runId` lets the server see that a run sent twice is the same one. Use `saveRun` in unsavedRuns.ts, which never loses it. */
+export function saveSession(token: string, result: PracticeResult, runId: string) {
   return request<{ session: SavedSession }>('/sessions', {
     method: 'POST',
-    body: JSON.stringify({ ...result, timeZone: timeZone() }),
+    // A connection that hangs is given up, so the player is told where the run is.
+    signal: AbortSignal.timeout?.(20_000),
+    body: JSON.stringify({ ...result, runId, timeZone: timeZone() }),
   }, token);
 }
 
@@ -264,8 +285,8 @@ export function getRankings(token: string) {
   return request<{ country: string | null; tests: TestRanking[] }>('/sessions/rankings', {}, token);
 }
 
-export function updateProfile(token: string, changes: { username?: string; country?: string; dailyMinutes?: number }) {
-  return request<{ user: Account }>('/auth/me', { method: 'PATCH', body: JSON.stringify(changes) }, token);
+export function updateProfile(token: string, changes: ProfileChanges) {
+  return request<{ user: Account }>('/auth/me', { method: 'PATCH', body: JSON.stringify(changes.streakReminder ? { ...changes, timeZone: timeZone() } : changes) }, token);
 }
 
 export interface Challenge {
@@ -366,6 +387,8 @@ export function sendPresence(token: string, clientId: string, busy: Busy, hidden
 export interface OnlinePeople {
   signedIn: number;
   guests: number;
+  /** Signed in, but they asked not to be listed. */
+  hidden?: number;
   /** Signed-in people, you last. At most 50, so it can be shorter than signedIn. */
   people: OnlinePerson[];
 }
@@ -386,7 +409,7 @@ export interface OnlinePerson {
 
 /** A seat in a race that has already been set up. */
 export interface JoinedRace { playerId: string; race: RaceState }
-export interface IncomingInvite { id: string; name: string; wpm: number; /** How long it stays open. */ leftMs?: number }
+export interface IncomingInvite { id: string; name: string; wpm: number; /** You two just raced. */ rematch?: boolean; /** How long it stays open. */ leftMs?: number }
 export interface SentInvite {
   id: string;
   name: string;
@@ -399,9 +422,9 @@ export interface SentInvite {
   race?: RaceState;
 }
 
-/** Asks someone to race. They may have asked first, and then the race is on at once. */
-export function sendInvite(token: string, to: string) {
-  return request<{ invite?: SentInvite; joined?: JoinedRace }>('/invites', { method: 'POST', body: JSON.stringify({ to }) }, token);
+/** Asks someone to race: a person from the online list, or a rival from the race just finished. They may have asked first, and then the race is on at once. */
+export function sendInvite(token: string, to: { to: string } | { raceId: string; racerId: string }) {
+  return request<{ invite?: SentInvite; joined?: JoinedRace }>('/invites', { method: 'POST', body: JSON.stringify(to) }, token);
 }
 
 export function getIncomingInvite(token: string) {
@@ -438,8 +461,9 @@ export function reportGuestRun(clientId: string, { lessonId, mode, timeLimitSeco
   return request<void>('/guests/runs', { method: 'POST', body: JSON.stringify({ clientId, lessonId, mode, timeLimitSeconds, wordCount, wpm, accuracy, durationSeconds, country: detectCountry() }) });
 }
 
-export function importSessions(token: string, runs: Array<PracticeResult & { playedAt: string }>) {
-  return request<{ imported: number }>('/sessions/import', { method: 'POST', body: JSON.stringify({ runs, timeZone: timeZone() }) }, token);
+/** Hands in runs played earlier. `settled` are the ids that need not be sent again; an older server leaves it out. */
+export function importSessions(token: string, runs: Array<PracticeResult & { playedAt: string; runId?: string }>, late = false) {
+  return request<{ imported: number; settled?: string[] }>('/sessions/import', { method: 'POST', body: JSON.stringify({ runs, late, timeZone: timeZone() }) }, token);
 }
 
 export interface DailyChallenge {
@@ -472,3 +496,54 @@ export interface League {
 export function getLeague(token: string) {
   return request<League>('/leagues', {}, token);
 }
+
+export interface FriendPerson {
+  id: string;
+  name: string;
+  username: string | null;
+  country: string | null;
+  isYou: boolean;
+  online: boolean;
+  away?: boolean;
+  busy: Busy;
+  best: Record<15 | 30 | 60, { wpm: number; accuracy: number } | null>;
+}
+export interface FriendAsk { id: string; name: string; username: string | null }
+export interface FriendsData { people: FriendPerson[]; incoming: FriendAsk[]; outgoing: FriendAsk[] }
+
+export const getFriends = (token: string) => request<FriendsData>('/friends', {}, token);
+export const getWaitingFriends = (token: string) => request<{ waiting: number }>('/friends/waiting', {}, token);
+export const addFriend = (token: string, username: string) => request<{ status: 'asked' | 'friends'; name: string }>('/friends', { method: 'POST', body: JSON.stringify({ username }) }, token);
+export const answerFriend = (token: string, id: string, yes: boolean) => request<unknown>(`/friends/${id}/${yes ? 'accept' : 'decline'}`, { method: 'POST' }, token);
+/** Also takes back a request that has not been answered. */
+export const removeFriend = (token: string, id: string) => request<unknown>(`/friends/${id}`, { method: 'DELETE' }, token);
+
+export interface CertificateData { code: string; name: string; lessonId: string; seconds: number; wpm: number; accuracy: number; playedAt: string }
+
+export const getCertificates = (token: string) => request<{ certificates: CertificateData[] }>('/certificates', {}, token);
+export const getCertificate = (code: string) => request<{ certificate: CertificateData }>(`/certificates/${encodeURIComponent(code)}`);
+export const createCertificate = (token: string, sessionId: string) => request<{ certificate: CertificateData }>('/certificates', { method: 'POST', body: JSON.stringify({ sessionId }) }, token);
+
+/** Your place in a room. The key is what proves it is yours. */
+export interface RoomSeat { id: string; key: string }
+export interface RoomState {
+  code: string;
+  most: number;
+  /** Who can start the race. */
+  host: string | null;
+  you: string | null;
+  players: Array<{ id: string; name: string; racing: boolean }>;
+  /** The race about to start, for those with a seat in it. */
+  race: RaceState | null;
+  underWay: boolean;
+}
+
+const roomPost = <T>(path: string, body: object, token?: string) => request<T>(`/rooms${path}`, { method: 'POST', body: JSON.stringify(body) }, token || undefined);
+export const createRoom = (token: string, name: string) => roomPost<{ seat: RoomSeat; room: RoomState }>('', { name }, token);
+export const joinRoom = (token: string, code: string, name: string) => roomPost<{ seat: RoomSeat; room: RoomState }>(`/${encodeURIComponent(code)}/join`, { name }, token);
+export const lookAtRoom = (code: string, key: string) => roomPost<{ room: RoomState }>(`/${encodeURIComponent(code)}/look`, { key });
+export const startRoom = (code: string, key: string) => roomPost<{ room: RoomState }>(`/${encodeURIComponent(code)}/start`, { key });
+export const leaveRoom = (code: string, key: string) => roomPost<unknown>(`/${encodeURIComponent(code)}/leave`, { key });
+
+/** Answers 403 when the account has a password and it is missing or wrong. */
+export const deleteAccount = (token: string, password: string) => request<{ deleted: boolean }>('/auth/me', { method: 'DELETE', body: JSON.stringify({ confirm: 'DELETE', ...(password ? { password } : {}) }) }, token);

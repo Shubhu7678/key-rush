@@ -20,7 +20,7 @@ export async function totalsFor(userId: Id): Promise<TotalsData> {
   if (found) return found.data;
   const data = totalsFrom(await runsOf(userId));
   // Someone with no runs gets no document.
-  if (!data.runs) return data;
+  if (!data.counted.length) return data;
   await Totals.updateOne({ userId }, { $setOnInsert: { data, version: 0 } }, { upsert: true });
   return (await load(userId))!.data;
 }

@@ -1,11 +1,19 @@
 import { describe, expect, it } from 'vitest';
 import type { GuestRun } from './guestRuns';
-import { countedSeconds, guestWeek, shortTime, timeNote } from './typingTime';
+import { countedSeconds, goalJustReached, guestWeek, shortTime, timeNote } from './typingTime';
 
 const week = (yesterday: number, today: number, partial = false) => [
   { date: '2026-12-30', runs: 1, seconds: yesterday, partial }, { date: '2026-12-31', runs: 1, seconds: today }];
 
 describe('typing time', () => {
+  it('notices only the run that reaches the goal', () => {
+    expect(goalJustReached(week(0, 280), week(0, 310), 5)).toBe(true);
+    expect(goalJustReached(week(0, 310), week(0, 340), 5)).toBe(false);
+    expect(goalJustReached(week(0, 100), week(0, 200), 5)).toBe(false);
+    expect(goalJustReached([{ date: '2026-12-30', runs: 1, seconds: 900 }], week(900, 310), 5)).toBe(true);
+    expect(goalJustReached(undefined, week(0, 310), 5)).toBe(false);
+  });
+
   it('names the nearest target first', () => {
     expect(timeNote(week(0, 0), 5)).toBe('5 min more to reach today’s goal');
     expect(timeNote(week(120, 90), 5)).toBe('30s more to beat yesterday');

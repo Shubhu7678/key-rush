@@ -9,6 +9,8 @@ import { PasswordReset } from '../models/PasswordReset.js';
 import { PendingSignup } from '../models/PendingSignup.js';
 import { User } from '../models/User.js';
 import { canSendMail, sendResetEmail, sendSignupCode } from '../lib/mail.js';
+import { deleteAccount } from '../lib/deleteAccount.js';
+import { canRemind, REMINDER_HOUR_UTC } from '../lib/reminders.js';
 import { isAdmin } from '../lib/admin.js';
 import { logActivity } from '../lib/activity.js';
 import { GOAL_MINUTES } from '../lib/typingTime.js';
@@ -44,20 +46,28 @@ const codeExpiry = () => new Date(Date.now() + CODE_MINUTES * 60_000);
 const hashToken = (token: string) => createHash('sha256').update(token).digest('hex');
 const googleClient = new OAuth2Client();
 const profileSchema = z.object({
+  name: z.string().trim().min(2).max(60).optional(),
   country: z.string().trim().regex(/^[A-Za-z]{2}$/).optional(),
   username: z.string().trim().toLowerCase().optional(),
   dailyMinutes: z.number().refine((value) => GOAL_MINUTES.includes(value as never)).optional(),
-}).refine((value) => value.country || value.username || value.dailyMinutes, { message: 'Nothing to update.' });
+  hideOnline: z.boolean().optional(),
+  streakReminder: z.boolean().optional(),
+  timeZone: z.string().max(60).optional(),
+}).refine((value) => value.name || value.country || value.username || value.dailyMinutes || value.hideOnline !== undefined || value.streakReminder !== undefined, { message: 'Nothing to update.' });
 
-async function toAccount(user: { _id: unknown; id?: string; name: string; email: string; username?: string | null; country?: string | null; createdAt?: Date | null }, provider?: string) {
+async function toAccount(user: { _id: unknown; id?: string; name: string; email: string; username?: string | null; country?: string | null; createdAt?: Date | null; hideOnline?: boolean | null; streakReminder?: boolean | null }, provider?: string) {
   const username = await ensureUsername(user);
-  return { id: String(user.id), name: user.name, email: user.email, username, country: user.country ?? null, joinedAt: user.createdAt ?? null, isAdmin: isAdmin(user.email, provider) };
+  return { id: String(user.id), name: user.name, email: user.email, username, country: user.country ?? null, joinedAt: user.createdAt ?? null, isAdmin: isAdmin(user.email, provider), hideOnline: Boolean(user.hideOnline), streakReminder: Boolean(user.streakReminder) };
 }
+
+/** A login is renewed at most once a day, so eight days always leaves seven full days to come back. */
+const LOGIN_DAYS = 8;
+const RENEW_AFTER_SECONDS = 24 * 60 * 60;
 
 function issueToken(userId: string, via: 'password' | 'google' = 'password') {
   const secret = process.env.JWT_SECRET;
   if (!secret) throw new Error('JWT_SECRET is not configured');
-  return jwt.sign({ via }, secret, { subject: userId, expiresIn: '7d' });
+  return jwt.sign({ via }, secret, { subject: userId, expiresIn: `${LOGIN_DAYS}d` });
 }
 
 router.post('/signup', async (request, response) => {
@@ -228,8 +238,8 @@ router.post('/google', async (request, response) => {
   }
 });
 
-/** What the sign-in page can offer on this server. */
-router.get('/options', (_request, response) => response.json({ passwordReset: canSendMail() }));
+/** What this server can offer. The hour is null when no reminder can be sent. */
+router.get('/options', (_request, response) => response.json({ passwordReset: canSendMail(), reminderHourUtc: canRemind() ? REMINDER_HOUR_UTC : null }));
 
 async function startReset(email: string) {
   const user = await User.findOne({ email }).select('_id email').lean();
@@ -272,17 +282,21 @@ router.post('/reset', async (request, response) => {
 });
 
 router.get('/me', authenticate, async (request: AuthRequest, response) => {
-  const user = await User.findById(request.userId).select('name email username country createdAt passwordChangedAt');
+  const user = await User.findById(request.userId).select('name email username country createdAt passwordChangedAt hideOnline streakReminder');
   if (!user) return response.status(404).json({ message: 'Account not found.' });
   // The app asks this each time it opens, so a password reset signs other devices out.
   if (user.passwordChangedAt && (request.signedInAt ?? 0) < Math.floor(user.passwordChangedAt.getTime() / 1000)) return response.status(401).json({ message: 'Your password was changed. Please sign in again.' });
-  return response.json({ user: await toAccount(user, request.authProvider) });
+  const isOld = Date.now() / 1000 - (request.signedInAt ?? 0) >= RENEW_AFTER_SECONDS;
+  return response.json({
+    user: await toAccount(user, request.authProvider),
+    ...(isOld ? { token: issueToken(user.id, request.authProvider === 'google' ? 'google' : 'password') } : {}),
+  });
 });
 
 router.patch('/me', authenticate, async (request: AuthRequest, response) => {
   const parsed = profileSchema.safeParse(request.body);
   if (!parsed.success) return response.status(400).json({ message: 'Nothing valid to update.' });
-  const { country, username, dailyMinutes } = parsed.data;
+  const { name, country, username, dailyMinutes, hideOnline, streakReminder, timeZone } = parsed.data;
   if (username !== undefined && !isAllowedUsername(username)) {
     return response.status(400).json({ message: 'Use 3–20 lowercase letters, numbers or underscores.' });
   }
@@ -291,11 +305,32 @@ router.patch('/me', authenticate, async (request: AuthRequest, response) => {
   }
   const user = await User.findByIdAndUpdate(
     request.userId,
-    { ...(country ? { country: country.toUpperCase() } : {}), ...(username ? { username } : {}), ...(dailyMinutes ? { dailyMinutes } : {}) },
+    { ...(name ? { name } : {}), ...(country ? { country: country.toUpperCase() } : {}), ...(username ? { username } : {}), ...(dailyMinutes ? { dailyMinutes } : {}), ...(hideOnline === undefined ? {} : { hideOnline }),
+      ...(streakReminder === undefined ? {} : { streakReminder, ...(timeZone ? { timeZone } : {}) }) },
     { new: true },
-  ).select('name email username country createdAt');
+  ).select('name email username country createdAt hideOnline streakReminder');
   if (!user) return response.status(404).json({ message: 'Account not found.' });
   return response.json({ user: await toAccount(user, request.authProvider) });
+});
+
+/** Deletes the account and everything in it. Whoever has a password must give it, so an open laptop is not enough. */
+router.delete('/me', authenticate, async (request: AuthRequest, response) => {
+  if (request.body?.confirm !== 'DELETE') return response.status(400).json({ message: 'Type DELETE to confirm.' });
+  try {
+    const user = await User.findById(request.userId).select('+passwordHash email');
+    if (!user) return response.status(404).json({ message: 'Account not found.' });
+    if (user.passwordHash) {
+      const password = typeof request.body?.password === 'string' ? request.body.password.slice(0, 72) : '';
+      if (!password) return response.status(403).json({ message: 'Enter your password as well.' });
+      if (!await bcrypt.compare(password, user.passwordHash)) return response.status(403).json({ message: 'That password is not right.' });
+    }
+    await deleteAccount(user);
+    void logActivity('login', 'Someone deleted their account');
+    return response.json({ deleted: true });
+  } catch (error) {
+    console.error('Deleting an account failed:', error);
+    return response.status(500).json({ message: 'Could not delete everything. Please try again.' });
+  }
 });
 
 export default router;

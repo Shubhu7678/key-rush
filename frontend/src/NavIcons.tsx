@@ -44,9 +44,9 @@ export function SpeedIcon(props: IconProps) {
   return <NavIcon {...props}><circle cx="12" cy="13.5" r="7.5" /><path d="M10 2.5h4M12 2.5v3.5M18.5 6.5 20 5" /><path d="m12 13.5 3.6-3.6" style={{ ...accent, strokeWidth: 2.2 }} /><circle cx="12" cy="13.5" r="1.6" style={accentFill} /></NavIcon>;
 }
 
-/** Shield with rank chevrons. */
-export function LeagueIcon(props: IconProps) {
-  return <NavIcon {...props}><path d="M12 3l7.5 3v5.2c0 4.8-3.2 8.3-7.5 9.8-4.3-1.5-7.5-5-7.5-9.8V6z" /><path d="M8.8 11.2 12 9l3.2 2.2M8.8 14.8 12 12.6l3.2 2.2" style={accent} /></NavIcon>;
+/** Answer sheet with a tick. */
+export function ExamIcon(props: IconProps) {
+  return <NavIcon {...props}><rect x="4.500" y="3" width="15" height="18" rx="2.500" /><path d="M8.500 8h7M8.500 11.500h4" /><path d="m11 16.200 1.700 1.700 3.300-3.600" style={{ ...accent, strokeWidth: 2.200 }} /></NavIcon>;
 }
 
 /** Podium with a star over first place. */
@@ -67,4 +67,9 @@ export function ProgressIcon(props: IconProps) {
 /** Dashboard grid with one tile picked out. */
 export function DashboardIcon(props: IconProps) {
   return <NavIcon {...props}><rect x="3.5" y="3.5" width="7" height="7" rx="2" /><rect x="13.5" y="3.5" width="7" height="7" rx="2" /><rect x="3.5" y="13.5" width="7" height="7" rx="2" /><rect x="13.5" y="13.5" width="7" height="7" rx="2" style={accentFill} /></NavIcon>;
+}
+
+/** Two sliders; one knob is the accent. */
+export function SettingsIcon(props: IconProps) {
+  return <NavIcon {...props}><path d="M3.5 8h9M18.5 8h2M3.5 16h2M11.5 16h9" /><circle cx="15.5" cy="8" r="2.8" style={accent} /><circle cx="8.5" cy="16" r="2.8" /></NavIcon>;
 }

@@ -37,6 +37,16 @@ export function shortTime(seconds: number) {
 
 const left = (seconds: number) => (seconds < 60 ? `${Math.ceil(seconds)}s` : `${Math.ceil(seconds / 60)} min`);
 
+/** True for the one run that took today's time past the goal. */
+export function goalJustReached(before: TypingDay[] | undefined, after: TypingDay[] | undefined, goalMinutes: number) {
+  const [then, now] = [before?.[before.length - 1], after?.[after.length - 1]];
+  if (!then || !now || now.seconds < goalMinutes * 60) return false;
+  // On a new day nothing had been typed yet.
+  return then.date !== now.date || then.seconds < goalMinutes * 60;
+}
+
+export const GOAL_DONE = 'Today’s goal is done';
+
 /** The one thing worth saying about today: the nearest target first, and only good news once both are passed. */
 export function timeNote(week: TypingDay[], goalMinutes: number) {
   const today = week[week.length - 1];
@@ -51,5 +61,5 @@ export function timeNote(week: TypingDay[], goalMinutes: number) {
   if (toGoal > 0) return `${left(toGoal)} more to reach today’s goal`;
   const ahead = today.seconds - yesterday;
   if (yesterday > 0 && ahead >= 60) return `You beat yesterday by ${shortTime(ahead)}`;
-  return 'Today’s goal is done';
+  return GOAL_DONE;
 }

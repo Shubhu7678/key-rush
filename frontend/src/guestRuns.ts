@@ -1,7 +1,8 @@
 import { importSessions, reportGuestRun, type PracticeResult } from './api';
+import { newRunId } from './unsavedRuns';
 import { clientId } from './usePresence';
 
-export type GuestRun = PracticeResult & { playedAt: string };
+export type GuestRun = PracticeResult & { playedAt: string; /** So a run handed in twice is saved once. Runs from before this have none. */ runId?: string };
 
 const KEY = 'keyrush-guest-runs';
 const MAX_RUNS = 50;
@@ -17,7 +18,7 @@ export function getGuestRuns(): GuestRun[] {
 
 /** Keeps a guest's run in this browser until they make an account. Oldest runs drop off first. */
 export function addGuestRun(run: PracticeResult, now = new Date()) {
-  const runs = [...getGuestRuns(), { ...run, playedAt: now.toISOString() }].slice(-MAX_RUNS);
+  const runs = [...getGuestRuns(), { ...run, runId: newRunId(), playedAt: now.toISOString() }].slice(-MAX_RUNS);
   try {
     localStorage.setItem(KEY, JSON.stringify(runs));
   } catch {
@@ -82,9 +83,10 @@ export function importGuestRuns(token: string) {
   const runs = getGuestRuns();
   if (!runs.length) return Promise.resolve(0);
   inFlight ??= importSessions(token, runs)
-    .then(({ imported }) => {
-      // Keep anything played while the upload was on its way.
-      const left = getGuestRuns().filter((run) => !runs.some((sent) => sent.playedAt === run.playedAt));
+    .then(({ imported, settled }) => {
+      const waiting = (run: GuestRun) => Boolean(settled && run.runId && !settled.includes(run.runId));
+      // Keep anything played while the upload was on its way, and any run the server could not save just now.
+      const left = getGuestRuns().filter((run) => waiting(run) || !runs.some((sent) => sent.playedAt === run.playedAt));
       localStorage.setItem(KEY, JSON.stringify(left));
       return imported;
     })
