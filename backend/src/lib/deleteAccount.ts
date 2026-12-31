@@ -1,3 +1,4 @@
+import { forgetTables } from './totalsStore.js';
 import type mongoose from 'mongoose';
 import { ActivityLog } from '../models/ActivityLog.js';
 import { Certificate } from '../models/Certificate.js';
@@ -34,4 +35,5 @@ export async function deleteAccount(user: { _id: mongoose.Types.ObjectId; email:
     SavedRun.deleteMany({ _id: { $regex: `^${String(userId)}:` } }),
   ]);
   await User.deleteOne({ _id: userId });
+  forgetTables();
 }

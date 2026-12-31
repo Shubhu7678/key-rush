@@ -1,3 +1,4 @@
+import { mustWait, noteRefusal } from './slowDown';
 import type { Busy } from './busy';
 import { detectCountry } from './countries';
 import { keepRenewedLogin, newestLogin } from './login';
@@ -153,32 +154,15 @@ export interface RaceState {
 
 /** `wpm` is the player's usual speed (0 if unknown) and `races` how many they have run: bots are chosen to match. */
 export async function joinRace(name: string, pace: { wpm: number; races: number }, token = '') {
-  const response = await fetch(`${API_BASE}/races/join`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${newestLogin(token)}` } : {}) },
-    body: JSON.stringify({ name, ...pace }),
-  });
-  const data = await response.json();
-  if (!response.ok) throw new Error(data.message ?? 'Could not find a race.');
-  return data as { playerId: string; race: RaceState };
+  return request<{ playerId: string; race: RaceState }>('/races/join', { method: 'POST', body: JSON.stringify({ name, ...pace }) }, token || undefined);
 }
 
 export async function getRace(raceId: string) {
-  const response = await fetch(`${API_BASE}/races/${raceId}`);
-  const data = await response.json();
-  if (!response.ok) throw new Error(data.message ?? 'Race connection lost.');
-  return data as { race: RaceState };
+  return request<{ race: RaceState }>(`/races/${raceId}`);
 }
 
 export async function updateRaceProgress(raceId: string, playerId: string, typedText: string) {
-  const response = await fetch(`${API_BASE}/races/${raceId}/progress`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ playerId, typedText }),
-  });
-  const data = await response.json();
-  if (!response.ok) throw new Error(data.message ?? 'Could not update race progress.');
-  return data as { race: RaceState };
+  return request<{ race: RaceState }>(`/races/${raceId}/progress`, { method: 'POST', body: JSON.stringify({ playerId, typedText }) });
 }
 
 const API_BASE = import.meta.env.VITE_API_URL ?? (import.meta.env.PROD
@@ -191,6 +175,9 @@ export class RequestError extends Error {
 }
 
 async function request<T>(path: string, options: RequestInit = {}, token?: string): Promise<T> {
+  const method = options.method ?? 'GET';
+  const wait = mustWait(method, path);
+  if (wait !== null) throw new RequestError(wait, 429);
   const response = await fetch(`${API_BASE}${path}`, {
     ...options,
     headers: {
@@ -200,7 +187,11 @@ async function request<T>(path: string, options: RequestInit = {}, token?: strin
     },
   });
   const data = await response.json().catch(() => ({}));
-  if (!response.ok) throw new RequestError(data.message ?? 'Something went wrong. Please try again.', response.status);
+  if (!response.ok) {
+    const message = data.message ?? 'Something went wrong. Please try again.';
+    if (response.status === 429) noteRefusal(method, path, response.headers.get('Retry-After'), message);
+    throw new RequestError(message, response.status);
+  }
   return data as T;
 }
 

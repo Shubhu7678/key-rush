@@ -1,7 +1,7 @@
 import mongoose from 'mongoose';
 import { User } from '../models/User.js';
 import { beats, RANKED_TESTS, type Best } from './totals.js';
-import { allTotals } from './totalsStore.js';
+import { rankRows, type RankRow } from './totalsStore.js';
 
 export { RANKED_TESTS };
 export type RankedSeconds = (typeof RANKED_TESTS)[number];
@@ -9,19 +9,18 @@ export type RankedSeconds = (typeof RANKED_TESTS)[number];
 export interface BestEntry { userId: mongoose.Types.ObjectId; wpm: number; accuracy: number; at: Date }
 
 /** Each player's single best run on a timed test, fastest first. */
-export async function bestRuns(seconds: number, since?: Date): Promise<BestEntry[]> {
+export function bestRuns(rows: RankRow[], seconds: number, since?: Date): BestEntry[] {
   const entries: BestEntry[] = [];
-  for (const { userId, data } of await allTotals()) {
+  for (const { userId, records, days } of rows) {
     let best: Best | undefined;
     if (since) {
-      for (const day of data.days) {
+      for (const day of days) {
         const attempt = day.best[seconds];
         if (attempt && attempt.at >= since && beats(attempt, best)) best = attempt;
       }
     } else {
       // Lesson drills ("asdf asdf") are far easier than real text, so records never include them.
-      const record = data.records[`time:${seconds}`];
-      if (record) best = { wpm: record.bestWpm, accuracy: record.bestAccuracy, at: record.bestAt };
+      best = records[seconds];
     }
     if (best) entries.push({ userId, ...best });
   }
@@ -35,14 +34,14 @@ export function placeIn(bests: number[], mine: number) {
 
 /** World and country rank on every ranked test for one player. */
 export async function rankingsFor(userId: mongoose.Types.ObjectId) {
-  const me = await User.findById(userId).select('country').lean();
+  const [rows, me] = await Promise.all([rankRows(userId), User.findById(userId).select('country').lean()]);
   const country = me?.country ?? null;
-  const countryUserIds = country ? new Set((await User.find({ country }).select('_id').lean()).map((user) => String(user._id))) : null;
-  const tests = await Promise.all(RANKED_TESTS.map(async (seconds) => {
-    const bests = await bestRuns(seconds);
+  const compatriots = country ? rows.filter((row) => row.country === country) : null;
+  const tests = RANKED_TESTS.map((seconds) => {
+    const bests = bestRuns(rows, seconds);
     const mine = bests.find((entry) => entry.userId.equals(userId))?.wpm;
     if (mine === undefined) return { seconds, best: null, world: null, country: null, players: bests.length };
-    const countryBests = countryUserIds ? bests.filter((entry) => countryUserIds.has(String(entry.userId))).map((entry) => entry.wpm) : null;
+    const countryBests = compatriots && bestRuns(compatriots, seconds).map((entry) => entry.wpm);
     return {
       seconds,
       best: mine,
@@ -50,6 +49,6 @@ export async function rankingsFor(userId: mongoose.Types.ObjectId) {
       world: placeIn(bests.map((entry) => entry.wpm), mine),
       country: countryBests ? placeIn(countryBests, mine) : null,
     };
-  }));
+  });
   return { country, tests };
 }

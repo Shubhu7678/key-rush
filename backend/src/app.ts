@@ -1,9 +1,9 @@
 import 'dotenv/config';
 import cors from 'cors';
 import express from 'express';
-import mongoose from 'mongoose';
 
-import { byEmail, memoryLimit, rateLimit } from './middleware/rateLimit.js';
+import { connectDatabase } from './lib/db.js';
+import { byEmail, byPerson, memoryLimit, rateLimit } from './middleware/rateLimit.js';
 
 import authRoutes from './routes/auth.js';
 import raceRoutes from './routes/races.js';
@@ -38,15 +38,19 @@ app.use((_request, response, next) => {
 // A short secret can be guessed from any one token, and then anyone can sign in as anyone.
 if ((process.env.JWT_SECRET?.length ?? 0) < 32) console.warn('SECURITY: JWT_SECRET is shorter than 32 characters. Replace it with a long random value.');
 
-app.use(cors({ origin: '*' }));
+// Browsers hide this header from the page unless it is named here, and the app waits as long as it says.
+app.use(cors({ origin: '*', exposedHeaders: ['Retry-After'] }));
+// Stops a flood from one address before its body is read or the database is touched. Room for a class of about 100.
+// Races and rooms have their own ceilings below, because each racer calls them several times a second.
+const flood = memoryLimit(3000, 1);
+const isRace = (path: string) => /^\/(races|rooms)(\/|$)/i.test(path);
+app.use('/api', (request, response, next) => (isRace(request.path) ? next() : flood(request, response, next)));
 // A batch of guest runs is bigger than any other request; this has to come before the general parser.
 app.use('/api/sessions/import', express.json({ limit: '256kb' }));
 app.use(express.json({ limit: '32kb' }));
 app.use('/api/presence/leave', express.json({ type: 'text/plain', limit: '1kb' }));
 
 // MongoDB connection
-let connectionPromise: Promise<typeof mongoose> | null = null;
-
 app.use('/api', async (_request, response, next) => {
   try {
     const mongoUri = process.env.MONGODB_URI;
@@ -55,14 +59,10 @@ app.use('/api', async (_request, response, next) => {
       throw new Error('MONGODB_URI is missing');
     }
 
-    if (mongoose.connection.readyState !== 1) {
-      connectionPromise ??= mongoose.connect(mongoUri);
-      await connectionPromise;
-    }
+    await connectDatabase(mongoUri);
 
     next();
   } catch (error) {
-    connectionPromise = null;
     console.error('MongoDB connection failed:', error);
 
     response.status(503).json({
@@ -75,40 +75,41 @@ app.get('/api/health', (_request, response) =>
   response.json({ status: 'ok' })
 );
 
-// Every route has this overall ceiling per visitor, set high because a school or office shares one address.
+// Every route has this overall ceiling: per account when signed in, per address for guests, who may share one.
 // Races are capped separately: they are called several times a second by each racer.
-const overall = rateLimit('all', 1500, 5);
-app.use('/api', (request, response, next) => (/^\/(races|rooms|health)(\/|$)/i.test(request.path) ? next() : overall(request, response, next)));
+// Kept in memory, so an ordinary request costs no extra database write.
+const overall = memoryLimit(1500, 5, byPerson);
+app.use('/api', (request, response, next) => (isRace(request.path) ? next() : overall(request, response, next)));
 // The limit leaves room for a whole class racing from one address.
 app.use('/api/races', memoryLimit(6000, 1));
 app.use('/api/rooms', memoryLimit(1500, 1));
-app.post(['/api/rooms', '/api/rooms/:code/join'], rateLimit('rooms', 100, 10));
+app.post(['/api/rooms', '/api/rooms/:code/join'], rateLimit('rooms', 100, 10, byPerson));
 
 // Tighter limits where a request is costly or worth guessing at.
 app.post('/api/auth/login', rateLimit('login', 10, 15), rateLimit('login-email', 20, 60, byEmail));
 app.post('/api/auth/forgot', rateLimit('forgot', 10, 15), rateLimit('forgot-email', 3, 60, byEmail));
 app.post('/api/auth/reset', rateLimit('reset', 10, 15));
 app.post('/api/auth/google', rateLimit('google', 20, 15));
-app.patch('/api/auth/me', rateLimit('profile', 40, 10));
-app.post('/api/sessions/import', rateLimit('import', 40, 60));
-app.get('/api/public/*', rateLimit('public', 120, 5));
-app.post('/api/races/join', rateLimit('race-join', 30, 5));
+app.patch('/api/auth/me', rateLimit('profile', 40, 10, byPerson));
+app.post('/api/sessions/import', rateLimit('import', 40, 60, byPerson));
+app.get('/api/public/*', rateLimit('public', 120, 5, byPerson));
+app.post('/api/races/join', rateLimit('race-join', 30, 5, byPerson));
 app.post('/api/auth/signup', rateLimit('signup', 10, 60), rateLimit('signup-email', 5, 60, byEmail));
 app.post('/api/auth/signup/verify', rateLimit('signup-verify', 30, 15));
 app.post('/api/auth/signup/resend', rateLimit('signup-resend', 10, 60));
-app.post('/api/sessions', rateLimit('sessions', 120, 10));
-app.post(['/api/challenges', '/api/challenges/:code/result'], rateLimit('challenges', 60, 10));
+app.post('/api/sessions', rateLimit('sessions', 120, 10, byPerson));
+app.post(['/api/challenges', '/api/challenges/:code/result'], rateLimit('challenges', 60, 10, byPerson));
 app.post('/api/guests/runs', rateLimit('guests', 60, 10));
 
-app.post('/api/presence', rateLimit('presence', 600, 5));
-app.get('/api/presence', rateLimit('presence-list', 300, 5));
-app.post('/api/invites', rateLimit('invites', 20, 5));
-app.use('/api/invites', memoryLimit(600, 5));
-app.get('/api/daily', rateLimit('daily', 300, 5));
+app.post('/api/presence', rateLimit('presence', 600, 5, byPerson));
+app.get('/api/presence', rateLimit('presence-list', 300, 5, byPerson));
+app.post('/api/invites', rateLimit('invites', 20, 5, byPerson));
+app.use('/api/invites', memoryLimit(600, 5, byPerson));
+app.get('/api/daily', rateLimit('daily', 300, 5, byPerson));
 app.use('/api/reminders', memoryLimit(30, 5));
-app.post('/api/friends', rateLimit('friends', 30, 10));
-app.post('/api/certificates', rateLimit('certificates', 30, 10));
-app.delete('/api/auth/me', rateLimit('delete', 10, 15));
+app.post('/api/friends', rateLimit('friends', 30, 10, byPerson));
+app.post('/api/certificates', rateLimit('certificates', 30, 10, byPerson));
+app.delete('/api/auth/me', rateLimit('delete', 10, 15, byPerson));
 
 app.use('/api/auth', authRoutes);
 app.use('/api/races', raceRoutes);

@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { dailyPassage, dayKey } from '../lib/daily.js';
 import { optionalAuth, type AuthRequest } from '../middleware/authenticate.js';
 import { User } from '../models/User.js';
-import { allTotals } from '../lib/totalsStore.js';
+import { rankRows, totalsFor } from '../lib/totalsStore.js';
 
 const router = Router();
 const SHOWN = 20;
@@ -11,10 +11,10 @@ router.get('/', optionalAuth, async (request: AuthRequest, response) => {
   const now = new Date();
   const date = dayKey(now);
   // Each player's best attempt today.
-  const everyone = await allTotals();
+  const [everyone, mine] = await Promise.all([rankRows(request.userId), request.userId ? totalsFor(request.userId) : null]);
   const bests = everyone
-    .flatMap(({ userId, data }) => {
-      const best = data.days.find((day) => day.date === date)?.daily;
+    .flatMap(({ userId, days }) => {
+      const best = days.find((day) => day.date === date)?.daily;
       return best ? [{ _id: userId, ...best }] : [];
     })
     .sort((left, right) => right.wpm - left.wpm || right.accuracy - left.accuracy || left.at.getTime() - right.at.getTime());
@@ -23,7 +23,7 @@ router.get('/', optionalAuth, async (request: AuthRequest, response) => {
   const byId = new Map(users.map((user) => [String(user._id), user]));
   const myIndex = request.userId ? bests.findIndex((row) => String(row._id) === request.userId) : -1;
 
-  const myDays = everyone.find((entry) => String(entry.userId) === request.userId)?.data.days ?? [];
+  const myDays = mine?.days ?? [];
   const played = new Map(myDays.flatMap((day) => (day.daily ? [[day.date, day.daily.wpm] as const] : [])));
   let streak = 0;
   if (request.userId) {

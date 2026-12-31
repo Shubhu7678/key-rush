@@ -1,7 +1,9 @@
 import mongoose from 'mongoose';
 import { PracticeSession } from '../models/PracticeSession.js';
 import { Setting, Totals } from '../models/Totals.js';
-import { addRun, emptyTotals, totalsFrom, type Run, type TotalsData } from './totals.js';
+import { User } from '../models/User.js';
+import { addRun, dayOf, emptyTotals, RANKED_TESTS, totalsFrom, type Best, type Day, type Run, type TotalsData } from './totals.js';
+import { shared } from './shared.js';
 import { startTypingDays } from './typingTime.js';
 
 export const KEPT_RUNS = 10;
@@ -37,10 +39,66 @@ export async function ensureAllTotals() {
   for (const userId of players) if (!have.has(String(userId))) await totalsFor(userId as mongoose.Types.ObjectId);
 }
 
-export async function allTotals() {
-  await ensureAllTotals();
-  return await Totals.find().select('userId data').lean() as unknown as Array<{ userId: mongoose.Types.ObjectId; data: TotalsData }>;
+// Saving a run makes the totals, so this only finds players from before totals existed or after a failure.
+const complete = shared(5 * 60_000, ensureAllTotals);
+
+/** What the admin figures need from each player, up to 15 seconds old. */
+export type PlayerFigures = Pick<TotalsData, 'runs' | 'durationSeconds' | 'wpmSum' | 'bestWpm' | 'accuracySum' | 'lastAt' | 'kinds' | 'days'> & { race: { races: number } };
+const figures = shared(15_000, async () => {
+  await complete.get();
+  const fields = ['runs', 'durationSeconds', 'wpmSum', 'bestWpm', 'accuracySum', 'lastAt', 'kinds', 'days.date', 'days.runs', 'race.races'];
+  return await Totals.find().select(['userId', ...fields.map((field) => `data.${field}`)].join(' ')).lean() as unknown as Array<{ userId: mongoose.Types.ObjectId; data: PlayerFigures }>;
+});
+export const allFigures = () => figures.get();
+
+/** What the shared tables need from one player. */
+export interface RankRow { userId: mongoose.Types.ObjectId; country: string | null; records: Record<string, Best | undefined>; days: Day[] }
+const DAY = 86_400_000;
+/** The weekly table looks back 7 days, which can touch 8 calendar days. */
+const recentFrom = () => dayOf(new Date(Date.now() - 8 * DAY));
+
+const ranks = shared(15_000, async () => {
+  await complete.get();
+  const record = (seconds: number) => {
+    const from = `$data.records.time:${seconds}`;
+    return { wpm: `${from}.bestWpm`, accuracy: `${from}.bestAccuracy`, at: `${from}.bestAt` };
+  };
+  const [rows, users] = await Promise.all([
+    Totals.aggregate<{ userId: mongoose.Types.ObjectId; records: Record<string, Partial<Best>>; days: Day[] }>([{ $project: {
+      _id: 0,
+      userId: 1,
+      records: Object.fromEntries(RANKED_TESTS.map((seconds) => [`t${seconds}`, record(seconds)])),
+      days: { $filter: { input: '$data.days', as: 'day', cond: { $gte: ['$$day.date', recentFrom()] } } },
+    } }]),
+    User.find({ country: { $type: 'string' } }).select('country').lean(),
+  ]);
+  const countries = new Map(users.map((user) => [String(user._id), user.country ?? null]));
+  return rows.map((row): RankRow => ({
+    userId: row.userId,
+    country: countries.get(String(row.userId)) ?? null,
+    records: Object.fromEntries(RANKED_TESTS.map((seconds) => {
+      const best = row.records[`t${seconds}`];
+      return [seconds, best?.at ? best as Best : undefined];
+    })),
+    days: row.days ?? [],
+  }));
+});
+
+/** Every player's rank row, up to 15 seconds old, apart from `fresh`: that player's own is read now, so a new result shows at once. */
+export async function rankRows(fresh?: Id): Promise<RankRow[]> {
+  if (!fresh) return ranks.get();
+  const [rows, data, user] = await Promise.all([ranks.get(), totalsFor(fresh), User.findById(fresh).select('country').lean()]);
+  const others = rows.filter((row) => String(row.userId) !== String(fresh));
+  if (!user || !data.counted.length) return others;
+  const records = Object.fromEntries(RANKED_TESTS.map((seconds) => {
+    const best = data.records[`time:${seconds}`];
+    return [seconds, best && { wpm: best.bestWpm, accuracy: best.bestAccuracy, at: best.bestAt }];
+  }));
+  return [...others, { userId: user._id as mongoose.Types.ObjectId, country: user.country ?? null, records, days: data.days }];
 }
+
+/** After an account is deleted, so it leaves the tables straight away. */
+export function forgetTables() { ranks.forget(); figures.forget(); }
 
 /**
  * Adds a just-saved run. Any other recent run that an earlier failure left out is picked up too,

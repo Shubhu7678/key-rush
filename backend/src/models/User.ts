@@ -25,5 +25,8 @@ const userSchema = new mongoose.Schema(
   { timestamps: true },
 );
 
+// Newest accounts first, and sign-ups per day, on the admin page.
+userSchema.index({ createdAt: -1 });
+
 export type UserDocument = InferSchemaType<typeof userSchema>;
 export const User = mongoose.model('User', userSchema);

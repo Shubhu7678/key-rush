@@ -4,7 +4,7 @@ import { optionalAuth, type AuthRequest } from '../middleware/authenticate.js';
 import { bestRuns, rankingsFor, RANKED_TESTS } from '../lib/leaderboard.js';
 import { User } from '../models/User.js';
 import { average, modeRecords } from '../lib/totals.js';
-import { totalsFor } from '../lib/totalsStore.js';
+import { rankRows, totalsFor } from '../lib/totalsStore.js';
 
 const router = Router();
 
@@ -45,11 +45,8 @@ router.get('/leaderboard', optionalAuth, async (request: AuthRequest, response) 
   const period = request.query.period === 'week' ? 'week' : 'all';
   const since = period === 'week' ? new Date(Date.now() - 7 * 86400000) : undefined;
 
-  let runs = await bestRuns(seconds, since);
-  if (country) {
-    const ids = new Set((await User.find({ country }).select('_id').lean()).map((user) => String(user._id)));
-    runs = runs.filter((run) => ids.has(String(run.userId)));
-  }
+  const players = await rankRows(request.userId);
+  const runs = bestRuns(country ? players.filter((player) => player.country === country) : players, seconds, since);
   const top = runs.slice(0, PAGE_SIZE);
   const users = await User.find({ _id: { $in: top.map((run) => run.userId) } }).select('name username country').lean();
   const byId = new Map(users.map((user) => [String(user._id), user]));

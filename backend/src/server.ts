@@ -1,6 +1,6 @@
 import 'dotenv/config';
-import mongoose from 'mongoose';
 import { app } from './app.js';
+import { connectDatabase } from './lib/db.js';
 
 const port = Number(process.env.PORT ?? 4000);
 const mongoUri = process.env.MONGODB_URI;
@@ -13,7 +13,7 @@ if (!process.env.JWT_SECRET) {
 }
 
 try {
-  await mongoose.connect(mongoUri);
+  await connectDatabase(mongoUri);
   app.listen(port, () => console.log(`KeyRush API listening on http://localhost:${port}`));
 } catch (error) {
   console.error('Could not connect to MongoDB:', error);

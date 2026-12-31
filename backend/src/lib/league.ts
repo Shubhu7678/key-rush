@@ -1,5 +1,6 @@
 import mongoose from 'mongoose';
 import { LeagueMember } from '../models/LeagueMember.js';
+import { Totals } from '../models/Totals.js';
 import { totalsFor } from './totalsStore.js';
 
 export const TIERS = ['Bronze', 'Silver', 'Gold', 'Sapphire', 'Diamond'];
@@ -25,11 +26,22 @@ export function zones(size: number, tier: number) {
 /** XP each of these players earned during the week that starts on `week`. */
 export async function weeklyXp(userIds: mongoose.Types.ObjectId[], week: string) {
   const end = new Date(Date.parse(`${week}T00:00:00.000Z`) + WEEK).toISOString().slice(0, 10);
-  const rows = await Promise.all(userIds.map(async (userId) => {
+  // One question for the whole group, and MongoDB does the adding up.
+  const rows = await Totals.aggregate<{ userId: mongoose.Types.ObjectId; xp: number }>([
+    { $match: { userId: { $in: userIds } } },
+    { $project: { _id: 0, userId: 1, xp: { $sum: { $map: {
+      input: { $filter: { input: '$data.days', as: 'day', cond: { $and: [{ $gte: ['$$day.date', week] }, { $lt: ['$$day.date', end] }] } } },
+      as: 'day',
+      in: '$$day.xp',
+    } } } } },
+  ]);
+  const xp = new Map(rows.map((row) => [String(row.userId), row.xp]));
+  // Only players from before totals existed, whose totals are made here.
+  await Promise.all(userIds.filter((userId) => !xp.has(String(userId))).map(async (userId) => {
     const { days } = await totalsFor(userId);
-    return [String(userId), days.filter((day) => day.date >= week && day.date < end).reduce((sum, day) => sum + day.xp, 0)] as const;
+    xp.set(String(userId), days.filter((day) => day.date >= week && day.date < end).reduce((sum, day) => sum + day.xp, 0));
   }));
-  return new Map(rows);
+  return xp;
 }
 
 /** A group's members, best first. Ties go to whoever joined first. */

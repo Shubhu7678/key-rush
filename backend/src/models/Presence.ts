@@ -19,4 +19,7 @@ const presenceSchema = new mongoose.Schema({
   path: { type: String, maxlength: 80 },
 }, { versionKey: false });
 
+// Which tabs a friend or an invited player has open. Guests have no user id and are left out.
+presenceSchema.index({ userId: 1 }, { partialFilterExpression: { userId: { $exists: true } } });
+
 export const Presence = mongoose.model('Presence', presenceSchema);

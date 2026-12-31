@@ -5,7 +5,8 @@ import { Challenge } from '../models/Challenge.js';
 import { ActivityLog } from '../models/ActivityLog.js';
 import { Presence } from '../models/Presence.js';
 import { KEPT_LOGS, ONLINE_WINDOW_MS } from '../lib/activity.js';
-import { allTotals } from '../lib/totalsStore.js';
+import { shared } from '../lib/shared.js';
+import { allFigures } from '../lib/totalsStore.js';
 import { GuestSession } from '../models/GuestSession.js';
 import { User } from '../models/User.js';
 
@@ -17,11 +18,17 @@ const DAYS = 30;
 const dayKey = (date: Date) => date.toISOString().slice(0, 10);
 const byDay = { $dateToString: { format: '%Y-%m-%d', date: '$createdAt', timezone: 'UTC' } };
 
+/** These add up every guest game and every challenge, so an open dashboard asks for them once a minute at most. */
+const lifetime = shared(60_000, () => Promise.all([
+  Challenge.aggregate([{ $group: { _id: null, created: { $sum: 1 }, plays: { $sum: '$plays' }, beaten: { $sum: '$beaten' } } }]),
+  GuestSession.aggregate([{ $group: { _id: '$clientId', runs: { $sum: 1 }, wpm: { $sum: '$wpm' } } }, { $group: { _id: null, players: { $sum: 1 }, runs: { $sum: '$runs' }, wpm: { $sum: '$wpm' } } }]),
+]));
+
 router.get('/overview', async (_request, response) => {
   const now = Date.now();
   const today = new Date(`${dayKey(new Date(now))}T00:00:00.000Z`);
   const ago = (days: number) => new Date(today.getTime() - (days - 1) * DAY);
-  const [totalUsers, newToday, newWeek, newMonth, signups, countries, providers, challengeTotals, recentUsers, players] = await Promise.all([
+  const [totalUsers, newToday, newWeek, newMonth, signups, countries, providers, [challengeTotals, guestTotals], recentUsers, players] = await Promise.all([
     User.countDocuments(),
     User.countDocuments({ createdAt: { $gte: today } }),
     User.countDocuments({ createdAt: { $gte: ago(7) } }),
@@ -29,9 +36,9 @@ router.get('/overview', async (_request, response) => {
     User.aggregate([{ $match: { createdAt: { $gte: ago(DAYS) } } }, { $group: { _id: byDay, count: { $sum: 1 } } }]),
     User.aggregate([{ $group: { _id: '$country', count: { $sum: 1 } } }, { $sort: { count: -1 } }]),
     User.aggregate([{ $group: { _id: { $cond: [{ $ifNull: ['$googleId', false] }, 'Google', 'Email'] }, count: { $sum: 1 } } }]),
-    Challenge.aggregate([{ $group: { _id: null, created: { $sum: 1 }, plays: { $sum: '$plays' }, beaten: { $sum: '$beaten' } } }]),
+    lifetime.get(),
     User.find().sort({ createdAt: -1 }).limit(20).select('name email username country googleId createdAt').lean(),
-    allTotals(),
+    allFigures(),
   ]);
 
   // Run figures come from the running totals, because old runs are not kept.
@@ -70,8 +77,7 @@ router.get('/overview', async (_request, response) => {
     Presence.countDocuments({ lastSeen: { $gte: onlineSince }, userId: { $exists: true } }),
     ActivityLog.find().sort({ createdAt: -1, _id: -1 }).limit(KEPT_LOGS).select('type message who wpm userId createdAt').lean(),
   ]);
-  const [guestTotals, guestsToday, guestRecent] = await Promise.all([
-    GuestSession.aggregate([{ $group: { _id: '$clientId', runs: { $sum: 1 }, wpm: { $sum: '$wpm' } } }, { $group: { _id: null, players: { $sum: 1 }, runs: { $sum: '$runs' }, wpm: { $sum: '$wpm' } } }]),
+  const [guestsToday, guestRecent] = await Promise.all([
     GuestSession.countDocuments({ createdAt: { $gte: today } }),
     GuestSession.find().sort({ createdAt: -1 }).limit(50).lean(),
   ]);

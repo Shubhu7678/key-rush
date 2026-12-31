@@ -2,7 +2,7 @@ import mongoose from 'mongoose';
 
 const practiceSessionSchema = new mongoose.Schema(
   {
-    userId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true, index: true },
+    userId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
     lessonId: { type: String, required: true },
     sentence: { type: String, maxlength: 5000, default: '' },
     mode: { type: String, enum: ['lesson', 'time', 'words', 'quote', 'race', 'daily', 'exam', 'own'], default: 'lesson', required: true },
@@ -26,12 +26,15 @@ const practiceSessionSchema = new mongoose.Schema(
     // Exam practice only: fast enough, with few enough mistakes.
     passed: { type: Boolean },
     // Daily challenge only: the UTC day (YYYY-MM-DD) whose passage was typed.
-    dailyDate: { type: String, index: true },
+    dailyDate: { type: String },
     // The day it was where the player lives. Typing time and streaks go by it.
     localDate: { type: String },
     xpEarned: { type: Number, required: true, min: 0, default: 0 },
   },
   { timestamps: true },
 );
+
+// A player's newest runs, already in order.
+practiceSessionSchema.index({ userId: 1, createdAt: -1 });
 
 export const PracticeSession = mongoose.model('PracticeSession', practiceSessionSchema);

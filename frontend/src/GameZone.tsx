@@ -51,6 +51,8 @@ export default function GameZone({ playerName, token, country, raceStats, averag
   const savedRaceId = useRef('');
   const progressSent = useRef(0);
   const lastSentAt = useRef(0);
+  /** When an answer to your own typing last brought the race along. */
+  const heardAt = useRef(0);
   // Set for a race that belongs to a friends' room, to go back there afterwards.
   const [room, setRoom] = useState('');
   const promptRef = useRef<HTMLDivElement>(null);
@@ -147,10 +149,17 @@ export default function GameZone({ playerName, token, country, raceStats, averag
   useEffect(() => {
     if (!race || race.status === 'finished') return;
     let cancelled = false;
+    let asking = false;
+    const every = isCrowded ? 1000 : 500;
     const poll = async () => {
+      // One question at a time, and none while the answers to your own typing already bring the whole race.
+      if (asking || Date.now() - heardAt.current < every) return;
+      asking = true;
+      const askedAt = Date.now();
       try {
         const result = await getRace(race.id);
-        if (!cancelled) {
+        // Something newer may have arrived meanwhile; this would move the cars backwards.
+        if (!cancelled && heardAt.current <= askedAt) {
           setRace(result.race);
           // A connection blip that has passed should not stay on screen.
           setError('');
@@ -158,8 +167,9 @@ export default function GameZone({ playerName, token, country, raceStats, averag
       } catch (reason) {
         if (!cancelled) setError(reason instanceof Error ? reason.message : 'Race connection lost.');
       }
+      asking = false;
     };
-    const interval = window.setInterval(poll, isCrowded ? 1000 : 500);
+    const interval = window.setInterval(poll, every);
     return () => {
       cancelled = true;
       window.clearInterval(interval);
@@ -180,6 +190,8 @@ export default function GameZone({ playerName, token, country, raceStats, averag
           // Answers can come back out of order; an older one would move the car backwards.
           if (sent < progressShown.current) return;
           progressShown.current = sent;
+          heardAt.current = Date.now();
+          setError('');
           setRace(updated);
         })
         // The next keystroke or the 500 ms poll catches up, and the poll reports a lost race.
@@ -241,10 +253,13 @@ export default function GameZone({ playerName, token, country, raceStats, averag
   useEffect(() => {
     if (!inRoom) return;
     let stopped = false;
+    let asking = false;
     const look = async () => {
       const seat = readSeat(room);
-      if (!seat) return;
+      if (!seat || asking) return;
+      asking = true;
       const next = (await lookAtRoom(room, seat.key).catch(() => null))?.room.race;
+      asking = false;
       if (stopped || !next || next.id === seat.raced) return;
       keepSeat(room, { ...seat, raced: next.id });
       navigate('/game-zone', { state: { invited: { race: next, playerId: seat.id }, room } });
