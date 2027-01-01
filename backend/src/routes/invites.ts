@@ -1,5 +1,4 @@
 import { randomUUID } from 'node:crypto';
-import { Router } from 'express';
 import type { NextFunction, Response } from 'express';
 import mongoose from 'mongoose';
 import { AWAY_AFTER_MS, ONLINE_WINDOW_MS } from '../lib/activity.js';
@@ -11,6 +10,7 @@ import { RaceModel, type RaceData } from '../models/Race.js';
 import { Totals } from '../models/Totals.js';
 import { User } from '../models/User.js';
 import { createDuel, serializeRace } from './races.js';
+import { Router } from '../lib/router.js';
 
 const router = Router();
 router.use(authenticate);
@@ -115,7 +115,7 @@ router.get('/incoming', route(async (request, response) => {
 /** The sender waiting for an answer. Asking also shows that they are still there. */
 router.get('/:id', route(async (request, response) => {
   const now = Date.now();
-  const invite = await RaceInvite.findOneAndUpdate({ _id: request.params.id, from: request.userId }, { $set: { seenAt: now } }, { new: true }).lean<InviteData>();
+  const invite = await RaceInvite.findOneAndUpdate({ _id: request.params.id, from: request.userId }, { $set: { seenAt: now } }, { returnDocument: 'after' }).lean<InviteData>();
   if (!invite) return response.status(404).json({ message: 'Invite not found.' });
   return response.json({ invite: await forSender(invite, now) });
 }));

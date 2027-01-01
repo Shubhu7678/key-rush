@@ -1,8 +1,8 @@
-import { Router } from 'express';
 import { z } from 'zod';
 import { logActivity } from '../lib/activity.js';
 import { GuestSession } from '../models/GuestSession.js';
 import { describeVisitor } from '../lib/visitor.js';
+import { Router } from '../lib/router.js';
 
 const router = Router();
 /** No real run is shorter than this, so anything faster from one browser is a repeat or a script. */

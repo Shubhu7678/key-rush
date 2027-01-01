@@ -2,7 +2,7 @@ import { useState, type CSSProperties, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { useEffect } from 'react';
 import { ArrowRight, Check, ChevronDown, Copy, Crown, Pencil, Gauge, Globe2, TrendingDown, TrendingUp, type LucideIcon } from 'lucide-react';
-import { getRankings, type Account, type RankPlace, type SavedSession, type TestRanking, type UserStats } from './api';
+import { getRankings, knownRankings, type Account, type RankPlace, type SavedSession, type TestRanking, type UserStats } from './api';
 import { countries, countryFlag, countryName } from './countries';
 import type { ModeRecord } from './keyStats';
 import { AchievementGlyph } from './AchievementIcons';
@@ -194,11 +194,12 @@ export function RankCards({ tests: all, country, onTry }: { tests: TestRanking[]
 }
 
 export function Rankings({ token, country, refreshKey, onTry }: { token: string; country: string | null; refreshKey: number; onTry: TryTest }) {
-  const [tests, setTests] = useState<TestRanking[] | null>(null);
+  const [tests, setTests] = useState(() => knownRankings(token));
   useEffect(() => {
     let cancelled = false;
-    getRankings(token).then((result) => { if (!cancelled) setTests(result.tests); }).catch(() => { if (!cancelled) setTests([]); });
-    return () => { cancelled = true; };
+    const stop = new AbortController();
+    getRankings(token, stop.signal).then((result) => { if (!cancelled) setTests(result.tests); }).catch(() => { if (!cancelled) setTests([]); });
+    return () => { cancelled = true; stop.abort(); };
   }, [token, country, refreshKey]);
   return (
     <section className="pg-card pg-ranks" aria-labelledby="pg-ranks-title">
@@ -212,18 +213,21 @@ export function Rankings({ token, country, refreshKey, onTry }: { token: string;
 }
 
 function BestCell({ record, unit }: { record: ModeRecord; unit: string }) {
+  const average = record.bestAccuracy === null;
+  const accuracy = `${Math.round(record.bestAccuracy ?? record.averageAccuracy)}%`;
   return (
     <div className="pg-best" tabIndex={0}>
       <span>{record.target} {unit}</span>
       <strong>{Math.round(record.bestWpm)}</strong>
-      <small>{record.bestAccuracy !== null ? `${Math.round(record.bestAccuracy)}%` : `${Math.round(record.averageAccuracy)}% avg`}</small>
+      <small>{accuracy}{average && ' avg'}</small>
+      {/* The whole run at a glance. Older bests were saved without raw speed and consistency. */}
       <div className="pg-best-detail" aria-hidden="true">
-        <span>{record.target} {unit}</span>
-        <b>{Math.round(record.bestWpm)} wpm</b>
-        <b>{record.bestAccuracy !== null ? Math.round(record.bestAccuracy) : Math.round(record.averageAccuracy)}% acc</b>
-        <b>{record.averageWpm.toFixed(2)} avg</b>
-        <b>{record.runs} {record.runs === 1 ? 'run' : 'runs'}</b>
-        {record.bestAt && <span>{new Date(record.bestAt).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })}</span>}
+        <small>{record.target} {unit}</small>
+        <span>{Math.round(record.bestWpm)} wpm</span>
+        {record.bestRaw !== undefined && <span>{Math.round(record.bestRaw)} raw</span>}
+        <span>{accuracy} {average ? 'avg acc' : 'acc'}</span>
+        {record.bestConsistency !== undefined && <span>{Math.round(record.bestConsistency)}% con</span>}
+        {record.bestAt && <small>{new Date(record.bestAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}</small>}
       </div>
     </div>
   );

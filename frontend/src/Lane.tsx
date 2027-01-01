@@ -10,9 +10,9 @@ const shortDate = (at: string) => new Date(at).toLocaleDateString(undefined, { d
 const initial = (name: string) => name.trim().charAt(0).toUpperCase();
 
 /** One lane: the bar is as long as the speed, measured against the fastest on the board. */
-export default function Lane({ row, top, order, showFlag }: { row: LaneRow; top: number; order: number; showFlag: boolean }) {
+export default function Lane({ row, top, order, of, showFlag }: { row: LaneRow; top: number; order: number; /** How many there are, when not all are drawn. */ of?: number; showFlag: boolean }) {
   return (
-    <li className={row.isYou ? 'lbt-mine' : ''} style={{ '--share': Math.min(1, row.wpm / top), '--order': Math.min(order, 12) } as CSSProperties}>
+    <li data-row aria-posinset={of && row.rank} aria-setsize={of} className={row.isYou ? 'lbt-mine' : ''} style={{ '--share': Math.min(1, row.wpm / top), '--order': Math.min(order, 12) } as CSSProperties}>
       <span className="lbt-rank">{row.rank}</span>
       <span className="lbt-who">
         <span className="lbt-face" aria-hidden="true">{initial(row.name)}</span>

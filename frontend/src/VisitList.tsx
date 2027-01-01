@@ -10,6 +10,8 @@ const FILTERS: Array<{ label: string; empty: string; show: (kind: EventKind) => 
   { label: 'Sign-ins', empty: 'No sign-ins lately.', show: (kind) => kind === 'login' || kind === 'signup' },
 ];
 const MAX_BARS = 10;
+/** Visits drawn at first, and how many "Show more" adds. */
+const AT_ONCE = 30;
 const clock = (value: string) => new Date(value).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
 
 const Face = ({ visit, me }: { visit: Visit; me: string }) => <span className={`av-face ${visit.person === me ? 'av-face-me' : ''}`} aria-hidden="true">{visit.who[0].toUpperCase()}</span>;
@@ -18,6 +20,7 @@ const Face = ({ visit, me }: { visit: Visit; me: string }) => <span className={`
 export default function VisitList({ logs, me }: { logs: Log[]; me: string }) {
   const [filter, setFilter] = useState(0);
   const [open, setOpen] = useState<string | null>(null);
+  const [drawn, setDrawn] = useState(AT_ONCE);
   const visits = useMemo(() => groupVisits(logs, FILTERS[filter].show), [logs, filter]);
   const fastest = Math.max(1, ...visits.map((visit) => visit.best));
   return (
@@ -25,12 +28,12 @@ export default function VisitList({ logs, me }: { logs: Log[]; me: string }) {
       <div className="pg-card-head">
         <h2>Latest activity</h2>
         <div className="ad-tabs" role="group" aria-label="Show">
-          {FILTERS.map(({ label }, index) => <button type="button" key={label} aria-pressed={filter === index} onClick={() => setFilter(index)}>{label}</button>)}
+          {FILTERS.map(({ label }, index) => <button type="button" key={label} aria-pressed={filter === index} onClick={() => { setFilter(index); setDrawn(AT_ONCE); }}>{label}</button>)}
         </div>
       </div>
       {visits.length === 0 ? <p className="pg-muted">{FILTERS[filter].empty}</p> : (
         <ol className="av-list">
-          {visits.map((visit) => {
+          {visits.slice(0, drawn).map((visit) => {
             const isOpen = open === visit.id;
             const more = visit.events.length > 1;
             const shown = visit.speeds.slice(-MAX_BARS);
@@ -60,6 +63,7 @@ export default function VisitList({ logs, me }: { logs: Log[]; me: string }) {
           })}
         </ol>
       )}
+      {visits.length > drawn && <button type="button" className="secondary-button compact-button av-more" onClick={() => setDrawn(drawn + AT_ONCE)}>Show {Math.min(AT_ONCE, visits.length - drawn)} more</button>}
       <p className="av-foot">The last 200 events are kept.</p>
     </section>
   );

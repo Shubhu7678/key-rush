@@ -1,5 +1,4 @@
 import { createHash, createHmac, randomBytes, randomInt, timingSafeEqual } from 'node:crypto';
-import { Router } from 'express';
 import bcrypt from 'bcryptjs';
 import { OAuth2Client } from 'google-auth-library';
 import jwt from 'jsonwebtoken';
@@ -8,13 +7,16 @@ import { authenticate, type AuthRequest } from '../middleware/authenticate.js';
 import { PasswordReset } from '../models/PasswordReset.js';
 import { PendingSignup } from '../models/PendingSignup.js';
 import { User } from '../models/User.js';
-import { canSendMail, sendResetEmail, sendSignupCode } from '../lib/mail.js';
+import { canSendMail, mailIsDown, sendResetEmail, sendSignupCode } from '../lib/mail.js';
 import { deleteAccount } from '../lib/deleteAccount.js';
 import { canRemind, REMINDER_HOUR_UTC } from '../lib/reminders.js';
 import { isAdmin } from '../lib/admin.js';
 import { logActivity } from '../lib/activity.js';
 import { GOAL_MINUTES } from '../lib/typingTime.js';
 import { ensureUsername, isAllowedUsername } from '../lib/username.js';
+import { reportError } from '../lib/errors.js';
+import { Resting, steady } from '../lib/steady.js';
+import { Router } from '../lib/router.js';
 
 const router = Router();
 const signupSchema = z.object({
@@ -36,6 +38,7 @@ const signupIdSchema = z.string().regex(/^[\w-]{43}$/);
 const verifySchema = z.object({ signupId: signupIdSchema, code: z.string().trim().regex(/^\d{6}$/) });
 const resendSchema = z.object({ signupId: signupIdSchema });
 const CODE_MINUTES = 10;
+const MAIL_DOWN = 'We can’t send emails right now. Try again in a few minutes, or continue with Google.';
 const CODE_TRIES = 5;
 const CODE_SENDS = 4;
 const RESEND_SECONDS = 30;
@@ -45,6 +48,9 @@ const hashCode = (signupId: string, code: string) => createHmac('sha256', proces
 const codeExpiry = () => new Date(Date.now() + CODE_MINUTES * 60_000);
 const hashToken = (token: string) => createHash('sha256').update(token).digest('hex');
 const googleClient = new OAuth2Client();
+const google = steady('Google sign-in');
+/** Google's keys could not be fetched. That says nothing about the person signing in. */
+const googleIsDown = (error: unknown) => error instanceof Resting || (error instanceof Error && error.message.startsWith('Failed to retrieve verification certificates'));
 const profileSchema = z.object({
   name: z.string().trim().min(2).max(60).optional(),
   country: z.string().trim().regex(/^[A-Za-z]{2}$/).optional(),
@@ -86,9 +92,9 @@ router.post('/signup', async (request, response) => {
       try {
         await sendSignupCode(email, code, CODE_MINUTES);
       } catch (error) {
-        console.error('Sign-up code failed:', error);
+        void reportError('Sign-up code failed', error);
         await PendingSignup.deleteOne({ _id: signupId });
-        return response.status(502).json({ message: 'We could not send a code to that email. Check the address and try again.' });
+        return response.status(502).json({ message: mailIsDown(error) ? MAIL_DOWN : 'We could not send a code to that email. Check the address and try again.' });
       }
       return response.status(202).json({ signupId });
     }
@@ -100,7 +106,7 @@ router.post('/signup', async (request, response) => {
     });
   } catch (error) {
     if ((error as { code?: number }).code === 11000) return response.status(409).json({ message: 'An account already exists for this email.' });
-    console.error('Signup failed:', error);
+    void reportError('Signup failed', error);
     return response.status(500).json({ message: 'Could not create your account. Please try again.' });
   }
 });
@@ -114,7 +120,7 @@ router.post('/signup/verify', async (request, response) => {
     const pending = await PendingSignup.findOneAndUpdate(
       { _id: signupId, expiresAt: { $gt: new Date() }, tries: { $lt: CODE_TRIES } },
       { $inc: { tries: 1 } },
-      { new: true },
+      { returnDocument: 'after' },
     ).lean();
     if (!pending) return response.status(400).json({ message: 'This code no longer works. Send a new one.' });
     if (!timingSafeEqual(Buffer.from(pending.codeHash), Buffer.from(hashCode(signupId, code)))) {
@@ -126,7 +132,7 @@ router.post('/signup/verify', async (request, response) => {
     return response.status(201).json({ token: issueToken(user.id), user: await toAccount(user) });
   } catch (error) {
     if ((error as { code?: number }).code === 11000) return response.status(409).json({ message: 'An account already exists for this email. Sign in instead.' });
-    console.error('Sign-up check failed:', error);
+    void reportError('Sign-up check failed', error);
     return response.status(500).json({ message: 'Could not create your account. Please try again.' });
   }
 });
@@ -142,7 +148,7 @@ router.post('/signup/resend', async (request, response) => {
     const pending = await PendingSignup.findOneAndUpdate(
       { _id: signupId, expiresAt: { $gt: new Date(now) }, sends: { $lt: CODE_SENDS }, sentAt: { $lte: new Date(now - RESEND_SECONDS * 1000) } },
       { $set: { codeHash: hashCode(signupId, code), tries: 0, sentAt: new Date(now), expiresAt: codeExpiry() }, $inc: { sends: 1 } },
-      { new: true },
+      { returnDocument: 'after' },
     ).lean();
     if (!pending) {
       const waiting = await PendingSignup.exists({ _id: signupId, expiresAt: { $gt: new Date(now) }, sends: { $lt: CODE_SENDS } });
@@ -153,8 +159,8 @@ router.post('/signup/resend', async (request, response) => {
     await sendSignupCode(pending.email, code, CODE_MINUTES);
     return response.json({ sent: true });
   } catch (error) {
-    console.error('Sign-up code failed:', error);
-    return response.status(502).json({ message: 'We could not send a new code. Please try again.' });
+    void reportError('Sign-up code failed', error);
+    return response.status(502).json({ message: mailIsDown(error) ? MAIL_DOWN : 'We could not send a new code. Please try again.' });
   }
 });
 
@@ -172,7 +178,7 @@ router.post('/login', async (request, response) => {
       user: await toAccount(user),
     });
   } catch (error) {
-    console.error('Login failed:', error);
+    void reportError('Login failed', error);
     return response.status(500).json({ message: 'Could not sign you in. Please try again.' });
   }
 });
@@ -189,9 +195,14 @@ router.post('/google', async (request, response) => {
 
   let claims;
   try {
-    const ticket = await googleClient.verifyIdToken({ idToken: parsed.data.credential, audience: clientId });
+    const check = () => googleClient.verifyIdToken({ idToken: parsed.data.credential, audience: clientId });
+    const ticket = await google.run(() => check().catch((error) => { if (googleIsDown(error)) return check(); throw error; }), googleIsDown);
     claims = ticket.getPayload();
-  } catch {
+  } catch (error) {
+    if (googleIsDown(error)) {
+      void reportError('Google could not be reached', error);
+      return response.status(503).json({ message: 'Google is not answering right now. Please try again in a minute.' });
+    }
     return response.status(401).json({ message: 'Google sign-in could not be verified. Please try again.' });
   }
 
@@ -233,7 +244,7 @@ router.post('/google', async (request, response) => {
     if ((error as { code?: number }).code === 11000) {
       return response.status(409).json({ message: 'This Google account is already linked. Please sign in again.' });
     }
-    console.error('Google sign-in failed:', error);
+    void reportError('Google sign-in failed', error);
     return response.status(500).json({ message: 'Could not sign you in with Google. Please try again.' });
   }
 });
@@ -257,7 +268,7 @@ router.post('/forgot', async (request, response) => {
   if (!canSendMail()) return response.status(503).json({ message: 'Password reset is not available right now.' });
   // The answer and how long it takes are the same with or without an account, so this cannot be used to look people up.
   await Promise.all([
-    startReset(parsed.data.email.toLowerCase()).catch((error) => console.error('Reset email failed:', error)),
+    startReset(parsed.data.email.toLowerCase()).catch((error) => reportError('Reset email failed', error)),
     new Promise((done) => setTimeout(done, 2500)),
   ]);
   return response.json({ sent: true });
@@ -270,13 +281,13 @@ router.post('/reset', async (request, response) => {
     const passwordHash = await bcrypt.hash(parsed.data.password, 12);
     // Taken out as it is read, so a link can only ever be used once.
     const reset = await PasswordReset.findOneAndDelete({ _id: hashToken(parsed.data.token), expiresAt: { $gt: new Date() } });
-    const user = reset && await User.findByIdAndUpdate(reset.userId, { passwordHash, passwordChangedAt: new Date() }, { new: true });
+    const user = reset && await User.findByIdAndUpdate(reset.userId, { passwordHash, passwordChangedAt: new Date() }, { returnDocument: 'after' });
     if (!user) return response.status(400).json({ message: 'This link has expired or was already used. Ask for a new one.' });
     await PasswordReset.deleteMany({ userId: user._id });
     void logActivity('login', `${user.name} reset their password`, user._id, { who: user.name });
     return response.json({ token: issueToken(user.id), user: await toAccount(user) });
   } catch (error) {
-    console.error('Password reset failed:', error);
+    void reportError('Password reset failed', error);
     return response.status(500).json({ message: 'Could not change your password. Please try again.' });
   }
 });
@@ -307,7 +318,7 @@ router.patch('/me', authenticate, async (request: AuthRequest, response) => {
     request.userId,
     { ...(name ? { name } : {}), ...(country ? { country: country.toUpperCase() } : {}), ...(username ? { username } : {}), ...(dailyMinutes ? { dailyMinutes } : {}), ...(hideOnline === undefined ? {} : { hideOnline }),
       ...(streakReminder === undefined ? {} : { streakReminder, ...(timeZone ? { timeZone } : {}) }) },
-    { new: true },
+    { returnDocument: 'after' },
   ).select('name email username country createdAt hideOnline streakReminder');
   if (!user) return response.status(404).json({ message: 'Account not found.' });
   return response.json({ user: await toAccount(user, request.authProvider) });
@@ -328,7 +339,7 @@ router.delete('/me', authenticate, async (request: AuthRequest, response) => {
     void logActivity('login', 'Someone deleted their account');
     return response.json({ deleted: true });
   } catch (error) {
-    console.error('Deleting an account failed:', error);
+    void reportError('Deleting an account failed', error);
     return response.status(500).json({ message: 'Could not delete everything. Please try again.' });
   }
 });

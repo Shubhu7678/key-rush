@@ -1,11 +1,11 @@
 import { randomUUID } from 'node:crypto';
-import { Router } from 'express';
 import type { NextFunction, Response } from 'express';
 import { newCode } from '../lib/code.js';
 import { optionalAuth, type AuthRequest } from '../middleware/authenticate.js';
 import { RaceModel, type RaceData } from '../models/Race.js';
 import { Room, type RoomData, type RoomPlayer } from '../models/Room.js';
 import { createDuel, serializeRace } from './races.js';
+import { Router } from '../lib/router.js';
 
 const router = Router();
 export const ROOM_SIZE = 20;
@@ -57,7 +57,7 @@ router.post('/:code/join', optionalAuth, route(async (request, response) => {
   const room = await Room.findOneAndUpdate(
     { _id: code, [`players.${ROOM_SIZE - 1}`]: { $exists: false } },
     { $push: { players: player }, $set: { expiresAt: kept() } },
-    { new: true },
+    { returnDocument: 'after' },
   ).lean<RoomData>();
   if (!room) {
     return await Room.exists({ _id: code })
@@ -71,7 +71,7 @@ router.post('/:code/join', optionalAuth, route(async (request, response) => {
 router.post('/:code/look', route(async (request, response) => {
   const now = Date.now();
   const key = text(request.body?.key, 64);
-  const room = await Room.findOneAndUpdate({ _id: codeOf(request), 'players.key': key }, { $set: { 'players.$.seenAt': now } }, { new: true }).lean<RoomData>();
+  const room = await Room.findOneAndUpdate({ _id: codeOf(request), 'players.key': key }, { $set: { 'players.$.seenAt': now } }, { returnDocument: 'after' }).lean<RoomData>();
   if (!room) {
     return await Room.exists({ _id: codeOf(request) })
       ? response.status(410).json({ message: 'You left this room.' })
@@ -91,7 +91,7 @@ router.post('/:code/start', route(async (request, response) => {
   if ((await view(room, me, now)).underWay) return response.status(409).json({ message: 'A race is still going on. Wait for it to end.' });
   const { race } = await createDuel(present.map(({ id, name, userId }) => ({ seat: id, name, userId })), now);
   // Pressed twice, only the first race is the room's.
-  const taken = await Room.findOneAndUpdate(room.raceId ? { _id: room._id, raceId: room.raceId } : { _id: room._id, raceId: { $exists: false } }, { $set: { raceId: race._id, expiresAt: kept() } }, { new: true }).lean<RoomData>();
+  const taken = await Room.findOneAndUpdate(room.raceId ? { _id: room._id, raceId: room.raceId } : { _id: room._id, raceId: { $exists: false } }, { $set: { raceId: race._id, expiresAt: kept() } }, { returnDocument: 'after' }).lean<RoomData>();
   if (!taken) await RaceModel.deleteOne({ _id: race._id });
   const latest = taken ?? await Room.findById(room._id).lean<RoomData>();
   return response.json({ room: await view(latest ?? room, me, now) });

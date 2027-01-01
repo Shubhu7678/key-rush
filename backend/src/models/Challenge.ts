@@ -13,10 +13,14 @@ const challengeSchema = new mongoose.Schema(
     durationMs: { type: Number, required: true, min: 1 },
     // [elapsed ms, characters typed] samples, used to replay the run as a ghost car.
     timeline: { type: [[Number]], required: true },
+    /** Made from the run itself, so sharing the same run again gives the same link. */
+    runKey: { type: String },
     plays: { type: Number, default: 0 },
     beaten: { type: Number, default: 0 },
   },
   { timestamps: true },
 );
+
+challengeSchema.index({ runKey: 1 }, { unique: true, partialFilterExpression: { runKey: { $exists: true } } });
 
 export const Challenge = mongoose.model('Challenge', challengeSchema);

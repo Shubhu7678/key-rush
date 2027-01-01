@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addKey, consistency, peakOf, perSecond, typedAt, type KeyEvent, type Second } from './replay';
+import { addKey, consistency, peakOf, perSecond, rawSpeed, typedAt, type KeyEvent, type Second } from './replay';
 
 describe('replay', () => {
   const keys: KeyEvent[] = [];
@@ -40,5 +40,12 @@ describe('replay', () => {
     expect(consistency(run([10, 80, 80, 80, 80]))).toBe(100);
     expect(consistency(run([10, 40, 120, 40, 120]))).toBe(50);
     expect(consistency(run([10, 80, 80]))).toBeNull();
+  });
+});
+
+describe('raw speed', () => {
+  it('counts wrong and corrected keys too', () => {
+    // "cst" fixed to "cat": five keys pressed in 12 seconds.
+    expect(rawSpeed({ keys: [[0, 0, 'c'], [100, 1, 's'], [200, 2, 't'], [300, 1, ''], [400, 1, 'a'], [500, 2, 't']], seconds: 12 })).toBe(5);
   });
 });

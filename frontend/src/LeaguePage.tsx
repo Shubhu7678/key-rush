@@ -2,7 +2,7 @@ import { Fragment, useEffect, useState, type CSSProperties } from 'react';
 import ErrorState from './ErrorState';
 import { Link } from 'react-router-dom';
 import { ArrowDown, ArrowRight, ArrowUp, Shield } from 'lucide-react';
-import { getLeague, type Account, type League } from './api';
+import { getLeague, knownLeague, type Account, type League } from './api';
 import { countryFlag } from './countries';
 import { PageSkeleton } from './Loading';
 import { ordinal } from './RaceRecord';
@@ -83,13 +83,15 @@ function Lane({ row, top, order, up }: { row: League['rows'][number]; top: numbe
 }
 
 export default function LeaguePage({ user, token }: { user: Account | null; token: string }) {
-  const [league, setLeague] = useState<League | null>(null);
+  const [league, setLeague] = useState(() => (token ? knownLeague(token) : null));
   const [error, setError] = useState('');
   const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     if (!token) return;
-    getLeague(token).then(setLeague).catch((reason) => setError(reason instanceof Error ? reason.message : 'Could not load your league.'));
+    const stop = new AbortController();
+    getLeague(token, stop.signal).then((next) => { if (!stop.signal.aborted) setLeague(next); }).catch((reason) => { if (!stop.signal.aborted) setError(reason instanceof Error ? reason.message : 'Could not load your league.'); });
+    return () => stop.abort();
   }, [token, attempt]);
 
   if (!user) {

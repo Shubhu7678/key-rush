@@ -1,4 +1,8 @@
+import { changesAnswers, forgetAnswers, known, recent } from './answers';
 import { mustWait, noteRefusal } from './slowDown';
+import { canRepeat, createSteady, isOutage, nextTry } from './steady';
+import type { ActivityDay } from './keyStats';
+import { createFlights, isStopped } from './flights';
 import type { Busy } from './busy';
 import { detectCountry } from './countries';
 import { keepRenewedLogin, newestLogin } from './login';
@@ -51,6 +55,9 @@ export interface PracticeResult {
   accuracy: number;
   mistakes: number;
   durationSeconds: number;
+  /** Speed tests only: every key pressed, and how even the speed was (0 to 100). */
+  rawWpm?: number;
+  consistency?: number;
   keyStats?: KeyStat[];
   racePlace?: number;
   raceSize?: number;
@@ -89,7 +96,7 @@ export interface UserStats {
   lessonsCompleted: number;
   lessonProgress: Array<{ lessonId: string; bestWpm: number }>;
   modeRecords: ModeStats[];
-  activityDays: Array<{ date: string; runs: number }>;
+  activityDays: ActivityDay[];
   keyStats: KeyStat[];
   raceStats?: RaceStats;
 }
@@ -127,6 +134,8 @@ export interface ModeStats {
   bestWpm: number;
   bestAccuracy?: number;
   bestAt?: string;
+  bestRaw?: number;
+  bestConsistency?: number;
   averageAccuracy: number;
 }
 
@@ -157,8 +166,8 @@ export async function joinRace(name: string, pace: { wpm: number; races: number 
   return request<{ playerId: string; race: RaceState }>('/races/join', { method: 'POST', body: JSON.stringify({ name, ...pace }) }, token || undefined);
 }
 
-export async function getRace(raceId: string) {
-  return request<{ race: RaceState }>(`/races/${raceId}`);
+export async function getRace(raceId: string, signal?: AbortSignal) {
+  return request<{ race: RaceState }>(`/races/${raceId}`, { signal });
 }
 
 export async function updateRaceProgress(raceId: string, playerId: string, typedText: string) {
@@ -171,22 +180,114 @@ const API_BASE = import.meta.env.VITE_API_URL ?? (import.meta.env.PROD
 
 /** An answer from the server that says no. When the server cannot be reached at all, fetch throws its own error instead. */
 export class RequestError extends Error {
-  constructor(message: string, readonly status: number) { super(message); }
+  constructor(message: string, readonly status: number) { super(message); this.name = 'RequestError'; }
 }
 
 async function request<T>(path: string, options: RequestInit = {}, token?: string): Promise<T> {
+  if (!changesAnswers(options.method ?? 'GET', path)) return send<T>(path, options, token);
+  // Before and after: something asked for while this is being saved may still get the old answer.
+  forgetAnswers();
+  return send<T>(path, options, token).finally(forgetAnswers);
+}
+
+/** How long an answer is used again without asking. The server itself keeps the shared tables for 15 seconds. */
+const FRESH_MS = 30_000;
+const keyOf = (path: string, token?: string) => `${token ?? ''} ${path}`;
+const remembered = <T>(path: string, token?: string, signal?: AbortSignal, freshMs = FRESH_MS) => recent(keyOf(path, token), freshMs, () => send<T>(path, { signal }, token));
+
+/** A clock that was counting down when the answer came has run on since. Null once it has run out. */
+function runOn<T extends { endsInSeconds: number }>(answer: { value: T; ageMs: number } | null) {
+  if (!answer) return null;
+  const endsInSeconds = answer.value.endsInSeconds - Math.round(answer.ageMs / 1000);
+  return endsInSeconds > 0 ? { ...answer.value, endsInSeconds } : null;
+}
+
+/** Knows whether the server can be reached. Pages use it to load again once it can. */
+export const server = createSteady(() => fetch(`${API_BASE}/health`, { signal: AbortSignal.timeout?.(10_000) }).then((answer) => answer.ok));
+if (typeof window !== 'undefined') window.addEventListener('online', server.tryNow);
+
+const flights = createFlights();
+const isRead = (key: string) => key.startsWith('GET ');
+
+/** After signing out nothing that was asked for that account is needed any more. */
+export const stopReads = (token: string) => flights.cancel((key) => key.startsWith(`GET ${token} `));
+
+/** The same request twice at the same moment, such as a double click, is sent once and both get its answer. */
+function send<T>(path: string, options: RequestInit = {}, token?: string): Promise<T> {
+  const { signal, ...rest } = options;
   const method = options.method ?? 'GET';
+  const key = [method, token ?? '', path, typeof options.body === 'string' ? options.body : ''].join(' ');
+  // Only questions are stopped when nobody waits for them. Something being saved always goes through.
+  if (method === 'GET') return flights.join(key, (stop) => patiently<T>(method, path, { ...rest, signal: stop }, token), signal);
+  // An answer asked for before something was changed must not be handed to anyone who asks after it.
+  flights.forget(isRead);
+  return flights.join(key, () => patiently<T>(method, path, options, token)).finally(() => flights.forget(isRead));
+}
+
+/** Tries again after a short failure, when sending it twice does no harm. */
+async function patiently<T>(method: string, path: string, options: RequestInit, token?: string): Promise<T> {
+  const startedAt = Date.now();
+  for (let tries = 1; ; tries += 1) {
+    try {
+      return await attempt<T>(method, path, options, token);
+    } catch (reason) {
+      if (isStopped(reason)) throw reason;
+      const status = reason instanceof RequestError ? reason.status : null;
+      const passing = status === null || [502, 503, 504].includes(status);
+      const wait = passing && canRepeat(method, path) && navigator.onLine !== false ? nextTry(tries, Date.now() - startedAt) : null;
+      if (wait === null) throw reason;
+      await new Promise((done) => setTimeout(done, wait));
+      options.signal?.throwIfAborted();
+      if (server.holdBack(method, path)) throw reason;
+    }
+  }
+}
+
+const READ_MS = 20_000;
+
+async function attempt<T>(method: string, path: string, options: RequestInit, token?: string): Promise<T> {
   const wait = mustWait(method, path);
   if (wait !== null) throw new RequestError(wait, 429);
-  const response = await fetch(`${API_BASE}${path}`, {
-    ...options,
-    headers: {
-      'Content-Type': 'application/json',
-      ...(token ? { Authorization: `Bearer ${newestLogin(token)}` } : {}),
-      ...options.headers,
-    },
-  });
-  const data = await response.json().catch(() => ({}));
+  // The words browsers use themselves, which pages already explain.
+  if (server.holdBack(method, path)) throw new TypeError('Failed to fetch');
+  // A question that hangs is given up, so a page says so instead of loading for ever.
+  const limit = new AbortController();
+  const stop = () => limit.abort();
+  const timer = method === 'GET' ? setTimeout(stop, READ_MS) : undefined;
+  if (method === 'GET') options.signal?.addEventListener('abort', stop, { once: true });
+  let response: Response;
+  let text: string;
+  try {
+    response = await fetch(`${API_BASE}${path}`, {
+      ...options,
+      signal: method === 'GET' ? limit.signal : options.signal,
+      headers: {
+        'Content-Type': 'application/json',
+        ...(token ? { Authorization: `Bearer ${newestLogin(token)}` } : {}),
+        ...options.headers,
+      },
+    });
+    // The connection can still break here, halfway through the answer.
+    text = await response.text();
+  } catch (reason) {
+    // Stopped on purpose, which says nothing about the server.
+    if (method === 'GET' && options.signal?.aborted) throw options.signal.reason;
+    server.failed();
+    throw limit.signal.aborted ? new TypeError('Failed to fetch') : reason;
+  } finally {
+    clearTimeout(timer);
+    options.signal?.removeEventListener('abort', stop);
+  }
+  if (isOutage(method, response.status)) server.failed();
+  else if (response.status < 500) server.worked();
+  let data;
+  try {
+    data = text ? JSON.parse(text) : {};
+  } catch {
+    // Not from KeyRush: the sign-in page of a hotel's Wi-Fi, for example.
+    if (response.ok) throw new TypeError('Failed to fetch');
+    data = {};
+  }
   if (!response.ok) {
     const message = data.message ?? 'Something went wrong. Please try again.';
     if (response.status === 429) noteRefusal(method, path, response.headers.get('Retry-After'), message);
@@ -227,7 +328,7 @@ export function signInWithGoogle(credential: string) {
 
 /** What this server can do. The hour is when streak reminders go out, or null when it sends none. */
 export function getAuthOptions() {
-  return request<{ passwordReset: boolean; reminderHourUtc?: number | null }>('/auth/options');
+  return remembered<{ passwordReset: boolean; reminderHourUtc?: number | null }>('/auth/options', undefined, undefined, 10 * 60_000);
 }
 
 export function requestPasswordReset(email: string) {
@@ -250,12 +351,12 @@ export async function getCurrentAccount(token: string) {
   return { user };
 }
 
-export function getSessions(token: string) {
-  return request<{ sessions: SavedSession[] }>('/sessions', {}, token);
+export function getSessions(token: string, signal?: AbortSignal) {
+  return remembered<{ sessions: SavedSession[] }>('/sessions', token, signal);
 }
 
-export function getStats(token: string) {
-  return request<{ stats: UserStats }>(`/sessions/stats?timeZone=${encodeURIComponent(timeZone())}`, {}, token);
+export function getStats(token: string, signal?: AbortSignal) {
+  return request<{ stats: UserStats }>(`/sessions/stats?timeZone=${encodeURIComponent(timeZone())}`, { signal }, token);
 }
 
 /** `runId` lets the server see that a run sent twice is the same one. Use `saveRun` in unsavedRuns.ts, which never loses it. */
@@ -272,9 +373,10 @@ export function updateCountry(token: string, country: string) {
   return request<{ user: Account }>('/auth/me', { method: 'PATCH', body: JSON.stringify({ country }) }, token);
 }
 
-export function getRankings(token: string) {
-  return request<{ country: string | null; tests: TestRanking[] }>('/sessions/rankings', {}, token);
+export function getRankings(token: string, signal?: AbortSignal) {
+  return remembered<{ country: string | null; tests: TestRanking[] }>('/sessions/rankings', token, signal);
 }
+export const knownRankings = (token: string) => known<{ tests: TestRanking[] }>(keyOf('/sessions/rankings', token))?.value.tests ?? null;
 
 export function updateProfile(token: string, changes: ProfileChanges) {
   return request<{ user: Account }>('/auth/me', { method: 'PATCH', body: JSON.stringify(changes.streakReminder ? { ...changes, timeZone: timeZone() } : changes) }, token);
@@ -300,8 +402,8 @@ export function createChallenge(token: string, run: { name?: string; source: Cha
   return request<{ challenge: Challenge }>('/challenges', { method: 'POST', body: JSON.stringify(run) }, token || undefined);
 }
 
-export function getChallenge(code: string) {
-  return request<{ challenge: Challenge }>(`/challenges/${encodeURIComponent(code)}`);
+export function getChallenge(code: string, signal?: AbortSignal) {
+  return request<{ challenge: Challenge }>(`/challenges/${encodeURIComponent(code)}`, { signal });
 }
 
 export function reportChallengeResult(code: string, won: boolean) {
@@ -326,8 +428,8 @@ export interface PublicProfile {
   rankings: TestRanking[];
 }
 
-export function getPublicProfile(username: string) {
-  return request<{ profile: PublicProfile }>(`/public/users/${encodeURIComponent(username)}`);
+export function getPublicProfile(username: string, signal?: AbortSignal) {
+  return remembered<{ profile: PublicProfile }>(`/public/users/${encodeURIComponent(username)}`, undefined, signal);
 }
 
 export interface LeaderboardRow {
@@ -341,10 +443,12 @@ export interface LeaderboardRow {
   isYou: boolean;
 }
 
-export function getLeaderboard(token: string, query: { seconds: number; country?: string | null; period: 'all' | 'week' }) {
-  const params = new URLSearchParams({ seconds: String(query.seconds), period: query.period, ...(query.country ? { country: query.country } : {}) });
-  return request<{ total: number; rows: LeaderboardRow[]; me: LeaderboardRow | null }>(`/public/leaderboard?${params}`, {}, token || undefined);
-}
+export interface Board { total: number; rows: LeaderboardRow[]; me: LeaderboardRow | null }
+/** `from` skips that many places, for the next page. */
+export interface BoardQuery { seconds: number; country?: string | null; period: 'all' | 'week'; from?: number }
+const boardPath = ({ seconds, country, period, from }: BoardQuery) => `/public/leaderboard?${new URLSearchParams({ seconds: String(seconds), period, ...(country ? { country } : {}), ...(from ? { from: String(from) } : {}) })}`;
+export const getLeaderboard = (token: string, query: BoardQuery, signal?: AbortSignal) => remembered<Board>(boardPath(query), token || undefined, signal);
+export const knownLeaderboard = (token: string, query: BoardQuery) => known<Board>(keyOf(boardPath(query), token || undefined))?.value ?? null;
 
 export interface AdminOverview {
   generatedAt: string;
@@ -363,13 +467,45 @@ export interface AdminOverview {
   countries: Array<{ code: string | null; count: number }>;
   providers: Array<{ label: string; count: number }>;
   speeds: Array<{ from: number; count: number }>;
-  recentUsers: Array<{ id: string; name: string; email: string; username: string | null; country: string | null; google: boolean; joinedAt: string; runs: number; bestWpm: number }>;
-  topUsers: Array<{ id: string; name: string; email: string; runs: number; bestWpm: number; seconds: number; lastActive: string }>;
 }
 
-export function getAdminOverview(token: string) {
-  return request<AdminOverview>('/admin/overview', {}, token);
+export interface AdminUser { id: string; name: string; email: string; username: string | null; country: string | null; google: boolean; joinedAt: string; runs: number; bestWpm: number; seconds: number; lastActive: string | null }
+export const getAdminUsers = (token: string, { sort, search, from, count }: { sort: 'newest' | 'active'; search: string; from: number; count: number }, signal?: AbortSignal) =>
+  request<{ total: number; users: AdminUser[] }>(`/admin/users?${new URLSearchParams({ sort, from: String(from), count: String(count), ...(search ? { search } : {}) })}`, { signal }, token);
+
+export function getAdminOverview(token: string, signal?: AbortSignal) {
+  return request<AdminOverview>('/admin/overview', { signal }, token);
 }
+
+export interface Problem {
+  id: string;
+  source: 'app' | 'server';
+  message: string;
+  place?: string;
+  stack?: string;
+  crashed?: boolean;
+  device?: string;
+  browser?: string;
+  count: number;
+  firstAt: string;
+  lastAt: string;
+}
+
+export function reportProblem(problem: { message: string; stack: string; path: string; crashed: boolean }) {
+  return request<unknown>('/errors', { method: 'POST', body: JSON.stringify(problem) });
+}
+
+export function getProblems(token: string, signal?: AbortSignal) {
+  return request<{ errors: Problem[] }>('/admin/errors', { signal }, token);
+}
+
+export function solveProblem(token: string, id: string) {
+  return request<unknown>(`/admin/errors/${id}`, { method: 'DELETE' }, token);
+}
+
+export interface Calls { today: number; week: number; refused: number; kinds: Array<{ kind: string; count: number }> }
+export interface Usage { all: Calls; guests: Calls; people: Array<Calls & { id: string; name: string; email: string }> }
+export const getUsage = (token: string, signal?: AbortSignal) => request<Usage>('/admin/usage', { signal }, token);
 
 export function sendPresence(token: string, clientId: string, busy: Busy, hidden = false) {
   return request<{ online: number }>('/presence', { method: 'POST', body: JSON.stringify({ clientId, path: window.location.pathname, country: detectCountry(), busy, hidden, timeZone: timeZone() }) }, token || undefined);
@@ -418,12 +554,12 @@ export function sendInvite(token: string, to: { to: string } | { raceId: string;
   return request<{ invite?: SentInvite; joined?: JoinedRace }>('/invites', { method: 'POST', body: JSON.stringify(to) }, token);
 }
 
-export function getIncomingInvite(token: string) {
-  return request<{ invite: IncomingInvite | null }>('/invites/incoming', {}, token);
+export function getIncomingInvite(token: string, signal?: AbortSignal) {
+  return request<{ invite: IncomingInvite | null }>('/invites/incoming', { signal }, token);
 }
 
-export function getSentInvite(token: string, id: string) {
-  return request<{ invite: SentInvite }>(`/invites/${id}`, {}, token);
+export function getSentInvite(token: string, id: string, signal?: AbortSignal) {
+  return request<{ invite: SentInvite }>(`/invites/${id}`, { signal }, token);
 }
 
 export function cancelInvite(token: string, id: string) {
@@ -438,8 +574,8 @@ export function declineInvite(token: string, id: string) {
   return request<void>(`/invites/${id}/decline`, { method: 'POST' }, token);
 }
 
-export function getOnlinePeople(token: string) {
-  return request<OnlinePeople>('/presence', {}, token || undefined);
+export function getOnlinePeople(token: string, signal?: AbortSignal) {
+  return request<OnlinePeople>('/presence', { signal }, token || undefined);
 }
 
 /** Fire-and-forget, so it still goes out while the tab is closing. */
@@ -468,8 +604,12 @@ export interface DailyChallenge {
   rows: Array<{ rank: number; name: string; username: string | null; country: string | null; wpm: number; accuracy: number; isYou: boolean }>;
 }
 
-export function getDaily(token: string) {
-  return request<DailyChallenge>('/daily', {}, token || undefined);
+/** Kept only while fresh, not shown old: a run being typed must not be disturbed by an answer that comes later. */
+export const knownDaily = (token: string) => runOn(known<DailyChallenge>(keyOf('/daily', token || undefined), FRESH_MS));
+export async function getDaily(token: string, signal?: AbortSignal) {
+  const again = knownDaily(token);
+  // Not fresh, or the day has just ended: then a new passage is waiting.
+  return again ?? recent(keyOf('/daily', token || undefined), 0, () => send<DailyChallenge>('/daily', { signal }, token || undefined));
 }
 
 export interface League {
@@ -484,8 +624,10 @@ export interface League {
   rows: Array<{ rank: number; name: string; username: string | null; country: string | null; xp: number; isYou: boolean }>;
 }
 
-export function getLeague(token: string) {
-  return request<League>('/leagues', {}, token);
+export const knownLeague = (token: string) => runOn(known<League>(keyOf('/leagues', token)));
+export async function getLeague(token: string, signal?: AbortSignal) {
+  const again = runOn(known<League>(keyOf('/leagues', token), FRESH_MS));
+  return again ?? recent(keyOf('/leagues', token), 0, () => send<League>('/leagues', { signal }, token));
 }
 
 export interface FriendPerson {
@@ -502,8 +644,10 @@ export interface FriendPerson {
 export interface FriendAsk { id: string; name: string; username: string | null }
 export interface FriendsData { people: FriendPerson[]; incoming: FriendAsk[]; outgoing: FriendAsk[] }
 
-export const getFriends = (token: string) => request<FriendsData>('/friends', {}, token);
-export const getWaitingFriends = (token: string) => request<{ waiting: number }>('/friends/waiting', {}, token);
+/** Who is online changes all the time, so this is used again only within a few seconds. */
+export const getFriends = (token: string, signal?: AbortSignal) => remembered<FriendsData>('/friends', token, signal, 5_000);
+export const knownFriends = (token: string) => known<FriendsData>(keyOf('/friends', token))?.value ?? null;
+export const getWaitingFriends = (token: string, signal?: AbortSignal) => request<{ waiting: number }>('/friends/waiting', { signal }, token);
 export const addFriend = (token: string, username: string) => request<{ status: 'asked' | 'friends'; name: string }>('/friends', { method: 'POST', body: JSON.stringify({ username }) }, token);
 export const answerFriend = (token: string, id: string, yes: boolean) => request<unknown>(`/friends/${id}/${yes ? 'accept' : 'decline'}`, { method: 'POST' }, token);
 /** Also takes back a request that has not been answered. */
@@ -511,8 +655,8 @@ export const removeFriend = (token: string, id: string) => request<unknown>(`/fr
 
 export interface CertificateData { code: string; name: string; lessonId: string; seconds: number; wpm: number; accuracy: number; playedAt: string }
 
-export const getCertificates = (token: string) => request<{ certificates: CertificateData[] }>('/certificates', {}, token);
-export const getCertificate = (code: string) => request<{ certificate: CertificateData }>(`/certificates/${encodeURIComponent(code)}`);
+export const getCertificates = (token: string, signal?: AbortSignal) => remembered<{ certificates: CertificateData[] }>('/certificates', token, signal);
+export const getCertificate = (code: string, signal?: AbortSignal) => request<{ certificate: CertificateData }>(`/certificates/${encodeURIComponent(code)}`, { signal });
 export const createCertificate = (token: string, sessionId: string) => request<{ certificate: CertificateData }>('/certificates', { method: 'POST', body: JSON.stringify({ sessionId }) }, token);
 
 /** Your place in a room. The key is what proves it is yours. */

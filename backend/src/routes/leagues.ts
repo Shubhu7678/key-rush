@@ -1,9 +1,9 @@
-import { Router } from 'express';
 import mongoose from 'mongoose';
 import { joinLeague, placement, standings, TIERS, weeklyXp, weekKey, weekStart, zones } from '../lib/league.js';
 import { authenticate, type AuthRequest } from '../middleware/authenticate.js';
 import { LeagueMember } from '../models/LeagueMember.js';
 import { User } from '../models/User.js';
+import { Router } from '../lib/router.js';
 
 const router = Router();
 

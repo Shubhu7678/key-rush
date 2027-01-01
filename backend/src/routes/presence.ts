@@ -1,4 +1,3 @@
-import { Router } from 'express';
 import mongoose from 'mongoose';
 import { AWAY_AFTER_MS, ONLINE_WINDOW_MS } from '../lib/activity.js';
 import { busyWith } from '../lib/busy.js';
@@ -9,6 +8,8 @@ import { Presence } from '../models/Presence.js';
 import { Totals } from '../models/Totals.js';
 import { User } from '../models/User.js';
 import { describeVisitor, isAutomated } from '../lib/visitor.js';
+import { Router } from '../lib/router.js';
+import { saveUsage } from '../lib/usage.js';
 
 const router = Router();
 /** The most names one request returns. */
@@ -92,7 +93,8 @@ router.get('/', optionalAuth, async (request: AuthRequest, response) => {
 /** Called when a tab closes so it stops counting straight away. */
 router.post('/leave', async (request, response) => {
   const clientId = typeof request.body?.clientId === 'string' ? request.body.clientId : '';
-  if (CLIENT_ID.test(clientId)) await Presence.deleteOne({ _id: clientId });
+  // Often the last call for a while, so the counts so far are written down now.
+  await Promise.all([CLIENT_ID.test(clientId) ? Presence.deleteOne({ _id: clientId }) : null, saveUsage()]);
   return response.status(204).end();
 });
 

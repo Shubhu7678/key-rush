@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { ModeStats } from './api';
 import { lessons } from './lessons';
-import { buildActivityGrid, buildModeRecords, calculateKeyStats, recommendLessonForKey } from './keyStats';
+import { buildActivityGrid, buildModeRecords, calculateKeyStats, recommendLessonForKey, sumActivity } from './keyStats';
 
 function makeModeStat(overrides: Partial<ModeStats>): ModeStats {
   return {
@@ -34,6 +34,16 @@ describe('keyStats', () => {
     expect(cells.find(({ date }) => date === '2026-10-22')).toMatchObject({ runs: 1, level: 1 });
     expect(cells.find(({ date }) => date === '2026-10-23')).toMatchObject({ runs: 5, level: 4 });
     expect(cells[cells.length - 1]?.date).toBe('2026-10-24');
+  });
+
+  it('adds days up, and leaves out a time that is not known for all of them', () => {
+    const days = (second: number | null) => buildActivityGrid([
+      { date: '2026-10-21', runs: 2, seconds: 60, best: 80 },
+      { date: '2026-10-22', runs: 1, seconds: second, best: null },
+    ], new Date('2026-10-23T12:00:00.000Z')).flat();
+    expect(sumActivity(days(30))).toEqual({ runs: 3, active: 2, seconds: 90, best: 80 });
+    expect(sumActivity(days(null))).toEqual({ runs: 3, active: 2, seconds: null, best: 80 });
+    expect(sumActivity([])).toEqual({ runs: 0, active: 0, seconds: 0, best: null });
   });
 
   it('recommends a focused lesson for a weak key', () => {

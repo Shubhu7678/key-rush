@@ -1,4 +1,5 @@
 import nodemailer, { type Transporter } from 'nodemailer';
+import { Resting, steady } from './steady.js';
 
 const settings = () => {
   const { SMTP_USER, SMTP_PASSWORD, SMTP_HOST, SMTP_PORT, EMAIL_FROM, APP_URL } = process.env;
@@ -28,11 +29,31 @@ function connection() {
   };
 }
 
+const service = steady('The email service');
+const detail = (error: unknown) => error as { code?: string; command?: string; responseCode?: number };
+/** No connection, no login or "try later". An address that does not exist is not the service's fault. */
+const isOutage = (error: unknown) => ['ECONNECTION', 'ETIMEDOUT', 'ESOCKET', 'EDNS', 'EAUTH', 'ECONNREFUSED', 'ECONNRESET'].includes(detail(error).code ?? '') || detail(error).responseCode === 421;
+/** The email could not be sent because the service is down, whatever the address was. */
+export const mailIsDown = (error: unknown) => error instanceof Resting || isOutage(error);
+export const mailIsResting = service.resting;
+
+/** A connection that broke before anything was sent is tried once more. Later than that, the email might arrive twice. */
+async function twice(deliver: () => Promise<unknown>) {
+  try {
+    return await deliver();
+  } catch (error) {
+    if (detail(error).command !== 'CONN' || detail(error).code === 'ETIMEDOUT') throw error;
+    await new Promise((done) => setTimeout(done, 500));
+    return deliver();
+  }
+}
+
 async function send(to: string, subject: string, text: string, html: string, { transport, headers }: { transport?: Pick<Transporter, 'sendMail'>; headers?: Record<string, string> } = {}) {
-  await (transport ?? nodemailer.createTransport(connection())).sendMail({
+  const via = transport ?? nodemailer.createTransport(connection());
+  await service.run(() => twice(() => via.sendMail({
     from: settings()?.from, to, subject, text, headers,
     html: `<div style="max-width:440px;margin:0 auto;padding:24px;font:16px/1.5 -apple-system,Segoe UI,Arial,sans-serif;color:#18181b">${html}</div>`,
-  });
+  })), isOutage);
 }
 
 export async function sendResetEmail(to: string, token: string, minutes: number) {

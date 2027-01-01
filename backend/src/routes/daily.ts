@@ -1,8 +1,8 @@
-import { Router } from 'express';
 import { dailyPassage, dayKey } from '../lib/daily.js';
 import { optionalAuth, type AuthRequest } from '../middleware/authenticate.js';
 import { User } from '../models/User.js';
 import { rankRows, totalsFor } from '../lib/totalsStore.js';
+import { Router } from '../lib/router.js';
 
 const router = Router();
 const SHOWN = 20;

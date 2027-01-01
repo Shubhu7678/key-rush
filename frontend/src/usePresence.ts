@@ -5,6 +5,8 @@ import { leavePresence, sendPresence } from './api';
 const HEARTBEAT_MS = 30_000;
 /** A tab behind another one still counts for this long. After that it is one somebody forgot about. */
 const HIDDEN_MS = 10 * 60_000;
+/** Going back and forth between tabs is not reported again this soon. */
+const JUST_TOLD_MS = 10_000;
 
 export function clientId() {
   // One id per browser, so several open tabs count as one person.
@@ -28,17 +30,19 @@ export function usePresence(token: string) {
     if (navigator.webdriver) return;
     const id = clientId();
     let cancelled = false;
+    let seenAt = 0;
     let hiddenSince = document.visibilityState === 'visible' ? 0 : Date.now();
     const beat = () => {
       const hidden = document.visibilityState !== 'visible';
       if (hidden && Date.now() - hiddenSince > HIDDEN_MS) return;
+      seenAt = hidden ? 0 : Date.now();
       sendPresence(token, id, busyRef.current, hidden).then(({ online: count }) => { if (!cancelled) setOnline(count); }).catch(() => undefined);
     };
     beat();
     beatNow.current = beat;
     const timer = window.setInterval(beat, HEARTBEAT_MS);
     const onVisibility = () => {
-      if (document.visibilityState === 'visible') { hiddenSince = 0; beat(); } else hiddenSince = Date.now();
+      if (document.visibilityState === 'visible') { hiddenSince = 0; if (Date.now() - seenAt > JUST_TOLD_MS) beat(); } else hiddenSince = Date.now();
     };
     const onLeave = () => leavePresence(id);
     document.addEventListener('visibilitychange', onVisibility);

@@ -18,7 +18,10 @@ export default function PrivacyPage() {
       <p>Your results are kept in your own browser. We also record each guest game for 90 days: speed, accuracy, the kind of test, and roughly where and on what it was played. It carries a random number for your browser, not your name.</p>
 
       <h2>While you are here</h2>
-      <p>To show who is online, we note the page you are on, your country and city, and your kind of device and browser. This disappears about two minutes after you leave. Your internet address is used to stop abuse and is kept for an hour at most. The person who runs KeyRush can also see a list of the latest 200 events, such as a sign-up or a finished test.</p>
+      <p>To show who is online, we note the page you are on, your country and city, and your kind of device and browser. This disappears about two minutes after you leave. Your internet address is used to stop abuse and is kept for an hour at most. The person who runs KeyRush can also see a list of the latest 200 events, such as a sign-up or a finished test, and how many requests each account sent per day. Those counts are deleted after 30 days.</p>
+
+      <h2>When something breaks</h2>
+      <p>If a page stops working, KeyRush sends us the error message, the page it happened on, and your kind of device and browser, so we can fix it. It does not say who you are, and it is deleted 30 days after the problem last happened.</p>
 
       <h2>What others can see</h2>
       <p>Your name, username, country, speeds, level and race results are public, on the leaderboards and on your profile. Your email address is never shown. While you are online, others can see your name and today’s typing time. You can turn that off in <Link to="/settings">Settings</Link>. Anyone with the link to a certificate or a challenge can open it.</p>
@@ -32,7 +35,7 @@ export default function PrivacyPage() {
       <h2>Deleting your data</h2>
       <p>You can delete your account at any time in <Link to="/settings">Settings</Link>. Your results, records, friends, certificates and personal details are removed at once and cannot be brought back. Guest results in your browser go when you clear the site’s data.</p>
       <p>Questions? Reply to any email you have received from KeyRush.</p>
-      <p className="pv-date">Last changed on 31 December 2026.</p>
+      <p className="pv-date">Last changed on 1 January 2027.</p>
     </article>
   );
 }

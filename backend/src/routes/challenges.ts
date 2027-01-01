@@ -1,10 +1,10 @@
-import { Router } from 'express';
-import { randomBytes } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { z } from 'zod';
 import { optionalAuth, type AuthRequest } from '../middleware/authenticate.js';
 import { Challenge } from '../models/Challenge.js';
 import { User } from '../models/User.js';
 import { logActivity } from '../lib/activity.js';
+import { Router } from '../lib/router.js';
 
 const router = Router();
 const createSchema = z.object({
@@ -52,10 +52,14 @@ router.post('/', optionalAuth, async (request: AuthRequest, response) => {
   if (!last || last[1] < passage.length || last[0] <= 0) return response.status(400).json({ message: 'The recording must reach the end of the text.' });
 
   const user = request.userId ? await User.findById(request.userId).select('name username country').lean() : null;
+  const runKey = createHash('sha256').update(JSON.stringify([user ? String(user._id) : parsed.data.name ?? '', parsed.data.source, passage, parsed.data.wpm, parsed.data.accuracy, samples])).digest('hex');
+  const before = await Challenge.findOne({ runKey });
+  if (before) return response.json({ challenge: publicView(before, user?.username ?? null) });
   for (let attempt = 0; attempt < 5; attempt += 1) {
     try {
       const challenge = await Challenge.create({
         code: newCode(),
+        runKey,
         userId: user?._id,
         name: user?.name ?? parsed.data.name ?? 'A KeyRush typist',
         country: user?.country,
@@ -70,6 +74,9 @@ router.post('/', optionalAuth, async (request: AuthRequest, response) => {
       return response.status(201).json({ challenge: publicView(challenge, user?.username ?? null) });
     } catch (error) {
       if ((error as { code?: number }).code !== 11000) throw error;
+      // The same run sent twice at the same moment: the other one made it.
+      const made = await Challenge.findOne({ runKey });
+      if (made) return response.json({ challenge: publicView(made, user?.username ?? null) });
     }
   }
   return response.status(500).json({ message: 'Could not create the challenge. Please try again.' });
@@ -87,7 +94,7 @@ router.post('/:code/result', async (request, response) => {
   const challenge = await Challenge.findOneAndUpdate(
     { code: String(request.params.code).toLowerCase() },
     { $inc: { plays: 1, beaten: won ? 1 : 0 } },
-    { new: true },
+    { returnDocument: 'after' },
   ).select('plays beaten name');
   if (!challenge) return response.status(404).json({ message: 'Challenge not found.' });
   void logActivity('challenge', `Someone ${won ? 'beat' : 'lost to'} ${challenge.name}'s challenge`);

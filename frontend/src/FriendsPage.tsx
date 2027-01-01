@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState, type CSSProperties, type FormEvent } from 'react';
 import { Check, Copy, X } from 'lucide-react';
 import { Link } from 'react-router-dom';
-import { addFriend, answerFriend, getFriends, removeFriend, type Account, type FriendsData } from './api';
+import { addFriend, answerFriend, getFriends, knownFriends, removeFriend, type Account } from './api';
 import { useBusyNow } from './busy';
 import { countryFlag, countryName } from './countries';
 import ErrorState from './ErrorState';
@@ -13,7 +13,7 @@ const REFRESH_MS = 15_000;
 
 /** The people you know: who is here, and who is fastest. */
 export default function FriendsPage({ user, token, onChange }: { user: Account | null; token: string; onChange: (waiting: number) => void }) {
-  const [data, setData] = useState<FriendsData | null>(null);
+  const [data, setData] = useState(() => (token ? knownFriends(token) : null));
   const [failed, setFailed] = useState('');
   const [seconds, setSeconds] = useState<(typeof TESTS)[number]>(30);
   const [username, setUsername] = useState('');
@@ -24,13 +24,14 @@ export default function FriendsPage({ user, token, onChange }: { user: Account |
   const { asking, ask } = useInvites();
   const busy = useBusyNow();
 
-  const load = useCallback(() => getFriends(token).then((next) => { setData(next); setFailed(''); onChange(next.incoming.length); })
-    .catch((reason) => setFailed(reason instanceof Error ? reason.message : 'Could not load your friends.')), [token, onChange]);
+  const load = useCallback((signal?: AbortSignal) => getFriends(token, signal).then((next) => { if (signal?.aborted) return; setData(next); setFailed(''); onChange(next.incoming.length); })
+    .catch((reason) => { if (!signal?.aborted) setFailed(reason instanceof Error ? reason.message : 'Could not load your friends.'); }), [token, onChange]);
   useEffect(() => {
     if (!token) return;
-    void load();
-    const timer = window.setInterval(() => { if (document.visibilityState === 'visible') void load(); }, REFRESH_MS);
-    return () => window.clearInterval(timer);
+    const stop = new AbortController();
+    void load(stop.signal);
+    const timer = window.setInterval(() => { if (document.visibilityState === 'visible') void load(stop.signal); }, REFRESH_MS);
+    return () => { stop.abort(); window.clearInterval(timer); };
   }, [token, load]);
 
   if (!user) return (

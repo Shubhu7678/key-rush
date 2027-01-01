@@ -16,6 +16,9 @@ const practiceSessionSchema = new mongoose.Schema(
     accuracy: { type: Number, required: true, min: 0, max: 100 },
     mistakes: { type: Number, required: true, min: 0 },
     durationSeconds: { type: Number, required: true, min: 0 },
+    // Speed tests only: every key pressed, and how even the speed was.
+    rawWpm: { type: Number, min: 0, max: 500 },
+    consistency: { type: Number, min: 0, max: 100 },
     keyStats: {
       type: [{ key: { type: String, required: true, maxlength: 1 }, attempts: { type: Number, required: true, min: 1 }, mistakes: { type: Number, required: true, min: 0 } }],
       default: [],

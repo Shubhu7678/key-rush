@@ -14,11 +14,12 @@ export default function CertificatePage({ code }: { code: string }) {
 
   useEffect(() => {
     let stopped = false;
+    const stop = new AbortController();
     let url = '';
     setData(null);
     setImage(null);
     setError('');
-    getCertificate(code).then(async ({ certificate }) => {
+    getCertificate(code, stop.signal).then(async ({ certificate }) => {
       if (stopped) return;
       setData(certificate);
       const blob = await drawCertificate(certificate);
@@ -26,7 +27,7 @@ export default function CertificatePage({ code }: { code: string }) {
       url = URL.createObjectURL(blob);
       setImage({ blob, url });
     }).catch((reason) => { if (!stopped) setError(reason instanceof Error ? reason.message : 'Could not load this certificate.'); });
-    return () => { stopped = true; if (url) URL.revokeObjectURL(url); };
+    return () => { stopped = true; stop.abort(); if (url) URL.revokeObjectURL(url); };
   }, [code]);
 
   if (error) return <div className="game-zone ct"><h1>Certificate</h1><p className="ct-note">{error}</p><Link to="/" className="secondary-button">Take a typing test</Link></div>;

@@ -22,17 +22,23 @@ export function byEmail(request: Request) {
  * Hashed so no account id stays behind in the counters.
  */
 export function byPerson(request: Request) {
+  const account = accountOf(request);
+  return account ? `user-${hashed(account)}` : request.ip;
+}
+
+/** The signed-in account this request comes from, or null for a guest. */
+export function accountOf(request: Request) {
   const token = request.headers.authorization?.replace(/^Bearer\s+/i, '');
   const secret = process.env.JWT_SECRET;
   if (token && secret) {
     try {
       const { sub } = jwt.verify(token, secret, { algorithms: ['HS256'] }) as jwt.JwtPayload;
-      if (typeof sub === 'string') return `user-${hashed(sub)}`;
+      if (typeof sub === 'string') return sub;
     } catch {
       // An expired or made-up token counts as a guest.
     }
   }
-  return request.ip;
+  return null;
 }
 
 /** Caps requests per visitor (IP, unless keyOf says otherwise) in each time window. Counted in MongoDB so every server instance shares the total. */
@@ -56,7 +62,7 @@ export function rateLimit(name: string, max: number, minutes: number, keyOf: (re
       const hit = await Hit.findByIdAndUpdate(
         `${name}:${key}:${slot}`,
         { $inc: { count: 1 }, $setOnInsert: { expiresAt: new Date(resetsAt) } },
-        { upsert: true, new: true },
+        { upsert: true, returnDocument: 'after' },
       );
       if (hit.count! > max) {
         if (slot === refusedSlot) refused.add(String(key));

@@ -13,7 +13,7 @@ import { addGuestRun, guestPace } from './guestRuns';
 import { describeMatch, formatWhen, ordinal, winRate } from './RaceRecord';
 import { addSample, buildChallengeRun, type Sample } from './recording';
 import { useInvites } from './RaceInvites';
-import ShareDialog from './ShareDialog';
+import { ShareDialog } from './pages';
 import { keepSeat, readSeat } from './roomSeat';
 import { notSavedNote, saveRun } from './unsavedRuns';
 
@@ -149,6 +149,7 @@ export default function GameZone({ playerName, token, country, raceStats, averag
   useEffect(() => {
     if (!race || race.status === 'finished') return;
     let cancelled = false;
+    const stop = new AbortController();
     let asking = false;
     const every = isCrowded ? 1000 : 500;
     const poll = async () => {
@@ -157,7 +158,7 @@ export default function GameZone({ playerName, token, country, raceStats, averag
       asking = true;
       const askedAt = Date.now();
       try {
-        const result = await getRace(race.id);
+        const result = await getRace(race.id, stop.signal);
         // Something newer may have arrived meanwhile; this would move the cars backwards.
         if (!cancelled && heardAt.current <= askedAt) {
           setRace(result.race);
@@ -172,6 +173,7 @@ export default function GameZone({ playerName, token, country, raceStats, averag
     const interval = window.setInterval(poll, every);
     return () => {
       cancelled = true;
+      stop.abort();
       window.clearInterval(interval);
     };
   }, [race?.id, race?.status, isCrowded]);

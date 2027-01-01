@@ -1,6 +1,7 @@
-import { Router } from 'express';
 import { isTimer, canRemind, readOffToken, sendReminders } from '../lib/reminders.js';
 import { User } from '../models/User.js';
+import { reportError } from '../lib/errors.js';
+import { Router } from '../lib/router.js';
 
 const router = Router();
 
@@ -13,7 +14,7 @@ router.get('/run', async (request, response) => {
     console.log(`Streak reminders: ${result.sent} sent, ${result.failed} failed.`);
     return response.json(result);
   } catch (error) {
-    console.error('Streak reminders failed:', error);
+    void reportError('Streak reminders failed', error);
     return response.status(500).json({ message: 'Could not send the reminders.' });
   }
 });

@@ -42,6 +42,20 @@ export function startTypingDays(totals: TotalsData, saved: Run[]): TypingDay[] {
   });
 }
 
+/** The fastest timed test of each of the player's own days. `days` in the totals are UTC ones, so the moment itself decides. */
+export function bestByDay(totals: TotalsData, days: TypingDay[], timeZone?: string) {
+  const played = new Set(days.map((day) => day.date));
+  const bests = new Map<string, number>();
+  for (const day of totals.days) {
+    for (const { wpm, at } of Object.values(day.best ?? {})) {
+      const own = localDay(new Date(at), timeZone);
+      const date = played.has(own) ? own : day.date;
+      bests.set(date, Math.max(bests.get(date) ?? 0, wpm));
+    }
+  }
+  return bests;
+}
+
 /** The last seven days, oldest first, ending today. */
 export function typingWeek(days: TypingDay[], today: string) {
   return Array.from({ length: WEEK }, (_, index) => {

@@ -13,7 +13,7 @@ import { PageSkeleton } from './Loading';
 import RaceCar from './RaceCar';
 import { PlaceBadge } from './RaceRecord';
 import { addSample, ghostProgress, type Sample } from './recording';
-import ShareDialog from './ShareDialog';
+import { ShareDialog } from './pages';
 
 type Phase = 'intro' | 'countdown' | 'racing' | 'done';
 
@@ -34,7 +34,9 @@ export default function ChallengePage({ code, user, token, onSaved }: { code: st
   const input = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => {
-    getChallenge(code).then(({ challenge: loaded }) => setChallenge(loaded)).catch((reason) => setError(reason instanceof Error ? reason.message : 'Could not load this challenge.'));
+    const stop = new AbortController();
+    getChallenge(code, stop.signal).then(({ challenge: loaded }) => { if (!stop.signal.aborted) setChallenge(loaded); }).catch((reason) => { if (!stop.signal.aborted) setError(reason instanceof Error ? reason.message : 'Could not load this challenge.'); });
+    return () => stop.abort();
   }, [code]);
 
   useEffect(() => {

@@ -1,10 +1,10 @@
-import { Router } from 'express';
 import mongoose from 'mongoose';
 import { optionalAuth, type AuthRequest } from '../middleware/authenticate.js';
 import { bestRuns, rankingsFor, RANKED_TESTS } from '../lib/leaderboard.js';
 import { User } from '../models/User.js';
 import { average, modeRecords } from '../lib/totals.js';
 import { rankRows, totalsFor } from '../lib/totalsStore.js';
+import { Router } from '../lib/router.js';
 
 const router = Router();
 
@@ -47,17 +47,18 @@ router.get('/leaderboard', optionalAuth, async (request: AuthRequest, response) 
 
   const players = await rankRows(request.userId);
   const runs = bestRuns(country ? players.filter((player) => player.country === country) : players, seconds, since);
-  const top = runs.slice(0, PAGE_SIZE);
+  const from = Math.min(Math.max(0, Math.floor(Number(request.query.from)) || 0), runs.length);
+  const top = runs.slice(from, from + PAGE_SIZE);
   const users = await User.find({ _id: { $in: top.map((run) => run.userId) } }).select('name username country').lean();
   const byId = new Map(users.map((user) => [String(user._id), user]));
   const toRow = (run: (typeof runs)[number], index: number) => {
     const user = byId.get(String(run.userId));
-    return { rank: index + 1, name: user?.name ?? 'Typist', username: user?.username ?? null, country: user?.country ?? null, wpm: run.wpm, accuracy: run.accuracy, at: run.at, isYou: run.userId.equals(request.userId ?? '000000000000000000000000') };
+    return { rank: from + index + 1, name: user?.name ?? 'Typist', username: user?.username ?? null, country: user?.country ?? null, wpm: run.wpm, accuracy: run.accuracy, at: run.at, isYou: run.userId.equals(request.userId ?? '000000000000000000000000') };
   };
   const rows = top.map(toRow);
   const myIndex = request.userId ? runs.findIndex((run) => run.userId.equals(request.userId!)) : -1;
   let me = null;
-  if (myIndex >= PAGE_SIZE) {
+  if (myIndex >= from + PAGE_SIZE) {
     const mine = await User.findById(request.userId).select('name username country').lean();
     const run = runs[myIndex];
     me = { rank: myIndex + 1, name: mine?.name ?? 'You', username: mine?.username ?? null, country: mine?.country ?? null, wpm: run.wpm, accuracy: run.accuracy, at: run.at, isYou: true };

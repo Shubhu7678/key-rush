@@ -3,7 +3,7 @@ import { useCallback, useEffect, useState, type CSSProperties } from 'react';
 import ErrorState from './ErrorState';
 import { Link } from 'react-router-dom';
 import { ArrowRight, Check, Flame, RotateCcw, Swords } from 'lucide-react';
-import { createChallenge, getDaily, type Account, type DailyChallenge } from './api';
+import { createChallenge, getDaily, knownDaily, type Account } from './api';
 import DailyRun, { DailyGraph } from './DailyRun';
 import { addGuestRun, guestBest } from './guestRuns';
 import { notSavedNote, saveRun } from './unsavedRuns';
@@ -13,7 +13,7 @@ import Lane from './Lane';
 import { PageSkeleton } from './Loading';
 import { CountUp } from './motion';
 import { ordinal } from './RaceRecord';
-import ShareDialog from './ShareDialog';
+import { ShareDialog } from './pages';
 import type { RunResult } from './TypingRun';
 
 const pad = (value: number) => String(value).padStart(2, '0');
@@ -32,7 +32,7 @@ function Countdown({ seconds }: { seconds: number }) {
 const dayLabel = (date: string, options: Intl.DateTimeFormatOptions) => new Date(`${date}T00:00:00.000Z`).toLocaleDateString(undefined, { ...options, timeZone: 'UTC' });
 
 export default function DailyPage({ user, token, goalReached, onSaved }: { user: Account | null; token: string; goalReached: boolean; onSaved: () => void }) {
-  const [daily, setDaily] = useState<DailyChallenge | null>(null);
+  const [daily, setDaily] = useState(() => knownDaily(token));
   const [error, setError] = useState('');
   const [attempt, setAttempt] = useState(0);
   const [retrying, setRetrying] = useState(false);
@@ -42,7 +42,9 @@ export default function DailyPage({ user, token, goalReached, onSaved }: { user:
   const [sharing, setSharing] = useState(false);
 
   const load = useCallback(() => {
-    getDaily(token).then(setDaily).catch((reason) => setError(reason instanceof Error ? reason.message : 'Could not load today’s challenge.'));
+    const stop = new AbortController();
+    getDaily(token, stop.signal).then((next) => { if (!stop.signal.aborted) setDaily(next); }).catch((reason) => { if (!stop.signal.aborted) setError(reason instanceof Error ? reason.message : 'Could not load today’s challenge.'); });
+    return () => stop.abort();
   }, [token]);
   useEffect(load, [load]);
 

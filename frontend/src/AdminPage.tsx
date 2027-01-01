@@ -1,7 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Activity, ChartColumn, Download, Ghost, LayoutDashboard, RotateCcw, Search, ShieldCheck, Users } from 'lucide-react';
+import { Activity, ChartColumn, Gauge, Ghost, LayoutDashboard, RotateCcw, ShieldCheck, TriangleAlert, Users } from 'lucide-react';
 import { Link, useLocation } from 'react-router-dom';
-import { getAdminOverview, type Account, type AdminOverview } from './api';
+import AdminProblems from './AdminProblems';
+import AdminUsage from './AdminUsage';
+import AdminUsers from './AdminUsers';
+import { getAdminOverview, getProblems, type Account, type AdminOverview, type Problem } from './api';
 import { countryFlag, countryName } from './countries';
 import { clientId } from './usePresence';
 import { timeAgo } from './visits';
@@ -14,6 +17,8 @@ const SECTIONS = [
   { id: 'users', label: 'Users', icon: Users },
   { id: 'guests', label: 'Guests', icon: Ghost },
   { id: 'activity', label: 'Activity', icon: Activity },
+  { id: 'usage', label: 'Usage', icon: Gauge },
+  { id: 'problems', label: 'Problems', icon: TriangleAlert },
 ] as const;
 type SectionId = (typeof SECTIONS)[number]['id'];
 const SPEED_BOUNDS = [0, 20, 30, 40, 50, 60, 70, 80, 100];
@@ -187,40 +192,33 @@ function Guests({ guests, online }: { guests: AdminOverview['guests']; online: A
   );
 }
 
-function downloadCsv(users: AdminOverview['recentUsers']) {
-  // A leading quote stops spreadsheet apps running a name such as "=HYPERLINK(...)" as a formula.
-  const cell = (value: unknown) => `"${String(value ?? '').replace(/^([=+\-@\t\r])/, "'$1").replace(/"/g, '""')}"`;
-  const lines = [['Name', 'Email', 'Username', 'Country', 'Sign-in', 'Joined', 'Runs', 'Best WPM'],
-    ...users.map((user) => [user.name, user.email, user.username, user.country, user.google ? 'Google' : 'Email', user.joinedAt, user.runs, user.bestWpm])];
-  const url = URL.createObjectURL(new Blob([lines.map((line) => line.map(cell).join(',')).join('\n')], { type: 'text/csv' }));
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = 'keyrush-recent-users.csv';
-  link.click();
-  URL.revokeObjectURL(url);
-}
-
-export default function AdminPage({ user, token }: { user: Account | null; token: string }) {
+export default function AdminPage({ user, token, onProblemsSeen }: { user: Account | null; token: string; onProblemsSeen: (latest: string) => void }) {
+  const [problems, setProblems] = useState<Problem[] | null>(null);
   const [data, setData] = useState<AdminOverview | null>(null);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
-  const [search, setSearch] = useState('');
-  const [userList, setUserList] = useState<'newest' | 'active'>('newest');
   // The section lives in the URL (#users), so refresh and the back button keep your place.
   const { hash } = useLocation();
   const section: SectionId = SECTIONS.find((item) => `#${item.id}` === hash)?.id ?? 'overview';
 
   const load = useCallback(() => {
-    if (!user?.isAdmin) return;
+    if (!user?.isAdmin) return undefined;
+    const stop = new AbortController();
+    const { signal } = stop;
     setLoading(true);
     setError('');
-    getAdminOverview(token)
-      .then(setData)
-      .catch((reason) => setError(reason instanceof Error ? reason.message : 'Could not load the dashboard.'))
-      .finally(() => setLoading(false));
+    getAdminOverview(token, signal)
+      .then((next) => { if (!signal.aborted) setData(next); })
+      .catch((reason) => { if (!signal.aborted) setError(reason instanceof Error ? reason.message : 'Could not load the dashboard.'); })
+      .finally(() => { if (!signal.aborted) setLoading(false); });
+    getProblems(token, signal).then(({ errors }) => { if (!signal.aborted) setProblems(errors); }).catch(() => undefined);
+    return () => stop.abort();
   }, [token, user?.isAdmin]);
 
   useEffect(load, [load]);
+  // Looked at only once they are really on screen, so the mark in the menu stays until then.
+  const latest = problems?.[0]?.lastAt;
+  useEffect(() => { if (section === 'problems' && latest) onProblemsSeen(latest); }, [section, latest, onProblemsSeen]);
   // On a phone the tabs scroll sideways: bring the chosen one into view, without moving the page.
   const menu = useRef<HTMLElement>(null);
   const ready = data !== null;
@@ -244,8 +242,6 @@ export default function AdminPage({ user, token }: { user: Account | null; token
   const { users, runs, funnel, challenges, daily } = data;
   // What a normal day looks like: the seven full days before today.
   const usual = daily.slice(-8, -1);
-  const term = search.trim().toLowerCase();
-  const recent = data.recentUsers.filter((item) => !term || `${item.name} ${item.email} ${item.username ?? ''}`.toLowerCase().includes(term));
   const step = (label: string, value: number) => ({ label, value, detail: `${percent(value, funnel.signedUp)}%` });
 
   return (
@@ -261,6 +257,7 @@ export default function AdminPage({ user, token }: { user: Account | null; token
             <Link key={id} to={{ hash: id }} replace aria-current={section === id ? 'page' : undefined}>
               <Icon size={16} aria-hidden="true" /> {label}
               {id === 'users' && <small>{number(users.total)}</small>}
+              {id === 'problems' && Boolean(problems?.length) && <small>{problems!.length}</small>}
             </Link>
           ))}
         </nav>
@@ -313,61 +310,10 @@ export default function AdminPage({ user, token }: { user: Account | null; token
             <Bars title="Challenge links" note="sharing" rows={[{ label: 'Created', value: challenges.created }, { label: 'Times played', value: challenges.plays }, { label: 'Challenger beaten', value: challenges.beaten }]} />
           </div>
           )}
-          {section === 'users' && (
-          <section className="pg-card" aria-label="Users">
-            <div className="pg-card-head">
-              <div className="ad-tabs" role="group" aria-label="Which users">
-                <button type="button" aria-pressed={userList === 'newest'} onClick={() => setUserList('newest')}>Newest</button>
-                <button type="button" aria-pressed={userList === 'active'} onClick={() => setUserList('active')}>Most active</button>
-              </div>
-              {userList === 'newest' && (
-                <div className="ad-tools">
-                  <label className="ad-search"><Search size={13} aria-hidden="true" /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search these" aria-label="Search newest users" /></label>
-                  <button className="secondary-button compact-button" onClick={() => downloadCsv(recent)}><Download size={14} /> CSV</button>
-                </div>
-              )}
-            </div>
-            {userList === 'newest' ? (
-            <div className="ad-table-wrap">
-              <table className="lb-table">
-                <thead><tr><th>User</th><th>Country</th><th>Sign-in</th><th>Joined</th><th>Runs</th><th>Best</th></tr></thead>
-                <tbody>
-                  {recent.map((item) => (
-                    <tr key={item.id}>
-                      <td className="ad-user"><strong>{item.name}</strong><small>{item.email}</small></td>
-                      <td>{item.country ? `${countryFlag(item.country)} ${item.country}` : '–'}</td>
-                      <td>{item.google ? 'Google' : 'Email'}</td>
-                      <td>{shortDate(item.joinedAt)}</td>
-                      <td>{number(item.runs)}</td>
-                      <td>{item.runs ? `${Math.round(item.bestWpm)}` : '–'}</td>
-                    </tr>
-                  ))}
-                  {recent.length === 0 && <tr><td colSpan={6}>No matching users.</td></tr>}
-                </tbody>
-              </table>
-            </div>
-            ) : (
-            <div className="ad-table-wrap">
-              <table className="lb-table">
-                <thead><tr><th>User</th><th>Runs</th><th>Best</th><th>Time typed</th><th>Last active</th></tr></thead>
-                <tbody>
-                  {data.topUsers.map((item) => (
-                    <tr key={item.id}>
-                      <td className="ad-user"><strong>{item.name}</strong><small>{item.email}</small></td>
-                      <td>{number(item.runs)}</td>
-                      <td>{Math.round(item.bestWpm)}</td>
-                      <td>{Math.round(item.seconds / 60)}m</td>
-                      <td>{shortDate(item.lastActive)}</td>
-                    </tr>
-                  ))}
-                  {data.topUsers.length === 0 && <tr><td colSpan={5}>No runs yet.</td></tr>}
-                </tbody>
-              </table>
-            </div>
-            )}
-          </section>
-          )}
+          {section === 'users' && <AdminUsers token={token} updated={data.generatedAt} />}
           {section === 'guests' && <Guests guests={data.guests} online={data.online} />}
+          {section === 'usage' && <AdminUsage token={token} updated={data.generatedAt} />}
+          {section === 'problems' && <AdminProblems problems={problems} token={token} onSolved={(id) => setProblems((list) => list?.filter((item) => item.id !== id) ?? null)} />}
           {section === 'activity' && (
           <VisitList logs={data.logs} me={user.id} />
           )}

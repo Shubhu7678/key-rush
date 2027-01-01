@@ -12,6 +12,8 @@ export interface Run {
   accuracy: number;
   mistakes: number;
   durationSeconds: number;
+  rawWpm?: number | null;
+  consistency?: number | null;
   xpEarned?: number | null;
   keyStats?: Array<{ key: string; attempts: number; mistakes: number }> | null;
   racePlace?: number | null;
@@ -31,6 +33,9 @@ export interface ModeRecord {
   bestWpm: number;
   bestAccuracy: number;
   bestAt: Date;
+  /** Of the best run. Missing when it was typed before these were kept. */
+  bestRaw?: number;
+  bestConsistency?: number;
 }
 
 export interface Day {
@@ -157,11 +162,16 @@ export function addRun(totals: TotalsData, run: Run): boolean {
   const mode = run.mode ?? 'time';
   if (!isLesson && (mode === 'time' || mode === 'words')) {
     const target = mode === 'time' ? run.timeLimitSeconds ?? 30 : run.wordCount ?? 0;
-    const record = totals.records[`${mode}:${target}`] ?? { runs: 0, wpmSum: 0, accuracySum: 0, bestWpm: 0, bestAccuracy: 0, bestAt: run.createdAt };
+    const record: ModeRecord = totals.records[`${mode}:${target}`] ?? { runs: 0, wpmSum: 0, accuracySum: 0, bestWpm: 0, bestAccuracy: 0, bestAt: run.createdAt };
     if (!record.runs || beats(attempt, { wpm: record.bestWpm, accuracy: record.bestAccuracy, at: record.bestAt })) {
       record.bestWpm = run.wpm;
       record.bestAccuracy = run.accuracy;
       record.bestAt = run.createdAt;
+      // They belong to this run, so the old best's never stay behind.
+      delete record.bestRaw;
+      delete record.bestConsistency;
+      if (typeof run.rawWpm === 'number') record.bestRaw = run.rawWpm;
+      if (typeof run.consistency === 'number') record.bestConsistency = run.consistency;
     }
     record.runs += 1;
     record.wpmSum += run.wpm;
@@ -229,6 +239,8 @@ export function modeRecords(totals: TotalsData) {
         bestWpm: record.bestWpm,
         bestAccuracy: record.bestAccuracy,
         bestAt: record.bestAt,
+        bestRaw: record.bestRaw,
+        bestConsistency: record.bestConsistency,
         averageAccuracy: average(record.accuracySum, record.runs, 1),
       };
     })

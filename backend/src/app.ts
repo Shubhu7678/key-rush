@@ -1,8 +1,10 @@
 import 'dotenv/config';
 import cors from 'cors';
-import express from 'express';
+import express, { type NextFunction, type Request, type Response } from 'express';
 
 import { connectDatabase } from './lib/db.js';
+import { reportError } from './lib/errors.js';
+import { countCalls } from './lib/usage.js';
 import { byEmail, byPerson, memoryLimit, rateLimit } from './middleware/rateLimit.js';
 
 import authRoutes from './routes/auth.js';
@@ -19,6 +21,7 @@ import guestRoutes from './routes/guests.js';
 import reminderRoutes from './routes/reminders.js';
 import roomRoutes from './routes/rooms.js';
 import friendRoutes from './routes/friends.js';
+import errorRoutes from './routes/errors.js';
 import certificateRoutes from './routes/certificates.js';
 
 export const app = express();
@@ -40,6 +43,7 @@ if ((process.env.JWT_SECRET?.length ?? 0) < 32) console.warn('SECURITY: JWT_SECR
 
 // Browsers hide this header from the page unless it is named here, and the app waits as long as it says.
 app.use(cors({ origin: '*', exposedHeaders: ['Retry-After'] }));
+app.use('/api', countCalls);
 // Stops a flood from one address before its body is read or the database is touched. Room for a class of about 100.
 // Races and rooms have their own ceilings below, because each racer calls them several times a second.
 const flood = memoryLimit(3000, 1);
@@ -66,7 +70,7 @@ app.use('/api', async (_request, response, next) => {
     console.error('MongoDB connection failed:', error);
 
     response.status(503).json({
-      message: 'Database connection failed'
+      message: 'KeyRush is having trouble right now. Please try again in a moment.'
     });
   }
 });
@@ -111,6 +115,9 @@ app.post('/api/friends', rateLimit('friends', 30, 10, byPerson));
 app.post('/api/certificates', rateLimit('certificates', 30, 10, byPerson));
 app.delete('/api/auth/me', rateLimit('delete', 10, 15, byPerson));
 
+app.post('/api/errors', rateLimit('errors', 20, 10, byPerson));
+
+app.use('/api/errors', errorRoutes);
 app.use('/api/auth', authRoutes);
 app.use('/api/races', raceRoutes);
 app.use('/api/sessions', sessionRoutes);
@@ -132,5 +139,16 @@ app.use((request, response) =>
     message: `Route not found: ${request.path}`
   })
 );
+
+// Anything a route did not expect ends here, instead of leaving the visitor waiting. Express needs all four parameters.
+app.use(async (error: unknown, request: Request, response: Response, next: NextFunction) => {
+  // Unreadable or oversized requests are the sender's mistake, not a problem to report.
+  const status = (error as { status?: unknown })?.status;
+  const theirs = typeof status === 'number' && status >= 400 && status < 500;
+  // Before the answer, because Vercel may pause the server right after it.
+  if (!theirs) await reportError(`${request.method} ${request.path}`.replace(/\/([a-f0-9-]{20,}|\d+)(?=\/|$)/g, '/:id'), error);
+  if (response.headersSent) return next(error);
+  return response.status(theirs ? status : 500).json({ message: theirs ? 'That request could not be read.' : 'Something went wrong on our side. Please try again.' });
+});
 
 export default app;

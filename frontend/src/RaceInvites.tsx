@@ -20,7 +20,7 @@ const Context = createContext<Invites>({ asking: null, ask: () => undefined });
 export const useInvites = () => useContext(Context);
 
 /** Runs `job` now and again after each answer, `ms` apart, while the tab is on screen. */
-function useAsk(on: boolean, ms: number, job: () => Promise<unknown>) {
+function useAsk(on: boolean, ms: number, job: (signal: AbortSignal) => Promise<unknown>) {
   const latest = useRef(job);
   latest.current = job;
   useEffect(() => {
@@ -28,17 +28,18 @@ function useAsk(on: boolean, ms: number, job: () => Promise<unknown>) {
     let timer = 0;
     let stopped = false;
     let asking = false;
+    const stop = new AbortController();
     const run = async () => {
       window.clearTimeout(timer);
       if (stopped || asking || document.visibilityState !== 'visible') return;
       asking = true;
-      const wait = await latest.current().then(() => ms, () => RETRY_MS);
+      const wait = await latest.current(stop.signal).then(() => ms, () => RETRY_MS);
       asking = false;
       if (!stopped) timer = window.setTimeout(run, wait);
     };
     void run();
     document.addEventListener('visibilitychange', run);
-    return () => { stopped = true; window.clearTimeout(timer); document.removeEventListener('visibilitychange', run); };
+    return () => { stopped = true; stop.abort(); window.clearTimeout(timer); document.removeEventListener('visibilitychange', run); };
   }, [on, ms]);
 }
 
@@ -106,12 +107,12 @@ export default function RaceInvites({ token, online, children }: { token: string
   useEffect(() => () => { sentId.current = ''; setSent(null); setAsking(null); setIncoming(null); setNotice(''); }, [token]);
 
   // Nobody is asked anything while typing, and with nobody else online there is no one to ask.
-  useAsk(Boolean(token) && !busy && (online ?? 0) > 1, LOOK_MS, async () => {
-    const { invite } = await getIncomingInvite(token);
+  useAsk(Boolean(token) && !busy && (online ?? 0) > 1, LOOK_MS, async (signal) => {
+    const { invite } = await getIncomingInvite(token, signal);
     setIncoming(invite && !answered.current.has(invite.id) ? invite : null);
   });
-  useAsk(Boolean(token && sent) && !busy, ANSWER_MS, async () => {
-    if (sent) readAnswer((await getSentInvite(token, sent.id)).invite, sent.userId);
+  useAsk(Boolean(token && sent) && !busy, ANSWER_MS, async (signal) => {
+    if (sent) readAnswer((await getSentInvite(token, sent.id, signal)).invite, sent.userId);
   });
 
   const takeBack = useCallback(() => {

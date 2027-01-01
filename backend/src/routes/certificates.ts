@@ -1,10 +1,10 @@
-import { Router } from 'express';
 import type { NextFunction, Response } from 'express';
 import { newCode } from '../lib/code.js';
 import { authenticate, type AuthRequest } from '../middleware/authenticate.js';
 import { Certificate } from '../models/Certificate.js';
 import { PracticeSession } from '../models/PracticeSession.js';
 import { User } from '../models/User.js';
+import { Router } from '../lib/router.js';
 
 const router = Router();
 /** Shorter tests say too little about how someone types. */
@@ -32,7 +32,7 @@ router.post('/', authenticate, route(async (request, response) => {
   const good = run.mode === 'exam' ? run.passed === true : run.mode === 'time' && !run.lessonId.startsWith('lesson-') && run.timeLimitSeconds >= SHORTEST && run.accuracy >= LEAST_ACCURACY;
   if (!good) return response.status(400).json({ message: 'Certificates are for passed exams, and for tests of a minute or more with at least 90% accuracy.' });
   const made = { _id: newCode(10), userId: run.userId, sessionId: run._id, name: owner.name, lessonId: run.lessonId, seconds: run.timeLimitSeconds, wpm: run.wpm, accuracy: run.accuracy, playedAt: run.createdAt };
-  const row = await Certificate.findOneAndUpdate({ sessionId: run._id }, { $setOnInsert: made }, { new: true, upsert: true }).lean<Row>();
+  const row = await Certificate.findOneAndUpdate({ sessionId: run._id }, { $setOnInsert: made }, { returnDocument: 'after', upsert: true }).lean<Row>();
   return response.status(201).json({ certificate: view(row!) });
 }));
 

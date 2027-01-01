@@ -18,7 +18,9 @@ export default function PublicProfilePage({ username, user, token }: { username:
     setProfile(null);
     setError('');
     setFriend('');
-    getPublicProfile(username).then(({ profile: loaded }) => setProfile(loaded)).catch((reason) => setError(reason instanceof Error ? reason.message : 'Could not load this profile.'));
+    const stop = new AbortController();
+    getPublicProfile(username, stop.signal).then(({ profile: loaded }) => { if (!stop.signal.aborted) setProfile(loaded); }).catch((reason) => { if (!stop.signal.aborted) setError(reason instanceof Error ? reason.message : 'Could not load this profile.'); });
+    return () => stop.abort();
   }, [username]);
 
   if (error) {

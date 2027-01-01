@@ -1,10 +1,10 @@
-import { Router } from 'express';
 import { randomUUID } from 'node:crypto';
 import type { NextFunction, Request, Response } from 'express';
 import { botSpeeds, GENTLE_RACES } from '../lib/bots.js';
 import { passages as racePassages } from '../lib/passages.js';
 import { optionalAuth, type AuthRequest } from '../middleware/authenticate.js';
 import { RaceModel, type RaceData, type RacerData } from '../models/Race.js';
+import { Router } from '../lib/router.js';
 
 const router = Router();
 const queueFallbackMs = 7000;
@@ -118,7 +118,7 @@ async function startRace(race: RaceData, now: number) {
   const started = await RaceModel.findOneAndUpdate(
     { _id: race._id, startedAt: null, racers: { $size: race.racers.length } },
     { $set: { startedAt }, $push: { racers: { $each: bots } } },
-    { new: true },
+    { returnDocument: 'after' },
   ).lean<RaceData>();
   // Someone else started it, or a player joined meanwhile: read what is stored now.
   return started ?? RaceModel.findById(race._id).lean<RaceData>();
@@ -151,7 +151,7 @@ router.post('/join', optionalAuth, route(async (request: AuthRequest, response) 
   const joined = await RaceModel.findOneAndUpdate(
     { startedAt: null, createdAt: { $gt: now - queueFallbackMs }, 'racers.1': { $exists: false } },
     { $push: { racers: player } },
-    { sort: { createdAt: 1 }, new: true },
+    { sort: { createdAt: 1 }, returnDocument: 'after' },
   ).lean<RaceData>();
   if (joined) {
     const race = (await startRace(joined, now)) ?? joined;
@@ -208,7 +208,7 @@ router.post('/:raceId/progress', route(async (request, response) => {
   const saved = await RaceModel.findOneAndUpdate(
     { _id: race._id, racers: { $elemMatch: { id: playerId, finishedAt: null } } },
     { $set: { 'racers.$.progress': update.progress, 'racers.$.mistakes': update.mistakes, 'racers.$.wpm': update.wpm, 'racers.$.finishedAt': update.finishedAt } },
-    { new: true },
+    { returnDocument: 'after' },
   ).lean<RaceData>();
   return response.json({ race: serializeRace(saved ?? (await RaceModel.findById(race._id).lean<RaceData>()) ?? race, now) });
 }));

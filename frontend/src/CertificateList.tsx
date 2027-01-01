@@ -10,8 +10,9 @@ export default function CertificateList({ token }: { token: string }) {
   useEffect(() => {
     if (!token) { setMine([]); return; }
     let stopped = false;
-    getCertificates(token).then(({ certificates }) => { if (!stopped) setMine(certificates); }).catch(() => undefined);
-    return () => { stopped = true; };
+    const stop = new AbortController();
+    getCertificates(token, stop.signal).then(({ certificates }) => { if (!stopped) setMine(certificates); }).catch(() => undefined);
+    return () => { stopped = true; stop.abort(); };
   }, [token]);
   if (mine.length === 0) return null;
   return (

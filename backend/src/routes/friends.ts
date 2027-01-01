@@ -1,4 +1,3 @@
-import { Router } from 'express';
 import type { NextFunction, Response } from 'express';
 import mongoose from 'mongoose';
 import { AWAY_AFTER_MS, ONLINE_WINDOW_MS } from '../lib/activity.js';
@@ -10,6 +9,7 @@ import { Friend, type FriendData } from '../models/Friend.js';
 import { Presence } from '../models/Presence.js';
 import { Totals } from '../models/Totals.js';
 import { User } from '../models/User.js';
+import { Router } from '../lib/router.js';
 
 const router = Router();
 router.use(authenticate);

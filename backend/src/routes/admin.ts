@@ -1,4 +1,3 @@
-import { Router } from 'express';
 import { requireAdmin } from '../lib/admin.js';
 import { authenticate } from '../middleware/authenticate.js';
 import { Challenge } from '../models/Challenge.js';
@@ -7,8 +6,11 @@ import { Presence } from '../models/Presence.js';
 import { KEPT_LOGS, ONLINE_WINDOW_MS } from '../lib/activity.js';
 import { shared } from '../lib/shared.js';
 import { allFigures } from '../lib/totalsStore.js';
+import { ErrorReport } from '../models/ErrorReport.js';
 import { GuestSession } from '../models/GuestSession.js';
 import { User } from '../models/User.js';
+import { Router } from '../lib/router.js';
+import { usageFigures } from '../lib/usage.js';
 
 const router = Router();
 router.use(authenticate, requireAdmin);
@@ -28,7 +30,7 @@ router.get('/overview', async (_request, response) => {
   const now = Date.now();
   const today = new Date(`${dayKey(new Date(now))}T00:00:00.000Z`);
   const ago = (days: number) => new Date(today.getTime() - (days - 1) * DAY);
-  const [totalUsers, newToday, newWeek, newMonth, signups, countries, providers, [challengeTotals, guestTotals], recentUsers, players] = await Promise.all([
+  const [totalUsers, newToday, newWeek, newMonth, signups, countries, providers, [challengeTotals, guestTotals], players] = await Promise.all([
     User.countDocuments(),
     User.countDocuments({ createdAt: { $gte: today } }),
     User.countDocuments({ createdAt: { $gte: ago(7) } }),
@@ -37,7 +39,6 @@ router.get('/overview', async (_request, response) => {
     User.aggregate([{ $group: { _id: '$country', count: { $sum: 1 } } }, { $sort: { count: -1 } }]),
     User.aggregate([{ $group: { _id: { $cond: [{ $ifNull: ['$googleId', false] }, 'Google', 'Email'] }, count: { $sum: 1 } } }]),
     lifetime.get(),
-    User.find().sort({ createdAt: -1 }).limit(20).select('name email username country googleId createdAt').lean(),
     allFigures(),
   ]);
 
@@ -68,8 +69,6 @@ router.get('/overview', async (_request, response) => {
   const speeds = [...bandCounts].sort(([left], [right]) => left - right).map(([_id, count]) => ({ _id, count }));
   const perUser = players.map(({ userId, data }) => ({ _id: userId, runs: data.runs, best: data.bestWpm, days: data.days.filter((day) => day.runs > 0).length }));
   const totals = [{ races: sum((data) => data.race.races), seconds: sum((data) => data.durationSeconds), wpm: totalRuns ? sum((data) => data.wpmSum) / totalRuns : 0, accuracy: totalRuns ? sum((data) => data.accuracySum) / totalRuns : 0 }];
-  const topUsers = [...players].sort((left, right) => right.data.runs - left.data.runs).slice(0, 10)
-    .map(({ userId, data }) => ({ _id: userId, runs: data.runs, best: data.bestWpm, seconds: data.durationSeconds, last: data.lastAt }));
 
   const onlineSince = new Date(now - ONLINE_WINDOW_MS);
   const [onlineTotal, onlineSignedIn, logs] = await Promise.all([
@@ -87,9 +86,6 @@ router.get('/overview', async (_request, response) => {
     { $match: { clientId: { $in: present.map((row) => row._id) } } },
     { $group: { _id: '$clientId', games: { $sum: 1 }, best: { $max: '$wpm' } } },
   ])).map((row) => [row._id, row]));
-  const stats = new Map(perUser.map((row) => [String(row._id), row]));
-  const topIds = topUsers.map((row) => row._id);
-  const topNames = new Map((await User.find({ _id: { $in: topIds } }).select('name email').lean()).map((user) => [String(user._id), user]));
 
   const signupMap = new Map(signups.map((row) => [row._id, row.count]));
   const daily = Array.from({ length: DAYS }, (_, index) => {
@@ -133,15 +129,60 @@ router.get('/overview', async (_request, response) => {
     countries: countries.map((row) => ({ code: row._id ?? null, count: row.count })),
     providers: providers.map((row) => ({ label: row._id, count: row.count })),
     speeds: speeds.map((row) => ({ from: row._id, count: row.count })),
-    recentUsers: recentUsers.map((user) => ({
-      id: String(user._id), name: user.name, email: user.email, username: user.username ?? null, country: user.country ?? null,
-      google: Boolean(user.googleId), joinedAt: user.createdAt, runs: stats.get(String(user._id))?.runs ?? 0, bestWpm: stats.get(String(user._id))?.best ?? 0,
-    })),
-    topUsers: topUsers.map((row) => ({
-      id: String(row._id), name: topNames.get(String(row._id))?.name ?? 'Deleted account', email: topNames.get(String(row._id))?.email ?? '',
-      runs: row.runs, bestWpm: row.best, seconds: row.seconds, lastActive: row.last,
-    })),
   });
+});
+
+const MOST_USERS = 200;
+
+/** Every user, one page at a time: the newest first, or those with the most runs. The search covers everyone, not just this page. */
+router.get('/users', async (request, response) => {
+  const whole = (value: unknown, otherwise: number) => { const given = Math.floor(Number(value)); return Number.isFinite(given) && given >= 0 ? given : otherwise; };
+  const from = whole(request.query.from, 0);
+  const count = Math.min(MOST_USERS, Math.max(1, whole(request.query.count, 25)));
+  const search = typeof request.query.search === 'string' ? request.query.search.trim().slice(0, 60) : '';
+  // What was typed is looked for as it is, never read as a pattern.
+  const like = { $regex: search.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), $options: 'i' };
+  const filter = search ? { $or: [{ name: like }, { email: like }, { username: like }] } : {};
+  const players = await allFigures();
+  const figures = new Map(players.map(({ userId, data }) => [String(userId), data]));
+  const fields = 'name email username country googleId createdAt';
+
+  let total: number;
+  let users;
+  if (request.query.sort === 'active') {
+    const found = (await User.find(filter).sort({ createdAt: -1, _id: -1 }).select('_id').lean()).map((user) => String(user._id));
+    total = found.length;
+    const ids = found.sort((left, right) => (figures.get(right)?.runs ?? 0) - (figures.get(left)?.runs ?? 0)).slice(from, from + count);
+    const byId = new Map((await User.find({ _id: { $in: ids } }).select(fields).lean()).map((user) => [String(user._id), user]));
+    users = ids.flatMap((id) => byId.get(id) ?? []);
+  } else {
+    [total, users] = await Promise.all([User.countDocuments(filter), User.find(filter).sort({ createdAt: -1, _id: -1 }).skip(from).limit(count).select(fields).lean()]);
+  }
+  return response.json({
+    total,
+    users: users.map((user) => {
+      const data = figures.get(String(user._id));
+      return {
+        id: String(user._id), name: user.name, email: user.email, username: user.username ?? null, country: user.country ?? null, google: Boolean(user.googleId),
+        joinedAt: user.createdAt, runs: data?.runs ?? 0, bestWpm: data?.bestWpm ?? 0, seconds: data?.durationSeconds ?? 0, lastActive: data?.lastAt ?? null,
+      };
+    }),
+  });
+});
+
+/** How many calls each person made in the last seven days. */
+router.get('/usage', async (_request, response) => response.json(await usageFigures()));
+
+/** The problems of the last 30 days, the latest first. */
+router.get('/errors', async (_request, response) => {
+  const rows = await ErrorReport.find().sort({ lastAt: -1 }).limit(50).lean();
+  return response.json({ errors: rows.map(({ _id, ...row }) => ({ id: _id, ...row })) });
+});
+
+/** Solved. If it happens again it comes back as new. */
+router.delete('/errors/:id', async (request, response) => {
+  await ErrorReport.deleteOne({ _id: String(request.params.id) });
+  return response.status(204).end();
 });
 
 export default router;

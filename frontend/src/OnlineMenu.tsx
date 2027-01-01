@@ -32,15 +32,16 @@ function OnlineList({ online, token, first = null, onPick }: { online: number; t
   // Asked for only while the list is open, and kept fresh so nobody looks free when they are not.
   useEffect(() => {
     let cancelled = false;
+    const stop = new AbortController();
     const load = () => {
       if (document.visibilityState !== 'visible') return;
-      getOnlinePeople(token)
+      getOnlinePeople(token, stop.signal)
         .then((next) => { if (!cancelled) { setData((shown) => ({ ...next, people: arrange(next.people, shown?.people) })); setFailed(false); } })
         .catch(() => { if (!cancelled) setFailed(true); });
     };
     load();
     const timer = window.setInterval(load, REFRESH_MS);
-    return () => { cancelled = true; window.clearInterval(timer); };
+    return () => { cancelled = true; stop.abort(); window.clearInterval(timer); };
   }, [online, token]);
 
   const people = data?.people ?? [];

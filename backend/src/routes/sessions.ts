@@ -1,4 +1,3 @@
-import { Router } from 'express';
 import mongoose from 'mongoose';
 import { z } from 'zod';
 import { authenticate, type AuthRequest } from '../middleware/authenticate.js';
@@ -10,8 +9,10 @@ import { logActivity } from '../lib/activity.js';
 import { onceOnly } from '../lib/onceOnly.js';
 import { average, modeRecords, type Run } from '../lib/totals.js';
 import { countRun, KEPT_RUNS, totalsFor, trimRuns, typingDays } from '../lib/totalsStore.js';
-import { DEFAULT_GOAL_MINUTES, localDay, shiftDay, streaks, typingWeek } from '../lib/typingTime.js';
+import { bestByDay, DEFAULT_GOAL_MINUTES, localDay, shiftDay, streaks, typingWeek } from '../lib/typingTime.js';
 import { User } from '../models/User.js';
+import { reportError } from '../lib/errors.js';
+import { Router } from '../lib/router.js';
 
 const router = Router();
 /** Faster than this is a script, not a typist. */
@@ -30,6 +31,9 @@ const sessionSchema = z.object({
   accuracy: z.number().min(0).max(100),
   mistakes: z.number().int().min(0),
   durationSeconds: z.number().int().min(0).max(3600),
+  // Extras: a strange value is left out, never a reason to lose the run.
+  rawWpm: z.number().min(0).max(500).optional().catch(undefined),
+  consistency: z.number().min(0).max(100).optional().catch(undefined),
   dailyDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
   racePlace: z.number().int().min(1).max(20).optional(),
   raceSize: z.number().int().min(1).max(20).optional(),
@@ -80,9 +84,9 @@ async function saveRun(userId: string, input: SessionInput, playedAt?: Date, tim
   // The run itself is safe now. If counting fails it is picked up with the next run, and nothing is trimmed before that.
   await countRun(userId, session.toObject() as unknown as Run)
     .then(() => trimRuns(userId))
-    .catch((error) => console.error('Counting or trimming runs failed:', error));
+    .catch((error) => reportError('Counting or trimming runs failed', error));
   // The first run of a week puts you in a league. A league problem must never lose the run itself.
-  if (!playedAt || weekKey(playedAt) === weekKey()) await joinLeague(userId).catch((error) => console.error('League join failed:', error));
+  if (!playedAt || weekKey(playedAt) === weekKey()) await joinLeague(userId).catch((error) => reportError('League join failed', error));
   return session;
 }
 
@@ -101,7 +105,7 @@ router.post('/import', async (request: AuthRequest, response) => {
     const time = Date.parse(run.playedAt);
     const playedAt = new Date(Number.isFinite(time) ? Math.min(now, Math.max(now - IMPORT_WINDOW_MS, time)) : now);
     const saved = await onceOnly(request.userId!, run.runId, () => saveRun(request.userId!, parsed.data, playedAt, zoneOf(request.body.timeZone)))
-      .catch((error) => { console.error('Saving a late run failed:', error); return 'failed' as const; });
+      .catch((error) => { void reportError('Saving a late run failed', error); return 'failed' as const; });
     if (saved === 'failed') continue;
     if (saved !== 'busy' && typeof run.runId === 'string') settled.push(run.runId);
     if (typeof saved !== 'string') imported += 1;
@@ -119,7 +123,7 @@ router.post('/', async (request: AuthRequest, response) => {
   const { wpm, mode, racePlace } = parsed.data;
   const timeZone = zoneOf(request.body.timeZone);
   const session = await onceOnly(request.userId!, request.body.runId, () => saveRun(request.userId!, parsed.data, undefined, timeZone))
-    .catch((error) => { console.error('Saving a run failed:', error); return null; });
+    .catch((error) => { void reportError('Saving a run failed', error); return null; });
   if (!session) return response.status(500).json({ message: 'Could not save this run right now.' });
   if (typeof session === 'string') return response.status(409).json({ message: 'This run is already saved.' });
   // Keeps the reminder on the player's own day when they travel.
@@ -146,6 +150,7 @@ router.get('/stats', async (request: AuthRequest, response) => {
   const [totals, owner] = await Promise.all([totalsFor(request.userId!), User.findById(request.userId).select('dailyMinutes').lean()]);
   const days = await typingDays(request.userId!, totals);
   const today = localDay(new Date(), zoneOf(request.query.timeZone));
+  const bests = bestByDay(totals, days, zoneOf(request.query.timeZone));
   const week = typingWeek(days, today);
   const streak = streaks(days, today);
   const { race } = totals;
@@ -183,7 +188,7 @@ router.get('/stats', async (request: AuthRequest, response) => {
       modeRecords: modeRecords(totals),
       activityDays: days
         .filter((day) => day.runs > 0 && day.date >= shiftDay(today, -364))
-        .map((day) => ({ date: day.date, runs: day.runs }))
+        .map((day) => ({ date: day.date, runs: day.runs, seconds: day.partial ? null : day.seconds, best: bests.get(day.date) ?? null }))
         .reverse(),
       keyStats: [...totals.keys].sort((left, right) => right.mistakes - left.mistakes || left.key.localeCompare(right.key)),
     },

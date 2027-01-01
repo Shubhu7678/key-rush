@@ -87,6 +87,12 @@ export function consistency(seconds: Second[]) {
   return Math.max(0, Math.round((1 - spread / mean) * 100));
 }
 
+/** Speed counting every key pressed, the wrong and the corrected ones too. */
+export function rawSpeed({ keys, seconds }: Pick<Replay, 'keys' | 'seconds'>) {
+  const pressed = keys.reduce((total, [, , added]) => total + Array.from(added).length, 0);
+  return Math.round(pressed / 5 / (Math.max(seconds, 1) / 60) * 10) / 10;
+}
+
 export function saveReplay(owner: string, replay: Replay) {
   try {
     localStorage.setItem(storageKey(owner), JSON.stringify(replay));

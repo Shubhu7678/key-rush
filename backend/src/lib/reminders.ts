@@ -1,6 +1,7 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { User } from '../models/User.js';
-import { canSendMail, reminderMailer } from './mail.js';
+import { reportError } from './errors.js';
+import { canSendMail, mailIsResting, reminderMailer } from './mail.js';
 import { totalsFor, typingDays } from './totalsStore.js';
 import { localDay, streaks } from './typingTime.js';
 
@@ -49,15 +50,16 @@ export async function sendReminders(now = new Date()) {
       result.sent += 1;
     } catch (error) {
       result.failed += 1;
-      console.error('Streak reminder failed:', error);
+      await reportError('Streak reminder failed', error);
       await User.updateOne({ _id: user._id, reminderDay: today }, user.reminderDay ? { $set: { reminderDay: user.reminderDay } } : { $unset: { reminderDay: 1 } });
     }
   };
 
   const queue = [...waiting];
   await Promise.all(Array.from({ length: AT_ONCE }, async () => {
-    while (queue.length && result.sent + result.failed < MOST_PER_RUN && Date.now() - started < STOP_AFTER_MS) {
-      await remind(queue.shift()!).catch((error) => console.error('Streak reminder failed:', error));
+    // With the email service down, the rest would only fail one by one.
+    while (queue.length && !mailIsResting() && result.sent + result.failed < MOST_PER_RUN && Date.now() - started < STOP_AFTER_MS) {
+      await remind(queue.shift()!).catch((error) => reportError('Streak reminder failed', error));
     }
   }));
   mailer.close();

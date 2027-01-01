@@ -1,13 +1,17 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import ErrorState from './ErrorState';
 import { Link, useLocation } from 'react-router-dom';
 import { ArrowRight, Check, ChevronDown, Globe2, Link2 } from 'lucide-react';
-import { getLeaderboard, type Account, type LeaderboardRow } from './api';
+import { getLeaderboard, knownLeaderboard, type Account, type LeaderboardRow } from './api';
 import { countries, countryFlag, countryName, detectCountry } from './countries';
 import Lane from './Lane';
 import { PageSkeleton } from './Loading';
+import { DRAW_ALL, useVisibleRows } from './useVisibleRows';
 
 const TESTS = [15, 30, 60] as const;
+/** Someone stepping through countries or tests gets the one they stop at, not every one on the way. */
+const SETTLE_MS = 250;
+const keyOf = (row: LeaderboardRow) => row.username ?? `${row.rank}-${row.name}`;
 
 export default function LeaderboardPage({ user, token }: { user: Account | null; token: string }) {
   // Someone who just signed up to see their rank arrives with the test they took.
@@ -15,26 +19,63 @@ export default function LeaderboardPage({ user, token }: { user: Account | null;
   const [seconds, setSeconds] = useState<(typeof TESTS)[number]>(() => TESTS.find((test) => test === (state as { seconds?: number } | null)?.seconds) ?? 30);
   const [period, setPeriod] = useState<'all' | 'week'>('all');
   const [scope, setScope] = useState<string>(() => user?.country ?? detectCountry() ?? 'world');
-  const [data, setData] = useState<{ total: number; rows: LeaderboardRow[]; me: LeaderboardRow | null } | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [data, setData] = useState(() => knownLeaderboard(token, { seconds, period, country: scope === 'world' ? null : scope }));
+  const [loading, setLoading] = useState(!data);
   const [error, setError] = useState('');
   const [attempt, setAttempt] = useState(0);
   const [invite, setInvite] = useState<'idle' | 'copied' | 'manual'>('idle');
 
+  // The pages after the first one. They belong to one board, so another board starts without them.
+  const [more, setMore] = useState<LeaderboardRow[]>([]);
+  const [asking, setAsking] = useState(false);
+  const [moreFailed, setMoreFailed] = useState(false);
+  const board = useRef(0);
+  const nextPage = useRef<AbortController | null>(null);
+  const shown = useRef(data);
+  shown.current = data;
+
   useEffect(() => {
     let cancelled = false;
+    const stop = new AbortController();
+    nextPage.current?.abort();
+    board.current += 1;
+    setMore([]);
+    setAsking(false);
+    setMoreFailed(false);
     // The board on screen stays (dimmed) until the new one arrives, so a change of filter does not flash.
-    setLoading(true);
+    const query = { seconds, period, country: scope === 'world' ? null : scope };
+    const before = knownLeaderboard(token, query);
+    if (before) setData(before);
+    setLoading(!before);
     setError('');
-    getLeaderboard(token, { seconds, period, country: scope === 'world' ? null : scope })
+    const load = () => getLeaderboard(token, query, stop.signal)
       .then((result) => { if (!cancelled) { setData(result); setLoading(false); } })
       .catch((reason) => { if (!cancelled) { setData(null); setLoading(false); setError(reason instanceof Error ? reason.message : 'Could not load the leaderboard.'); } });
-    return () => { cancelled = true; };
+    // Nothing on screen yet: then there is no reason to wait.
+    const timer = window.setTimeout(() => void load(), shown.current ? SETTLE_MS : 0);
+    return () => { cancelled = true; stop.abort(); nextPage.current?.abort(); window.clearTimeout(timer); };
   }, [seconds, period, scope, token, attempt]);
 
+  const rows = data ? [...data.rows, ...more] : [];
+  const { list, from, to, before, after } = useVisibleRows<HTMLOListElement>(rows.length);
+  // Places can shift between two pages, so the next one starts after the last place on screen.
+  const reached = rows.length ? rows[rows.length - 1].rank : 0;
+  const yourRow = rows.find((row) => row.isYou) ?? data?.me ?? null;
+
+  function showMore() {
+    const mine = board.current;
+    // Someone who was overtaken meanwhile is on the next page as well.
+    const have = new Set(rows.map(keyOf));
+    nextPage.current = new AbortController();
+    setAsking(true);
+    setMoreFailed(false);
+    getLeaderboard(token, { seconds, period, country: scope === 'world' ? null : scope, from: reached }, nextPage.current.signal).then((next) => {
+      if (mine === board.current) setMore([...more, ...next.rows.filter((row) => row.rank > reached && !have.has(keyOf(row)))]);
+    }).catch(() => { if (mine === board.current) setMoreFailed(true); }).finally(() => { if (mine === board.current) setAsking(false); });
+  }
+
   const place = scope === 'world' ? 'the world' : countryName(scope);
-  const yourRow = data?.rows.find((row) => row.isYou) ?? data?.me ?? null;
-  const above = yourRow && yourRow.rank > 1 ? data?.rows[yourRow.rank - 2] : undefined;
+  const above = yourRow && yourRow.rank > 1 ? rows.find((row) => row.rank === yourRow.rank - 1) : undefined;
   const top = Math.max(1, data?.rows[0]?.wpm ?? 1);
   const inviteUrl = `${window.location.origin}/leaderboard`;
 
@@ -91,12 +132,21 @@ export default function LeaderboardPage({ user, token }: { user: Account | null;
         {error && <ErrorState message={error} onRetry={() => setAttempt((value) => value + 1)} />}
         {!data && !error && <PageSkeleton shape="table" label="Loading the leaderboard" />}
         {data && data.rows.length > 0 && (
-          <ol className="lbt-rows">
-            {data.rows.map((row, index) => <Lane row={row} top={top} order={index} showFlag={scope === 'world'} key={row.username ?? `${row.rank}-${row.name}`} />)}
-            {data.me && <><li className="lbt-skip" aria-hidden="true">⋯</li><Lane row={data.me} top={top} order={data.rows.length} showFlag={scope === 'world'} /></>}
+          <ol ref={list} className={`lbt-rows ${rows.length > DRAW_ALL ? 'lbt-long' : ''}`}>
+            {before > 0 && <li className="lbt-gap" aria-hidden="true" style={{ height: before }} />}
+            {rows.slice(from, to).map((row, index) => <Lane row={row} top={top} order={from + index} of={data.total} showFlag={scope === 'world'} key={keyOf(row)} />)}
+            {after > 0 && <li className="lbt-gap" aria-hidden="true" style={{ height: after }} />}
+            {data.me && data.me.rank > reached && <><li className="lbt-skip" aria-hidden="true">⋯</li><Lane row={data.me} top={top} order={rows.length} of={data.total} showFlag={scope === 'world'} /></>}
           </ol>
         )}
       </section>
+
+      {data && !error && reached < data.total && rows.length > 0 && (
+        <div className="lbt-more">
+          <button type="button" className="secondary-button" disabled={asking} onClick={showMore}>{asking ? 'Loading…' : `Show ${Math.min(50, data.total - reached)} more`}</button>
+          <span role={moreFailed ? 'alert' : undefined}>{moreFailed ? 'That did not load. Try again.' : `${reached.toLocaleString()} of ${data.total.toLocaleString()}`}</span>
+        </div>
+      )}
 
       {data && (
         <section className="lbt-invite" aria-labelledby="lbt-invite">
