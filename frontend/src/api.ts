@@ -2,6 +2,7 @@ import { changesAnswers, forgetAnswers, known, recent } from './answers';
 import { mustWait, noteRefusal } from './slowDown';
 import { canRepeat, createSteady, isOutage, nextTry } from './steady';
 import type { ActivityDay } from './keyStats';
+import type { BestDay } from './typingTime';
 import { createFlights, isStopped } from './flights';
 import type { Busy } from './busy';
 import { detectCountry } from './countries';
@@ -91,6 +92,8 @@ export interface UserStats {
   dailyMinutes: number;
   /** The last seven days, today last. */
   typingWeek: TypingDay[];
+  /** The most time typed on one day, before today. Null until there is such a day. */
+  bestDay?: BestDay | null;
   currentStreak: number;
   longestStreak: number;
   lessonsCompleted: number;

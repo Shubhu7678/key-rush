@@ -1,11 +1,11 @@
 import { useState } from 'react';
-import { Check, Flame } from 'lucide-react';
-import { GOAL_MINUTES, shortTime, timeNote, type TypingDay } from './typingTime';
+import { Check, Flame, Trophy } from 'lucide-react';
+import { clock, GOAL_MINUTES, shortTime, timeNote, type BestDay, type TypingDay } from './typingTime';
 
 const dayName = (date: string, weekday: 'short' | 'long') => new Date(`${date}T00:00:00.000Z`).toLocaleDateString(undefined, { weekday, timeZone: 'UTC' });
 
 /** Today's typing time against the goal, and the last seven days. Every column is one day's goal, filling up. */
-export default function DailyTime({ week, goal, streak, onGoalChange }: { streak: number; week: TypingDay[]; goal: number; onGoalChange: (minutes: number) => Promise<boolean> }) {
+export default function DailyTime({ week, goal, best, streak, onGoalChange }: { streak: number; best?: BestDay | null; week: TypingDay[]; goal: number; onGoalChange: (minutes: number) => Promise<boolean> }) {
   const [failed, setFailed] = useState(false);
   const today = week[week.length - 1];
   if (!today) return null;
@@ -14,6 +14,9 @@ export default function DailyTime({ week, goal, streak, onGoalChange }: { streak
   const done = today.seconds >= target;
   // Left out when some days have no known time, because the sum would be too low.
   const total = week.some((day) => day.partial) || week.filter((day) => day.seconds > 0).length < 2 ? 0 : week.reduce((sum, day) => sum + day.seconds, 0);
+  // The record includes today as soon as today is the longest day.
+  const isRecord = today.seconds > (best?.seconds ?? 0);
+  const record = isRecord ? today : best;
   const describe = (day: TypingDay) => `${dayName(day.date, 'long')}: ${day.partial ? 'played, time not saved' : day.seconds ? `${shortTime(day.seconds)} typed${day.seconds >= target ? ', goal reached' : ''}` : 'no typing'}`;
 
   return (
@@ -23,9 +26,10 @@ export default function DailyTime({ week, goal, streak, onGoalChange }: { streak
         <div className="tt-today">
           <p className="tt-now"><strong>{today.seconds > 0 && (done || today.seconds < 60) ? shortTime(today.seconds) : Math.floor(today.seconds / 60)}</strong> {done ? 'today' : `of ${goal} min today`}</p>
           <span className="tt-bar" aria-hidden="true"><i style={{ width: `${share(today.seconds) * 100}%` }} /></span>
-          <p className="tt-note">{timeNote(week, goal)}</p>
+          <p className="tt-note">{timeNote(week, goal, best)}</p>
           <div className="tt-rows">
             {streak > 0 && <p><span>Streak</span><span className="tt-streak"><Flame size={17} aria-hidden="true" /><b>{streak}</b> {streak === 1 ? 'day' : 'days'}{!today.runs && ', play today to keep it'}</span></p>}
+            {record && <p><span>Best day</span><span className="tt-streak"><Trophy size={16} aria-hidden="true" /><b>{clock(record.seconds)}</b> {isRecord ? 'today' : new Date(`${record.date}T00:00:00.000Z`).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })}</span></p>}
             <div className="tt-goal" role="group" aria-label="Daily goal in minutes">
               <span>Daily goal</span>
               <div>{GOAL_MINUTES.map((minutes) => (

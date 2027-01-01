@@ -54,6 +54,7 @@ import { hasGrown, keepGrown, readGrown, setShowsAll, showsAll } from './menuGro
 import CompeteTabs, { isCompetePath } from './CompeteTabs';
 import { applyTextSize } from './textSize';
 import { KEPT, KEPT_ADDED, notSavedNote, saveRun, useKeptRuns } from './unsavedRuns';
+import DailyGoal from './DailyGoal';
 import { DEFAULT_GOAL_MINUTES, GOAL_DONE, goalJustReached, guestWeek, localDay, shortTime, timeNote } from './typingTime';
 import { detectCountry } from './countries';
 import KeyboardGuide, { KeyInstruction } from './KeyboardGuide';
@@ -573,6 +574,7 @@ function PracticeApp({ user, token, online, onSignOut, onCountryChange, onProfil
     return {
       seconds,
       minutes,
+      days,
       share: Math.min(1, seconds / (minutes * 60)),
       streak: user ? stats!.currentStreak : guestStreak(runs),
       label: seconds >= minutes * 60 ? `${shortTime(seconds)} today` : `${seconds < 60 && seconds > 0 ? shortTime(seconds) : Math.floor(seconds / 60)} of ${minutes} min`,
@@ -777,7 +779,7 @@ function PracticeApp({ user, token, online, onSignOut, onCountryChange, onProfil
         // A slow answer must not land on the next run.
         if (runCount.current !== thisRun) return;
         setGoalReached(reached);
-        setRunTimeNote(reached ? GOAL_DONE : timeNote(accountStats.typingWeek ?? [], accountStats.dailyMinutes));
+        setRunTimeNote(reached ? GOAL_DONE : timeNote(accountStats.typingWeek ?? [], accountStats.dailyMinutes, accountStats.bestDay));
       }).catch(() => undefined);
       setSaveMessage('Result saved to your practice history.');
     }).catch((reason) => {
@@ -1233,15 +1235,12 @@ function PracticeApp({ user, token, online, onSignOut, onCountryChange, onProfil
               <span aria-hidden="true"><page.icon size={16} /></span>
               <strong>{page.title}</strong>
             </span>
-            {headerGoal && <Link className="tb-fact" to={user ? '/stats' : '/'} title={headerGoal.share >= 1 ? 'Today’s typing goal is done' : `${shortTime(Math.ceil((headerGoal.minutes * 60 - headerGoal.seconds) / 60) * 60)} more to reach today’s goal`}>
-              <svg className={headerGoal.share >= 1 ? 'tb-ring-done' : ''} viewBox="0 0 20 20" width="20" height="20" aria-hidden="true">
-                <circle cx="10" cy="10" r="8" />
-                {headerGoal.share >= 1 ? <path d="m6.3 10.3 2.6 2.6 4.9-5.4" />
-                  : headerGoal.share > 0 && <circle className="tb-ring" cx="10" cy="10" r="8" pathLength={100} strokeDasharray={`${headerGoal.share * 100} 100`} transform="rotate(-90 10 10)" />}
-              </svg>
-              <span>{headerGoal.share >= 1 ? <><b>{shortTime(headerGoal.seconds)}</b> today<span className="visually-hidden">, goal reached</span></>
-                : <><b>{headerGoal.seconds > 0 && headerGoal.seconds < 60 ? shortTime(headerGoal.seconds) : Math.floor(headerGoal.seconds / 60)}</b> of {headerGoal.minutes} min<span className="visually-hidden"> today</span></>}</span>
-            </Link>}
+            {headerGoal && <DailyGoal week={headerGoal.days} minutes={headerGoal.minutes} best={stats?.bestDay} streak={headerGoal.streak} onGoalChange={user ? (minutes) => void changeDailyMinutes(minutes) : undefined} onStart={(seconds) => {
+              setTypingMode('time');
+              setTimeLimitSeconds(seconds);
+              if (!isModesPage) navigate('/');
+              resetPractice(selectedId);
+            }} />}
           </div>
           <div className="topbar-right">
             {/* A lone "1 online" is only the player themselves. */}
@@ -1249,7 +1248,6 @@ function PracticeApp({ user, token, online, onSignOut, onCountryChange, onProfil
             {stats && (
               <Link className="tb-today" to="/stats" title={`${stats.currentStreak} day streak. Typing time: ${sidebarGoal?.label ?? ''}.`}>
                 <span className={stats.currentStreak > 0 ? 'tb-hot' : ''}><Flame size={14} aria-hidden="true" /><b>{stats.currentStreak}</b><span className="visually-hidden"> day streak</span></span>
-                {sidebarGoal && <span>{sidebarGoal.label}</span>}
               </Link>
             )}
             {nextStep && <Link className="tb-next" to={nextStep.to}><nextStep.icon size={17} />{nextStep.label}{nextStep.waiting && <><i aria-hidden="true" /><span className="visually-hidden"> (not played yet)</span></>}</Link>}
@@ -1348,7 +1346,7 @@ function PracticeApp({ user, token, online, onSignOut, onCountryChange, onProfil
               raceStats={stats?.raceStats ?? null}
               averageWpm={stats?.averageWpm ?? 0}
               online={online}
-              timeNote={!token ? '' : goalReached ? GOAL_DONE : timeNote(stats?.typingWeek ?? [], stats?.dailyMinutes ?? DEFAULT_GOAL_MINUTES)}
+              timeNote={!token ? '' : goalReached ? GOAL_DONE : timeNote(stats?.typingWeek ?? [], stats?.dailyMinutes ?? DEFAULT_GOAL_MINUTES, stats?.bestDay)}
               goalReached={goalReached}
               onRaceSaved={refreshAccountData}
             />

@@ -9,7 +9,7 @@ import { logActivity } from '../lib/activity.js';
 import { onceOnly } from '../lib/onceOnly.js';
 import { average, modeRecords, type Run } from '../lib/totals.js';
 import { countRun, KEPT_RUNS, totalsFor, trimRuns, typingDays } from '../lib/totalsStore.js';
-import { bestByDay, DEFAULT_GOAL_MINUTES, localDay, shiftDay, streaks, typingWeek } from '../lib/typingTime.js';
+import { bestByDay, bestDayBefore, DEFAULT_GOAL_MINUTES, localDay, shiftDay, streaks, typingWeek } from '../lib/typingTime.js';
 import { User } from '../models/User.js';
 import { reportError } from '../lib/errors.js';
 import { Router } from '../lib/router.js';
@@ -180,6 +180,7 @@ router.get('/stats', async (request: AuthRequest, response) => {
       dailyDoneToday: totals.days.some((day) => day.date === dayKey(new Date()) && day.daily),
       dailyMinutes: owner?.dailyMinutes ?? DEFAULT_GOAL_MINUTES,
       typingWeek: week,
+      bestDay: bestDayBefore(days, today),
       currentStreak: streak.current,
       longestStreak: streak.longest,
       lessonsCompleted: lessonProgress.length,

@@ -9,6 +9,9 @@ export interface TypingDay {
   partial?: boolean;
 }
 
+/** The day with the most time typed. */
+export interface BestDay { date: string; seconds: number }
+
 export const GOAL_MINUTES = [5, 10, 15, 20] as const;
 export const DEFAULT_GOAL_MINUTES = 5;
 
@@ -35,7 +38,37 @@ export function shortTime(seconds: number) {
   return minutes < 60 ? `${minutes} min` : `${Math.floor(minutes / 60)}h ${minutes % 60}m`;
 }
 
-const left = (seconds: number) => (seconds < 60 ? `${Math.ceil(seconds)}s` : `${Math.ceil(seconds / 60)} min`);
+/** "20:45", to the second, for comparing two days that are close together. */
+export function clock(seconds: number) {
+  const whole = Math.floor(seconds);
+  const [hours, minutes, rest] = [Math.floor(whole / 3600), Math.floor(whole / 60) % 60, String(whole % 60).padStart(2, '0')];
+  return hours ? `${hours}:${String(minutes).padStart(2, '0')}:${rest}` : `${minutes}:${rest}`;
+}
+
+const left = (seconds: number) => {
+  const minutes = Math.ceil(seconds / 60);
+  return seconds < 60 ? `${Math.ceil(seconds)}s` : minutes < 60 ? `${minutes} min` : `${Math.floor(minutes / 60)}h ${minutes % 60}m`;
+};
+
+/**
+ * Where today stands: first the daily goal, then the player's best day so far, then a new record.
+ * With what is left in words, and the shortest test that gets there. When none does: a minute to begin with, two once under way.
+ */
+export function goalNow(seconds: number, goalMinutes: number, best?: BestDay | null) {
+  const goal = goalMinutes * 60;
+  const stage: 'goal' | 'done' | 'record' | 'best' = seconds < goal ? 'goal' : !best ? 'done' : seconds <= best.seconds ? 'record' : 'best';
+  // Level with the record does not beat it.
+  const target = stage === 'record' ? best!.seconds + 1 : goal;
+  const missing = Math.max(0, target - seconds);
+  const fits = ([15, 30, 60, 120] as const).find((length) => length >= missing);
+  return {
+    stage,
+    share: Math.min(1, seconds / target),
+    left: left(missing),
+    test: missing ? fits ?? (seconds ? 120 as const : 60 as const) : 60 as const,
+    finishes: missing > 0 && fits !== undefined,
+  };
+}
 
 /** True for the one run that took today's time past the goal. */
 export function goalJustReached(before: TypingDay[] | undefined, after: TypingDay[] | undefined, goalMinutes: number) {
@@ -48,7 +81,7 @@ export function goalJustReached(before: TypingDay[] | undefined, after: TypingDa
 export const GOAL_DONE = 'Today’s goal is done';
 
 /** The one thing worth saying about today: the nearest target first, and only good news once both are passed. */
-export function timeNote(week: TypingDay[], goalMinutes: number) {
+export function timeNote(week: TypingDay[], goalMinutes: number, best?: BestDay | null) {
   const today = week[week.length - 1];
   const before = week[week.length - 2];
   if (!today) return '';
@@ -59,6 +92,8 @@ export function timeNote(week: TypingDay[], goalMinutes: number) {
   const toYesterday = yesterday - today.seconds;
   if (toYesterday > 0 && (toGoal <= 0 || toYesterday < toGoal)) return `${left(toYesterday)} more to beat yesterday`;
   if (toGoal > 0) return `${left(toGoal)} more to reach today’s goal`;
+  if (best && today.seconds <= best.seconds) return `${left(best.seconds + 1 - today.seconds)} more to beat your best day`;
+  if (best) return 'This is your best day yet';
   const ahead = today.seconds - yesterday;
   if (yesterday > 0 && ahead >= 60) return `You beat yesterday by ${shortTime(ahead)}`;
   return GOAL_DONE;

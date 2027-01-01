@@ -59,7 +59,7 @@ export default function ProgressPage({ user, token, stats, sessions, onSelectLes
         {PROGRESS_TABS.map(({ id, label }) => <Link key={id} to={id === 'time' ? '/stats' : `/stats?tab=${id}`} replace aria-current={tab === id ? 'page' : undefined}>{label}</Link>)}
       </nav>
       <div className="pg-panel">
-      {tab === 'time' && stats?.typingWeek && <DailyTime week={stats.typingWeek} goal={stats.dailyMinutes} streak={stats.currentStreak} onGoalChange={onGoalChange} />}
+      {tab === 'time' && stats?.typingWeek && <DailyTime week={stats.typingWeek} goal={stats.dailyMinutes} best={stats.bestDay} streak={stats.currentStreak} onGoalChange={onGoalChange} />}
       {tab === 'overview' && <>
         <section className="pg-card" aria-labelledby="pg-speed-title">
           <h2 className="visually-hidden" id="pg-speed-title">Your speed</h2>

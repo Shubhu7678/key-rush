@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { GuestRun } from './guestRuns';
-import { countedSeconds, goalJustReached, guestWeek, shortTime, timeNote } from './typingTime';
+import { countedSeconds, goalJustReached, goalNow, clock, guestWeek, shortTime, timeNote } from './typingTime';
 
 const week = (yesterday: number, today: number, partial = false) => [
   { date: '2026-12-30', runs: 1, seconds: yesterday, partial }, { date: '2026-12-31', runs: 1, seconds: today }];
@@ -19,6 +19,35 @@ describe('typing time', () => {
     expect(timeNote(week(120, 90), 5)).toBe('30s more to beat yesterday');
     expect(timeNote(week(900, 120), 5)).toBe('3 min more to reach today’s goal');
     expect(timeNote(week(900, 400), 5)).toBe('9 min more to beat yesterday');
+  });
+
+  it('says what is left and which test gets there', () => {
+    expect(goalNow(19 * 60, 20)).toEqual({ stage: 'goal', share: 0.95, left: '1 min', test: 60, finishes: true });
+    expect(goalNow(19 * 60 + 40, 20)).toMatchObject({ left: '20s', test: 30, finishes: true });
+    expect(goalNow(0, 5)).toMatchObject({ share: 0, left: '5 min', test: 60, finishes: false });
+    expect(goalNow(301, 5)).toMatchObject({ stage: 'done', share: 1, test: 60, finishes: false });
+  });
+
+  it('writes a time to the second', () => {
+    expect([clock(44), clock(1245), clock(3725.9)]).toEqual(['0:44', '20:45', '1:02:05']);
+  });
+
+  it('goes for the best day once the goal is done', () => {
+    const best = { date: '2026-12-28', seconds: 1999 };
+    expect(goalNow(1000, 20, best)).toMatchObject({ stage: 'goal', left: '4 min' });
+    expect(goalNow(1500, 20, best)).toEqual({ stage: 'record', share: 0.75, left: '9 min', test: 120, finishes: false });
+    expect(goalNow(1999, 20, best)).toMatchObject({ stage: 'record', left: '1s', test: 15, finishes: true });
+    expect(goalNow(2000, 20, best)).toMatchObject({ stage: 'best', share: 1 });
+    // A record below the goal is beaten by reaching the goal.
+    expect(goalNow(1200, 20, { ...best, seconds: 700 })).toMatchObject({ stage: 'best' });
+    expect(goalNow(1200, 20, { ...best, seconds: 9000 })).toMatchObject({ left: '2h 11m' });
+  });
+
+  it('mentions the best day after the goal and yesterday', () => {
+    const best = { date: '2026-12-28', seconds: 900 };
+    expect(timeNote(week(400, 380), 5, best)).toBe('20s more to beat yesterday');
+    expect(timeNote(week(400, 600), 5, best)).toBe('6 min more to beat your best day');
+    expect(timeNote(week(400, 901), 5, best)).toBe('This is your best day yet');
   });
 
   it('has only good news once both are passed', () => {

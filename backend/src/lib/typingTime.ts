@@ -65,6 +65,12 @@ export function typingWeek(days: TypingDay[], today: string) {
   });
 }
 
+/** The day with the most time typed before today. For a day whose early runs were not timed, this is what is known. */
+export function bestDayBefore(days: TypingDay[], today: string) {
+  const best = days.reduce<TypingDay | null>((top, day) => (day.date < today && day.seconds > (top?.seconds ?? 0) ? day : top), null);
+  return best && { date: best.date, seconds: best.seconds };
+}
+
 /** Days in a row with a run. Today not being played yet does not break it. */
 export function streaks(days: TypingDay[], today: string) {
   const played = new Set(days.filter((day) => day.runs > 0).map((day) => day.date));
