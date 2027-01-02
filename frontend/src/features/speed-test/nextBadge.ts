@@ -1,7 +1,9 @@
+import { wordFor } from '../../lib/format';
 import type { UserStats } from '../../api';
 import { guestStreak, type GuestRun } from '../../lib/guestRuns';
 import { buildAchievements } from '../../lib/progress';
 import { PASSING_ACCURACY } from '../lessons/results';
+import { t } from '../../lib/i18n';
 
 /** What a player has done, as far as badges go. The same for an account and for a guest. */
 export interface BadgeFacts {
@@ -58,14 +60,14 @@ export function factsFromGuest(runs: GuestRun[], now = new Date()): BadgeFacts {
   };
 }
 
-const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? '' : 's'}`;
+const plural = (count: number, word: string) => `${count} ${wordFor(count, word)}`;
 
 /** The three a new player starts with, in the order to try them. */
 function firstBadges(facts: BadgeFacts): Array<NextBadge & { done: boolean }> {
   return [
-    { id: 'first-run', done: facts.tests > 0, title: 'First badge: take a speed test', why: 'Type the text above and see your speed.', action: 'Start typing', to: '/' },
-    { id: 'lesson-first', done: facts.lessons > 0, title: 'Next badge: finish a lesson', why: 'See which finger goes on each key. Get 90% right to pass.', action: 'Start a lesson', to: '/learn' },
-    { id: 'race-win', done: facts.wins > 0, title: 'Next badge: win a race', why: 'Cross the line first. If nobody is online, bots race you.', action: 'Find a race', to: '/game-zone' },
+    { id: 'first-run', done: facts.tests > 0, title: t('First badge: take a speed test'), why: t('Type the text above and see your speed.'), action: t('Start typing'), to: '/' },
+    { id: 'lesson-first', done: facts.lessons > 0, title: t('Next badge: finish a lesson'), why: t('See which finger goes on each key. Get 90% right to pass.'), action: t('Start a lesson'), to: '/learn' },
+    { id: 'race-win', done: facts.wins > 0, title: t('Next badge: win a race'), why: t('Cross the line first. If nobody is online, bots race you.'), action: t('Find a race'), to: '/game-zone' },
   ];
 }
 
@@ -76,21 +78,21 @@ function laterBadges(facts: BadgeFacts, earned: Set<string>): NextBadge[] {
   const speed = next([['wpm-10', 10], ['wpm-20', 20], ['wpm-30', 30], ['wpm-50', 50], ['wpm-70', 70], ['wpm-100', 100]]);
   if (speed) {
     const [id, target] = speed;
-    list.push({ id, title: `Next badge: type ${target} wpm`, why: `Your best is ${facts.best} wpm, so ${target - facts.best} more to go.`, action: 'Start typing', to: '/', progress: { now: facts.best, target, from: `${facts.best} wpm`, goal: `${target} wpm` } });
+    list.push({ id, title: t('Next badge: type {0} wpm', target), why: t('Your best is {0} wpm, so {1} more to go.', facts.best, target - facts.best), action: t('Start typing'), to: '/', progress: { now: facts.best, target, from: t('{0} wpm', facts.best), goal: t('{0} wpm', target) } });
   }
   const lessons = next([['lessons-5', 5], ['lessons-25', 25]]);
   if (lessons) {
     const [id, target] = lessons;
-    list.push({ id, title: `Next badge: finish ${target === 25 ? 'all 25' : target} lessons`, why: `${plural(target - facts.lessons, 'more lesson')} to go.`, action: 'Next lesson', to: '/learn', progress: { now: facts.lessons, target, from: `${facts.lessons} done`, goal: plural(target, 'lesson') } });
+    list.push({ id, title: t('Next badge: finish {0} lessons', target === 25 ? t('all 25') : target), why: t('{0} to go.', plural(target - facts.lessons, 'more lesson')), action: t('Next lesson'), to: '/learn', progress: { now: facts.lessons, target, from: t('{0} done', facts.lessons), goal: plural(target, 'lesson') } });
   }
   if (!earned.has('runs-50')) {
-    list.push({ id: 'runs-50', title: 'Next badge: finish 50 runs', why: `${plural(50 - facts.runs, 'more run')} to go. Tests, lessons and races all count.`, action: 'Start typing', to: '/', progress: { now: facts.runs, target: 50, from: `${facts.runs} done`, goal: '50 runs' } });
+    list.push({ id: 'runs-50', title: t('Next badge: finish 50 runs'), why: t('{0} to go. Tests, lessons and races all count.', plural(50 - facts.runs, 'more run')), action: t('Start typing'), to: '/', progress: { now: facts.runs, target: 50, from: t('{0} done', facts.runs), goal: '50 runs' } });
   }
   const streak = next([['streak-3', 3], ['streak-7', 7]]);
   // Only while today still counts: once it is typed, all there is to do is wait for tomorrow.
   if (streak && facts.streak > 0 && !facts.typedToday) {
     const [id, target] = streak;
-    list.push({ id, title: `Next badge: type ${target} days in a row`, why: `Type today to make it ${facts.streak + 1}.`, action: 'Start typing', to: '/', progress: { now: facts.streak, target, from: plural(facts.streak, 'day'), goal: `${target} days` } });
+    list.push({ id, title: t('Next badge: type {0} days in a row', target), why: t('Type today to make it {0}.', facts.streak + 1), action: t('Start typing'), to: '/', progress: { now: facts.streak, target, from: plural(facts.streak, 'day'), goal: t('{0} days', target) } });
   }
   return list;
 }

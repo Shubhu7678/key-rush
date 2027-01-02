@@ -1,11 +1,12 @@
 import { number } from './adminText';
+import { t } from '../../lib/i18n';
 
 export default function Bars({ title, note, rows }: { title: string; note?: string; rows: Array<{ label: string; value: number; detail?: string }> }) {
   const max = Math.max(1, ...rows.map((row) => row.value));
   return (
     <section className="pg-card" aria-label={title}>
       <div className="pg-card-head"><h2>{title}</h2>{note && <span>{note}</span>}</div>
-      {rows.length === 0 ? <p className="pg-muted">No data yet.</p> : (
+      {rows.length === 0 ? <p className="pg-muted">{t('No data yet.')}</p> : (
         <ul className="ad-bars">
           {rows.map((row) => (
             <li key={row.label}>

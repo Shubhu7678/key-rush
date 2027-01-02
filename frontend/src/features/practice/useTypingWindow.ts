@@ -25,7 +25,7 @@ export function useTypingWindow() {
     const current = copy.current?.querySelector<HTMLElement>('.character-current');
     if (!current) return;
     if (caret.current) {
-      caret.current.style.transform = `translate(${current.offsetLeft}px, ${current.offsetTop}px)`;
+      caret.current.style.transform = `translate(${current.offsetLeft + current.offsetWidth * Number(current.dataset.part ?? 0)}px, ${current.offsetTop}px)`;
       caret.current.style.height = `${current.offsetHeight}px`;
     }
     // Which line of the box is being typed, so the lines after it can be dimmer. The text scrolls to

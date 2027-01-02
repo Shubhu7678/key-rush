@@ -17,6 +17,7 @@ export interface PublicProfile {
   /** Online races played; missing from servers older than this field. */
   races?: number;
   modeRecords: ModeStats[];
+  hindiRecords?: ModeStats[];
   rankings: TestRanking[];
 }
 

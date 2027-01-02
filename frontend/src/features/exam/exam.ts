@@ -1,4 +1,5 @@
 import { examParagraphs } from './examTexts';
+import { t } from '../../lib/i18n';
 
 export interface Exam {
   /** Also the lesson id its runs are saved under. */
@@ -14,9 +15,9 @@ export interface Exam {
 
 /** Times and speeds as in the official notices for the English tests. The mistake limit differs by post and category, so the player sets it. */
 export const EXAMS: Exam[] = [
-  { id: 'exam-ssc', name: 'SSC CHSL typing test', about: '10 minutes at 35 wpm', minutes: 10, wpm: 35, backspace: true },
-  { id: 'exam-rrb', name: 'RRB NTPC typing test', about: '10 minutes at 30 wpm', minutes: 10, wpm: 30, backspace: false },
-  { id: 'exam-dest', name: 'SSC data entry test', about: '2,000 key presses in 15 minutes', minutes: 15, presses: 2000, backspace: true },
+  { id: 'exam-ssc', name: t('SSC CHSL typing test'), about: t('10 minutes at 35 wpm'), minutes: 10, wpm: 35, backspace: true },
+  { id: 'exam-rrb', name: t('RRB NTPC typing test'), about: t('10 minutes at 30 wpm'), minutes: 10, wpm: 30, backspace: false },
+  { id: 'exam-dest', name: t('SSC data entry test'), about: t('2,000 key presses in 15 minutes'), minutes: 15, presses: 2000, backspace: true },
 ];
 export const TRY_MINUTES = 2;
 export const LIMITS = [5, 7, 10, 20] as const;

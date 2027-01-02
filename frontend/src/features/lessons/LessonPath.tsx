@@ -1,6 +1,7 @@
 import { Check, Play } from 'lucide-react';
 import type { Practice } from '../practice/usePractice';
 import { lessons, stageName, stages } from './lessons';
+import { t } from '../../lib/i18n';
 
 /** Every stage with its lessons; one stage is open at a time. */
 export default function LessonPath({ practice }: { practice: Practice }) {
@@ -16,7 +17,7 @@ export default function LessonPath({ practice }: { practice: Practice }) {
           <section className={`np-stage ${isDone || lesson.group === stage ? 'np-stage-lit' : ''}`} key={stage}>
             <button type="button" className="np-row" aria-expanded={isOpen} onClick={() => setOpenStage(isOpen ? '' : stage)}>
               <span>{stageName(stage)}</span>
-              <small>{isDone ? 'Done' : `${finished} of ${stageLessons.length}`}</small>
+              <small>{isDone ? t('Done') : t('{0} of {1}', finished, stageLessons.length)}</small>
               {/* one segment per lesson: finished, next, still to come */}
               <span className="np-bars" aria-hidden="true">
                 {stageLessons.map((item) => <i key={item.id} className={done.has(item.id) ? 'np-bar-done' : item === next ? 'np-bar-next' : ''} />)}
@@ -28,11 +29,11 @@ export default function LessonPath({ practice }: { practice: Practice }) {
                 const isCurrent = lesson.id === item.id;
                 return (
                   <button type="button" className={`np-lesson ${isCurrent ? 'np-lesson-active' : ''}`} key={item.id} onClick={() => selectLesson(item.id)} aria-current={isCurrent ? 'page' : undefined}>
-                    <span>{item.title}</span>
+                    <span>{t(item.title)}</span>
                     {/* a finished lesson shows its best speed, or a tick when there is none */}
-                    {best ? <small title="Finished. Your best speed">{Math.round(best)} wpm</small>
-                      : done.has(item.id) ? <Check size={14} strokeWidth={2.5} aria-label="Completed" />
-                        : item === next && <Play size={11} fill="currentColor" aria-label="Next lesson" />}
+                    {best ? <small title={t('Finished. Your best speed')}>{t('{0} wpm', Math.round(best))}</small>
+                      : done.has(item.id) ? <Check size={14} strokeWidth={2.5} aria-label={t('Completed')} />
+                        : item === next && <Play size={11} fill="currentColor" aria-label={t('Next lesson')} />}
                   </button>
                 );
               })}

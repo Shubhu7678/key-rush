@@ -1,4 +1,6 @@
+import { fullLength } from './format';
 import type { ModeStats } from '../api';
+import { t } from './i18n';
 
 export interface KeyStat {
   key: string;
@@ -26,8 +28,8 @@ export function buildModeRecords(modeStats: ModeStats[], mode: 'time' | 'words',
     return {
       target,
       label: mode === 'time'
-        ? target < 60 ? `${target} seconds` : `${target / 60} ${target === 60 ? 'minute' : 'minutes'}`
-        : `${target} words`,
+        ? fullLength(target)
+        : t('{0} words', target),
       runs: matchingStats?.runs ?? 0,
       averageWpm: matchingStats?.averageWpm ?? 0,
       averageAccuracy: matchingStats?.averageAccuracy ?? 0,
@@ -46,7 +48,8 @@ export function calculateKeyStats(targetText: string, typedText: string): KeySta
 
   for (let index = 0; index < length; index += 1) {
     const expected = targetText[index];
-    if (/\s/.test(expected)) continue;
+    // These pick which English lesson to practise, so Hindi letters have no place in them.
+    if (/[\s\u0900-\u097f]/.test(expected)) continue;
 
     const key = /^[a-z]$/i.test(expected) ? expected.toLowerCase() : expected;
     const stat = stats.get(key) ?? { key, attempts: 0, mistakes: 0 };
@@ -68,7 +71,7 @@ export interface ActivityDay {
 }
 
 /** What each shade of the grid stands for. */
-export const ACTIVITY_LEVELS = ['No runs', '1 run', '2 runs', '3 or 4 runs', '5 or more runs'];
+export const ACTIVITY_LEVELS = [t('No runs'), t('1 run'), t('2 runs'), t('3 or 4 runs'), t('5 or more runs')];
 
 /** Several days together. Their time is left out when it is not known for all of them. */
 export function sumActivity(days: ActivityCell[]) {

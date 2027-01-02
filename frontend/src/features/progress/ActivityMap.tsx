@@ -2,17 +2,18 @@ import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerE
 import { dayText, formatDuration, plural, utcDay } from '../../lib/format';
 import { ACTIVITY_LEVELS, buildActivityGrid, sumActivity, type ActivityCell, type ActivityDay } from '../../lib/keyStats';
 import { localDay } from '../../lib/typingTime';
+import { t } from '../../lib/i18n';
 
 /** What the grid points out: one day, one month ("2026-12"), or every day of one shade. */
 type Pick = { day: string } | { month: string } | { level: number };
 
-const WEEKDAYS = ['Sun', '', 'Tue', '', 'Thu', '', 'Sat'];
+const WEEKDAYS = [t('Sun'), '', t('Tue'), '', t('Thu'), '', t('Sat')];
 const STEPS: Record<string, number> = { ArrowUp: -1, ArrowDown: 1, ArrowLeft: -7, ArrowRight: 7 };
 const same = (left: Pick | null, right: Pick) => JSON.stringify(left) === JSON.stringify(right);
 
 /** What is known beyond the number of runs. Old days may miss their time or their best. */
 function extras({ seconds, best }: { seconds: number | null; best: number | null }) {
-  return [seconds ? `${formatDuration(seconds)} typed` : '', best ? `best timed test ${Math.round(best)} wpm` : ''].filter(Boolean);
+  return [seconds ? t('{0} typed', formatDuration(seconds)) : '', best ? t('best timed test {0} wpm', Math.round(best)) : ''].filter(Boolean);
 }
 
 /** A year of practice. Point at a day to see it; pick a day, a month or a shade to read its figures on the right. */
@@ -39,14 +40,14 @@ export default function ActivityMap({ days }: { days: ActivityDay[] }) {
   const summary = () => {
     if (!shown) {
       const { runs, active } = sumActivity(cells);
-      return `${plural(runs, 'run')} on ${plural(active, 'day')} in the last year`;
+      return t('{0} on {1} in the last year', plural(runs, 'run'), plural(active, 'day'));
     }
-    if ('level' in shown) return `${ACTIVITY_LEVELS[shown.level]} a day: ${plural(cells.filter(belongs).length, 'day')}`;
+    if ('level' in shown) return t('{0} a day: {1}', ACTIVITY_LEVELS[shown.level], plural(cells.filter(belongs).length, 'day'));
     const chosen = 'day' in shown ? cells.filter(({ date }) => date === shown.day) : cells.filter(belongs);
     const sum = sumActivity(chosen);
     const name = 'day' in shown ? dayText(shown.day, { weekday: 'short', day: 'numeric', month: 'short' }) : dayText(`${shown.month}-01`, { month: 'long', year: 'numeric' });
-    if (!sum.runs) return `${name}: no runs`;
-    return `${name}: ${[plural(sum.runs, 'run') + ('month' in shown ? ` on ${plural(sum.active, 'day')}` : ''), ...extras(sum)].join(', ')}`;
+    if (!sum.runs) return t('{0}: no runs', name);
+    return `${name}: ${[plural(sum.runs, 'run') + ('month' in shown ? ` ${t('on {0}', plural(sum.active, 'day'))}` : ''), ...extras(sum)].join(', ')}`;
   };
 
   const point = (element: HTMLElement) => {
@@ -86,10 +87,10 @@ export default function ActivityMap({ days }: { days: ActivityDay[] }) {
   return (
     <section className="pg-card pg-activity" aria-labelledby="pg-activity-title" ref={section} onKeyDown={(event) => { if (event.key === 'Escape') { setPicked(null); setTip(null); } }}>
       <div className="pg-card-head">
-        <h2 id="pg-activity-title">Activity</h2>
+        <h2 id="pg-activity-title">{t('Activity')}</h2>
         <span className="am-say">
           <span aria-live="polite">{summary()}</span>
-          {picked && <button type="button" className="am-all" onClick={() => setPicked(null)}>Show all</button>}
+          {picked && <button type="button" className="am-all" onClick={() => setPicked(null)}>{t('Show all')}</button>}
         </span>
       </div>
       <div className="activity-scroll" ref={scroller} onScroll={() => setTip(null)}>
@@ -105,7 +106,7 @@ export default function ActivityMap({ days }: { days: ActivityDay[] }) {
         </div>
         <div className="activity-body">
           <div className="activity-day-labels" aria-hidden="true">{WEEKDAYS.map((name, index) => <span key={index}>{name}</span>)}</div>
-          <div className="activity-weeks" role="group" aria-label="Practice on each day of the last year. Use the arrow keys to move between days." style={columns} onPointerOver={over} onPointerLeave={() => setTip(null)} onKeyDown={move}>
+          <div className="activity-weeks" role="group" aria-label={t('Practice on each day of the last year. Use the arrow keys to move between days.')} style={columns} onPointerOver={over} onPointerLeave={() => setTip(null)} onKeyDown={move}>
             {weeks.map((week) => (
               <div className="activity-week" key={week[0].date}>
                 {week.map((day) => (day.date > today
@@ -117,7 +118,7 @@ export default function ActivityMap({ days }: { days: ActivityDay[] }) {
                       data-date={day.date}
                       tabIndex={day.date === reached ? 0 : -1}
                       aria-pressed={same(picked, { day: day.date })}
-                      aria-label={`${dayText(day.date, { day: 'numeric', month: 'long', year: 'numeric' })}: ${day.runs ? plural(day.runs, 'run') : 'no runs'}`}
+                      aria-label={`${dayText(day.date, { day: 'numeric', month: 'long', year: 'numeric' })}: ${day.runs ? plural(day.runs, 'run') : t('no runs')}`}
                       onClick={() => { setReached(day.date); toggle({ day: day.date }); }}
                       onFocus={(event) => { if (event.currentTarget.matches(':focus-visible')) point(event.currentTarget); }}
                       onBlur={() => setTip(null)}
@@ -128,14 +129,14 @@ export default function ActivityMap({ days }: { days: ActivityDay[] }) {
         </div>
       </div>
       <div className="activity-legend">
-        <span>Less</span>
+        <span>{t('Less')}</span>
         <i className="activity-cell activity-level-0" />
-        {[1, 2, 3, 4].map((level) => <button type="button" className="am-shade" key={level} aria-label={`${ACTIVITY_LEVELS[level]} a day`} {...preview({ level })}><i className={`activity-cell activity-level-${level}`} /></button>)}
-        <span>More</span>
+        {[1, 2, 3, 4].map((level) => <button type="button" className="am-shade" key={level} aria-label={t('{0} a day', ACTIVITY_LEVELS[level])} {...preview({ level })}><i className={`activity-cell activity-level-${level}`} /></button>)}
+        <span>{t('More')}</span>
       </div>
       {tip && (
         <div className="am-tip" style={{ left: tip.x, top: tip.y }} aria-hidden="true">
-          <span><strong>{tip.cell.runs ? plural(tip.cell.runs, 'run') : 'No runs'}</strong>{[tip.cell.seconds ? formatDuration(tip.cell.seconds) : '', tip.cell.best ? `best ${Math.round(tip.cell.best)} wpm` : ''].filter(Boolean).map((part) => ` · ${part}`).join('')}</span>
+          <span><strong>{tip.cell.runs ? plural(tip.cell.runs, 'run') : t('No runs')}</strong>{[tip.cell.seconds ? formatDuration(tip.cell.seconds) : '', tip.cell.best ? t('best {0} wpm', Math.round(tip.cell.best)) : ''].filter(Boolean).map((part) => ` · ${part}`).join('')}</span>
           <small>{dayText(tip.cell.date, { weekday: 'long', day: 'numeric', month: 'short', year: 'numeric' })}</small>
         </div>
       )}

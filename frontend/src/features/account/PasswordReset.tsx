@@ -4,8 +4,9 @@ import { requestPasswordReset, resetPassword, turnOffReminder, type Account } fr
 import { TypingLine } from './AuthArt';
 import AuthLayout from './AuthLayout';
 import PasswordField from './PasswordField';
+import { t, tx } from '../../lib/i18n';
 
-function Shell({ title, subtitle, back = { to: '/login', label: 'Back to sign in' }, children }: { title: string; subtitle: string; back?: { to: string; label: string }; children?: ReactNode }) {
+function Shell({ title, subtitle, back = { to: '/login', label: t('Back to sign in') }, children }: { title: string; subtitle: string; back?: { to: string; label: string }; children?: ReactNode }) {
   return (
     <AuthLayout art={<TypingLine />} back={back}>
       <h1 className="auth-title">{title}</h1>
@@ -15,7 +16,7 @@ function Shell({ title, subtitle, back = { to: '/login', label: 'Back to sign in
   );
 }
 
-const messageOf = (reason: unknown) => (reason instanceof Error ? reason.message : 'Something went wrong. Please try again.');
+const messageOf = (reason: unknown) => (reason instanceof Error ? reason.message : t('Something went wrong. Please try again.'));
 
 /** Asks for the email address to send a reset link to. */
 export function ForgotPage() {
@@ -41,19 +42,19 @@ export function ForgotPage() {
 
   // Never says whether the account exists.
   if (sentTo) return (
-    <Shell title="Check your email" subtitle={`If ${sentTo} has a KeyRush account, a link to choose a new password is on its way. It works for 30 minutes.`}>
-      <p className="auth-switch">Nothing there? Check your spam folder, or <button type="button" className="auth-text" onClick={() => setSentTo('')}>try again</button></p>
+    <Shell title={t('Check your email')} subtitle={t('If {0} has a KeyRush account, a link to choose a new password is on its way. It works for 30 minutes.', sentTo)}>
+      <p className="auth-switch">{tx('Nothing there? Check your spam folder, or {0}', <button type="button" className="auth-text" onClick={() => setSentTo('')}>{t('try again')}</button>)}</p>
     </Shell>
   );
   return (
-    <Shell title="Forgot your password?" subtitle="Enter your email and we’ll send you a link to choose a new one.">
+    <Shell title={t('Forgot your password?')} subtitle={t('Enter your email and we’ll send you a link to choose a new one.')}>
       <form className="auth-form" onSubmit={submit}>
         <label className="field-label">
-          Email address
-          <input type="email" autoComplete="email" value={email} onChange={(event) => setEmail(event.target.value)} placeholder="you@example.com" required autoFocus />
+          {t('Email address')}
+          <input type="email" autoComplete="email" value={email} onChange={(event) => setEmail(event.target.value)} placeholder={t('you@example.com')} required autoFocus />
         </label>
         {error && <p className="form-error" role="alert">{error}</p>}
-        <button className="primary-button auth-submit" type="submit" disabled={loading}>{loading ? 'Sending…' : 'Send the link'}</button>
+        <button className="primary-button auth-submit" type="submit" disabled={loading}>{loading ? t('Sending…') : t('Send the link')}</button>
       </form>
     </Shell>
   );
@@ -81,21 +82,21 @@ export function ResetPage({ onAuth }: { onAuth: (result: { token: string; user: 
   }
 
   if (!token) return (
-    <Shell title="This link is not complete" subtitle="Open the full link from the email, or ask for a new one.">
-      <Link className="primary-button auth-submit" to="/forgot">Send a new link</Link>
+    <Shell title={t('This link is not complete')} subtitle={t('Open the full link from the email, or ask for a new one.')}>
+      <Link className="primary-button auth-submit" to="/forgot">{t('Send a new link')}</Link>
     </Shell>
   );
   return (
-    <Shell title="Choose a new password" subtitle="You’ll be signed in here, and signed out on your other devices.">
+    <Shell title={t('Choose a new password')} subtitle={t('You’ll be signed in here, and signed out on your other devices.')}>
       <form className="auth-form" onSubmit={submit}>
         <div className="field-label">
-          <label htmlFor="new-password">New password</label>
-          <PasswordField id="new-password" autoComplete="new-password" value={password} onChange={setPassword} shown={showPassword} onShow={setShowPassword} placeholder="At least 8 characters" required minLength={8} maxLength={72} autoFocus />
+          <label htmlFor="new-password">{t('New password')}</label>
+          <PasswordField id="new-password" autoComplete="new-password" value={password} onChange={setPassword} shown={showPassword} onShow={setShowPassword} placeholder={t('At least 8 characters')} required minLength={8} maxLength={72} autoFocus />
         </div>
         {error && <p className="form-error" role="alert">{error}</p>}
-        <button className="primary-button auth-submit" type="submit" disabled={loading}>{loading ? 'One moment…' : 'Save and sign in'}</button>
+        <button className="primary-button auth-submit" type="submit" disabled={loading}>{loading ? t('One moment…') : t('Save and sign in')}</button>
       </form>
-      <p className="auth-switch">Link not working? <Link to="/forgot">Send a new one</Link></p>
+      <p className="auth-switch">{tx('Link not working? {0}', <Link to="/forgot">{t('Send a new one')}</Link>)}</p>
     </Shell>
   );
 }
@@ -109,9 +110,9 @@ export function ReminderOffPage() {
   }, [hash]);
   return (
     <Shell
-      back={{ to: '/', label: 'Back to KeyRush' }}
-      title={state === 'asking' ? 'Turning it off…' : state === 'off' ? 'Streak reminder is off' : 'That didn’t work'}
-      subtitle={state === 'asking' ? 'One moment.' : state === 'off' ? 'You won’t get this email again. You can turn it back on in Settings.' : state}
+      back={{ to: '/', label: t('Back to KeyRush') }}
+      title={state === 'asking' ? t('Turning it off…') : state === 'off' ? t('Streak reminder is off') : t('That didn’t work')}
+      subtitle={state === 'asking' ? t('One moment.') : state === 'off' ? t('You won’t get this email again. You can turn it back on in Settings.') : state}
     />
   );
 }

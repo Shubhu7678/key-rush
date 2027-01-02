@@ -70,3 +70,11 @@
 #root .practice-board-modes .fx-hint-lead { margin-right: auto; }
 @media (max-width: 780px) { #root .practice-board-modes .fx-hint { gap: 8px 12px; font-size: 13px; } #root .practice-board-modes .fx-hint button { gap: 6px; padding: 0; } }
 @container (max-width: 345px) { #root .fx-goal p { font-size: 12px; } }
+
+/* ---------- Hindi letters ---------- */
+.fx-hint-lead a { color: var(--teal); }
+.fx-hint-lead b { color: var(--ink); font-weight: 600; }
+/* The letters of a Hindi word hang from one line, which extra space would break. */
+html[lang='hi'] body * { letter-spacing: 0 !important; }
+#root .hindi-text { font-family: 'Noto Sans Devanagari', 'Kohinoor Devanagari', 'Nirmala UI', var(--font-mono); letter-spacing: 0; }
+#root .rp-line .rp-past { right: 60%; left: auto; }

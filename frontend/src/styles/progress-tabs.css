@@ -29,7 +29,8 @@
 #root .pg-bests { display: block; }
 .pg-bests-row { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 12px; }
 .pg-bests-row .pg-best { align-items: flex-start; padding: 4px 0 8px; border-radius: 10px; text-align: left; }
-.pg-bests-row .pg-best > span { font-size: 13px; }
+button.pg-best { border: 0; background: none; font: inherit; cursor: pointer; }
+.pg-bests-row .pg-best > span:not(.pg-best-detail) { font-size: 13px; }
 .pg-bests-row .pg-best > strong { font-size: 30px; }
 /* Every figure of the run, one to a line, as tall as what is in it */
 .pg-bests-row .pg-best-detail { inset: -10px auto auto -12px; width: max-content; min-width: calc(100% + 12px); box-sizing: border-box; align-items: center; justify-content: flex-start; gap: 0; padding: 14px 16px; border-radius: 10px; background: var(--surface-strong); z-index: 2; font-family: var(--font-mono); text-align: center; white-space: nowrap; }

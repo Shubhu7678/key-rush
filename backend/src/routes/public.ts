@@ -2,7 +2,7 @@ import mongoose from 'mongoose';
 import { optionalAuth, type AuthRequest } from '../middleware/authenticate.js';
 import { bestRuns, rankingsFor, RANKED_TESTS } from '../lib/leaderboard.js';
 import { User } from '../models/User.js';
-import { average, modeRecords } from '../lib/totals.js';
+import { average, hindiRecords, modeRecords } from '../lib/totals.js';
 import { rankRows, totalsFor } from '../lib/totalsStore.js';
 import { Router } from '../lib/router.js';
 
@@ -31,6 +31,7 @@ router.get('/users/:username', async (request, response) => {
       // Wins mean little without the races they came from, so the page shows both.
       races: totals.race.races,
       modeRecords: modeRecords(totals),
+      hindiRecords: hindiRecords(totals),
       rankings: rankings.tests,
     },
   });

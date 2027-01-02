@@ -6,6 +6,7 @@ import { keySound } from '../../lib/sound';
 import { withIndent } from '../own-text/ownText';
 import type { RunResult } from '../practice/TypingRun';
 import { addSample, type Sample } from '../practice/recording';
+import { t, tx } from '../../lib/i18n';
 
 interface Props {
   passage: string;
@@ -112,13 +113,13 @@ export default function DailyRun({ passage, pace, heading, onFinish, scrolls = f
   }), [passage, typed]);
 
   return (
-    <section className={`dr-run ${running ? 'dr-running' : ''}`} aria-label={scrolls ? 'Your text' : 'Today’s passage'}>
+    <section className={`dr-run ${running ? 'dr-running' : ''}`} aria-label={scrolls ? t('Your text') : t('Today’s passage')}>
       {running ? (
         <dl className="dr-live">
-          <div className="dr-count"><dd>{Math.floor(elapsed)}</dd><dt>seconds</dt></div>
-          <div><dd>{Math.round(metrics.wpm)}</dd><dt>wpm</dt></div>
-          <div><dd>{metrics.accuracy}%</dd><dt>accuracy</dt></div>
-          {lead !== null && <div className={lead >= 0 ? 'dr-ahead' : 'dr-behind'}><dd>{lead >= 0 ? `+${lead}` : lead}</dd><dt>vs {pace!.label}</dt></div>}
+          <div className="dr-count"><dd>{Math.floor(elapsed)}</dd><dt>{t('seconds')}</dt></div>
+          <div><dd>{Math.round(metrics.wpm)}</dd><dt>{t('wpm')}</dt></div>
+          <div><dd>{metrics.accuracy}%</dd><dt>{t('accuracy')}</dt></div>
+          {lead !== null && <div className={lead >= 0 ? 'dr-ahead' : 'dr-behind'}><dd>{lead >= 0 ? `+${lead}` : lead}</dd><dt>{t('vs {0}', t(pace!.label))}</dt></div>}
         </dl>
       ) : heading}
 
@@ -126,12 +127,12 @@ export default function DailyRun({ passage, pace, heading, onFinish, scrolls = f
         {characters}
         <i className="fx-caret" ref={caret} aria-hidden="true" />
       </div>
-      <TypingInput ref={input} value={typed} onChange={handleTyping} onKeyDown={handleKey} onPaste={(event) => event.preventDefault()} onFocus={() => setFocused(true)} onBlur={() => setFocused(false)} aria-label="Type the passage shown above" />
+      <TypingInput ref={input} value={typed} onChange={handleTyping} onKeyDown={handleKey} onPaste={(event) => event.preventDefault()} onFocus={() => setFocused(true)} onBlur={() => setFocused(false)} aria-label={t('Type the passage shown above')} />
 
       <div className="fx-hint">
-        {!running && <span className="fx-hint-lead fx-desktop">Start typing to begin</span>}
-        {!running && <button type="button" className="primary-button dr-touch-start" onClick={() => input.current?.focus()}>{scrolls ? 'Start typing' : 'Start today’s run'}</button>}
-        {running && <button type="button" onClick={restart}><kbd>Esc</kbd> restart</button>}
+        {!running && <span className="fx-hint-lead fx-desktop">{t('Start typing to begin')}</span>}
+        {!running && <button type="button" className="primary-button dr-touch-start" onClick={() => input.current?.focus()}>{scrolls ? t('Start typing') : t('Start today’s run')}</button>}
+        {running && <button type="button" onClick={restart}>{tx('{0} restart', <kbd>{t('Esc')}</kbd>)}</button>}
       </div>
     </section>
   );

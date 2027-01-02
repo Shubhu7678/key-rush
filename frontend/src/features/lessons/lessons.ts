@@ -1,3 +1,4 @@
+import { t } from '../../lib/i18n';
 import { getRandomSentence } from '../../text/sentences';
 
 export interface Lesson {
@@ -99,4 +100,4 @@ export function buildLessonPracticeText(lesson: Lesson, previousText?: string, w
 export const stages = Array.from(new Set(lessons.map((lesson) => lesson.group)));
 
 /** "Stage 1: Home Row" without its number. */
-export const stageName = (stage: string) => stage.replace(/^Stage \d+: /, '');
+export const stageName = (stage: string) => t(stage.replace(/^Stage \d+: /, ''));

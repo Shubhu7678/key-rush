@@ -16,8 +16,9 @@ interface PracticeTextOptions {
 
 /** The text on screen: sentences dealt from a deck for the speed test, or the text of a lesson. */
 export function usePracticeText({ isTest, settings, lesson, typed, started, isComplete }: PracticeTextOptions) {
-  const { mode, lessonMode, lessonWords, difficulty, seconds, quoteLength, punctuation, numbers } = settings;
-  const [deck, setDeck] = useState(createSentenceDeck);
+  const { mode, lessonMode, lessonWords, difficulty, seconds, quoteLength, punctuation, numbers, language } = settings;
+  const [decks, setDecks] = useState(() => ({ english: createSentenceDeck(), hindi: createSentenceDeck('hindi') }));
+  const deck = decks[language];
   const [lessonText, setLessonText] = useState(() => buildLessonPracticeText(lesson));
   const wordCount = wordGoal(settings);
   const deckLength = mode === 'quote' ? quoteLength : undefined;
@@ -26,7 +27,7 @@ export function usePracticeText({ isTest, settings, lesson, typed, started, isCo
   const text = useMemo(() => {
     if (isTest) {
       return buildPracticeText({
-        sentences: sentencesFor(deck, deckLength, isEasy),
+        sentences: sentencesFor(deck, deckLength, isEasy, language), language,
         difficulty, mode, timeLimitSeconds: seconds, wordCount, quoteLength, includePunctuation: punctuation, includeNumbers: numbers,
       });
     }
@@ -37,13 +38,13 @@ export function usePracticeText({ isTest, settings, lesson, typed, started, isCo
   // counts those sentences as seen. The deck on screen only moves on for the next test.
   const typedSteps = isTest && started ? Math.ceil(typed / 40) : 0;
   useEffect(() => {
-    saveSentenceDeck(typedSteps ? advanceDeck(deck, typedSteps * 40, deckLength, isEasy) : deck);
+    saveSentenceDeck(typedSteps ? advanceDeck(deck, typedSteps * 40, deckLength, isEasy, language) : deck, language);
   }, [deck, typedSteps, isComplete, deckLength, difficulty]);
 
   return {
     text,
-    sentence: sentencesFor(deck, deckLength, isEasy)[0],
-    dealSentences: () => setDeck((current) => advanceDeck(current, typed, deckLength, isEasy)),
+    sentence: sentencesFor(deck, deckLength, isEasy, language)[0],
+    dealSentences: () => setDecks((current) => ({ ...current, [language]: advanceDeck(current[language], typed, deckLength, isEasy, language) })),
     /** Another text for a lesson. Without `previous` it may be the one on screen. */
     dealLesson: (next: Lesson, previous?: string) => setLessonText(buildLessonPracticeText(next, previous)),
   };

@@ -4,11 +4,12 @@ import { Link, useNavigate } from 'react-router-dom';
 import { createRoom, joinRoom, leaveRoom, lookAtRoom, RequestError, startRoom, type RoomSeat, type RoomState } from '../../api';
 import { initial } from '../../lib/format';
 import { keepSeat, readSeat, type Seat } from './roomSeat';
+import { t, tx } from '../../lib/i18n';
 
 const LOOK_MS = 2_000;
 const NAME_KEY = 'keyrush-room-name';
 
-const messageOf = (reason: unknown) => (reason instanceof RequestError ? reason.message : 'No connection to the room. Trying again…');
+const messageOf = (reason: unknown) => (reason instanceof RequestError ? reason.message : t('No connection to the room. Trying again…'));
 
 /** A race for the people who have the link. */
 export default function RoomPage({ code, playerName, token }: { code: string; playerName: string; token: string }) {
@@ -46,7 +47,7 @@ export default function RoomPage({ code, playerName, token }: { code: string; pl
       show(answer.room);
       return answer.room.code;
     } catch (reason) {
-      setError(reason instanceof RequestError ? reason.message : 'Could not reach the room. Check your connection and try again.');
+      setError(reason instanceof RequestError ? reason.message : t('Could not reach the room. Check your connection and try again.'));
       if (reason instanceof RequestError && reason.status === 404) setClosed(true);
       return null;
     } finally {
@@ -125,23 +126,23 @@ export default function RoomPage({ code, playerName, token }: { code: string; pl
     if (typed) navigate(`/room/${encodeURIComponent(typed)}`);
   }
   const nameField = !token && (
-    <input className="rm-input" value={name} onChange={(event) => setName(event.target.value)} aria-label="Your name" placeholder="Your name" maxLength={24} autoComplete="nickname" required />
+    <input className="rm-input" value={name} onChange={(event) => setName(event.target.value)} aria-label={t('Your name')} placeholder={t('Your name')} maxLength={24} autoComplete="nickname" required />
   );
 
   if (!code || closed) return (
     <div className="game-zone rm">
-      <Link to="/game-zone" className="race-back"><ArrowLeft size={15} /> Race online</Link>
-      <header className="ex-head"><div><h1>{closed ? 'This room is closed' : 'Race with friends'}</h1><p>{closed ? 'Rooms close a few hours after the last race. Start a new one and send that link.' : 'Make a room, send the link, and up to 20 people race the same text. Nobody needs an account.'}</p></div></header>
-      <form className="rm-form" onSubmit={make}>{nameField}<button type="submit" className="primary-button lobby-join" disabled={working}>Make a room <ArrowRight size={18} /></button></form>
-      <form className="rm-form rm-code" onSubmit={enter}><label htmlFor="rm-code">Have a code?</label><input id="rm-code" className="rm-input" value={entry} onChange={(event) => setEntry(event.target.value)} placeholder="Code or link" autoCapitalize="off" autoCorrect="off" autoComplete="off" spellCheck={false} /><button type="submit" className="secondary-button" disabled={!entry.trim()}>Join</button></form>
+      <Link to="/game-zone" className="race-back"><ArrowLeft size={15} /> {t('Race online')}</Link>
+      <header className="ex-head"><div><h1>{closed ? t('This room is closed') : t('Race with friends')}</h1><p>{closed ? t('Rooms close a few hours after the last race. Start a new one and send that link.') : t('Make a room, send the link, and up to 20 people race the same text. Nobody needs an account.')}</p></div></header>
+      <form className="rm-form" onSubmit={make}>{nameField}<button type="submit" className="primary-button lobby-join" disabled={working}>{t('Make a room')} <ArrowRight size={18} /></button></form>
+      <form className="rm-form rm-code" onSubmit={enter}><label htmlFor="rm-code">{t('Have a code?')}</label><input id="rm-code" className="rm-input" value={entry} onChange={(event) => setEntry(event.target.value)} placeholder={t('Code or link')} autoCapitalize="off" autoCorrect="off" autoComplete="off" spellCheck={false} /><button type="submit" className="secondary-button" disabled={!entry.trim()}>{t('Join')}</button></form>
       {error && !closed && <p className="arena-error" role="alert">{error}</p>}
     </div>
   );
 
   if (!seated || !room) return (
     <div className="game-zone rm">
-      <header className="ex-head"><div><h1>Join the race</h1><p>{error || (token || seated ? 'Taking you in…' : 'Friends are waiting in this room. Which name should they see?')}</p></div></header>
-      {!seated && (!token || error) && <form className="rm-form" onSubmit={(event) => { event.preventDefault(); rememberName(); void sit(() => joinRoom(token, code, callMe)); }}>{nameField}<button type="submit" className="primary-button lobby-join" disabled={working}>Join <ArrowRight size={18} /></button></form>}
+      <header className="ex-head"><div><h1>{t('Join the race')}</h1><p>{error || (token || seated ? t('Taking you in…') : t('Friends are waiting in this room. Which name should they see?'))}</p></div></header>
+      {!seated && (!token || error) && <form className="rm-form" onSubmit={(event) => { event.preventDefault(); rememberName(); void sit(() => joinRoom(token, code, callMe)); }}>{nameField}<button type="submit" className="primary-button lobby-join" disabled={working}>{t('Join')} <ArrowRight size={18} /></button></form>}
     </div>
   );
 
@@ -150,22 +151,22 @@ export default function RoomPage({ code, playerName, token }: { code: string; pl
   return (
     <div className="game-zone rm">
       <header className="ex-head">
-        <div><h1>Your race room</h1><p>Everyone with this link can join.</p></div>
-        <button type="button" className="ex-quiet" onClick={() => { if (seat.current) void leaveRoom(room.code, seat.current.key).catch(() => undefined); keepSeat(room.code, null); navigate('/game-zone'); }}>Leave room</button>
+        <div><h1>{t('Your race room')}</h1><p>{t('Everyone with this link can join.')}</p></div>
+        <button type="button" className="ex-quiet" onClick={() => { if (seat.current) void leaveRoom(room.code, seat.current.key).catch(() => undefined); keepSeat(room.code, null); navigate('/game-zone'); }}>{t('Leave room')}</button>
       </header>
       <div className="rm-link">
-        <input readOnly value={link} aria-label="Link to this room" onFocus={(event) => event.currentTarget.select()} />
-        <button type="button" className="secondary-button" onClick={() => { navigator.clipboard?.writeText(link).then(() => { setCopied(true); window.setTimeout(() => setCopied(false), 1800); }).catch(() => undefined); }}>{copied ? <><Check size={16} /> Copied</> : <><Copy size={16} /> Copy link</>}</button>
-        {'share' in navigator && <button type="button" className="secondary-button rm-share" onClick={() => { navigator.share({ title: 'Race me on KeyRush', url: link }).catch(() => undefined); }}><Share2 size={16} /> Share</button>}
+        <input readOnly value={link} aria-label={t('Link to this room')} onFocus={(event) => event.currentTarget.select()} />
+        <button type="button" className="secondary-button" onClick={() => { navigator.clipboard?.writeText(link).then(() => { setCopied(true); window.setTimeout(() => setCopied(false), 1800); }).catch(() => undefined); }}>{copied ? <><Check size={16} /> {t('Copied')}</> : <><Copy size={16} /> {t('Copy link')}</>}</button>
+        {'share' in navigator && <button type="button" className="secondary-button rm-share" onClick={() => { navigator.share({ title: t('Race me on KeyRush'), url: link }).catch(() => undefined); }}><Share2 size={16} /> {t('Share')}</button>}
       </div>
       <div className="rm-go" role="status">
-        {isHost ? <button type="button" className="primary-button lobby-join" disabled={!ready || working} onClick={() => void start()}>Start the race {ready && <kbd>Enter</kbd>}</button> : null}
-        <p>{error || (room.underWay ? 'A race is going on. The next one can start when it ends.' : !ready ? 'Waiting for one more person to join.' : isHost ? `${room.players.length} people are ready.` : `Waiting for ${hostName ?? 'someone'} to start the race.`)}</p>
+        {isHost ? <button type="button" className="primary-button lobby-join" disabled={!ready || working} onClick={() => void start()}>{tx('Start the race {0}', ready && <kbd>{t('Enter')}</kbd>)}</button> : null}
+        <p>{error || (room.underWay ? t('A race is going on. The next one can start when it ends.') : !ready ? t('Waiting for one more person to join.') : isHost ? t('{0} people are ready.', room.players.length) : t('Waiting for {0} to start the race.', hostName ?? t('someone')))}</p>
       </div>
       <section aria-labelledby="rm-who">
-        <h2 id="rm-who">In the room <span>{room.players.length} of {room.most}</span></h2>
+        <h2 id="rm-who">{tx('In the room {0}', <span>{t('{0} of {1}', room.players.length, room.most)}</span>)}</h2>
         <ul className="rm-players">
-          {room.players.map((player) => <li key={player.id}><i className="lbt-face" aria-hidden="true">{initial(player.name)}</i><b title={player.name}>{player.name}</b><span>{[player.id === room.you && 'You', player.id === room.host && 'Starts the race', player.racing && 'Racing'].filter(Boolean).join(' · ')}</span></li>)}
+          {room.players.map((player) => <li key={player.id}><i className="lbt-face" aria-hidden="true">{initial(player.name)}</i><b title={player.name}>{player.name}</b><span>{[player.id === room.you && t('You'), player.id === room.host && t('Starts the race'), player.racing && t('Racing')].filter(Boolean).join(' · ')}</span></li>)}
         </ul>
       </section>
     </div>

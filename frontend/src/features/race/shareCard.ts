@@ -1,91 +1,117 @@
 import { countryFlag } from '../../lib/countries';
+import { t } from '../../lib/i18n';
 
 export interface ShareCardData {
   name: string;
   country: string | null;
   wpm: number;
-  accuracy: number;
+  /** null when it is not known for this run. */
+  accuracy: number | null;
   label: string;
   rankLine: string | null;
-  link: string;
 }
 
-const WIDTH = 1200;
-const HEIGHT = 630;
+export const CARD_WIDTH = 1200;
+export const CARD_HEIGHT = 876;
+const EDGE = 64;
+const GOLD = '#f5c542';
+const INK = '#f5f5f6';
+const SOFT = '#9b9ba5';
+const DARK = '#121214';
 
-/** Draws the result as a 1200×630 image (the size link previews and most feeds use). */
+const font = (weight: number, size: number) => `${weight} ${size}px Inter, system-ui, -apple-system, sans-serif`;
+
+function box(context: CanvasRenderingContext2D, color: string, x: number, y: number, width: number, height: number, radius: number) {
+  context.fillStyle = color;
+  context.beginPath();
+  context.roundRect(x, y, width, height, radius);
+  context.fill();
+}
+
+/** A keyboard key seen from above: its side, and the top that is pressed. */
+function drawKey(context: CanvasRenderingContext2D, text: string, x: number, bottom: number, key: { width: number; height: number; size: number; side: string; top: string; ink: string }) {
+  const { width, height, size } = key;
+  const y = bottom - height;
+  const rim = Math.round(width * 0.045);
+  const lip = Math.round(height * 0.115);
+  box(context, key.side, x, y, width, height, width * 0.17);
+  box(context, key.top, x + rim, y + rim, width - rim * 2, height - rim - lip, width * 0.13);
+  context.fillStyle = key.ink;
+  context.font = font(700, size);
+  context.textAlign = 'center';
+  // Centred on the letters themselves, as digits sit higher than the middle of their line.
+  const { actualBoundingBoxAscent: up, actualBoundingBoxDescent: down } = context.measureText(text);
+  context.fillText(text, x + width / 2, y + rim + (height - rim - lip) / 2 + (up - down) / 2);
+  context.textAlign = 'left';
+}
+
+/** Cuts a text that is too long for its place. */
+function fit(context: CanvasRenderingContext2D, text: string, width: number) {
+  if (context.measureText(text).width <= width) return text;
+  let letters = Array.from(text);
+  while (letters.length > 1 && context.measureText(`${letters.join('')}…`).width > width) letters = letters.slice(0, -1);
+  return `${letters.join('').trimEnd()}…`;
+}
+
+/** Draws the result as an image, with the speed on the keys of a keyboard. */
 export async function drawShareCard(data: ShareCardData): Promise<Blob> {
   await document.fonts?.ready;
   const canvas = document.createElement('canvas');
-  canvas.width = WIDTH;
-  canvas.height = HEIGHT;
+  canvas.width = CARD_WIDTH;
+  canvas.height = CARD_HEIGHT;
   const context = canvas.getContext('2d');
   if (!context) throw new Error('Canvas is not available');
-  const font = (weight: number, size: number) => `${weight} ${size}px Inter, system-ui, -apple-system, sans-serif`;
 
-  context.fillStyle = '#0d0d10';
-  context.fillRect(0, 0, WIDTH, HEIGHT);
-  const glow = context.createRadialGradient(0, 0, 0, 0, 0, 900);
-  glow.addColorStop(0, 'rgba(245, 197, 66, 0.22)');
-  glow.addColorStop(1, 'rgba(245, 197, 66, 0)');
-  context.fillStyle = glow;
-  context.fillRect(0, 0, WIDTH, HEIGHT);
+  context.fillStyle = '#0b0b0d';
+  context.fillRect(0, 0, CARD_WIDTH, CARD_HEIGHT);
 
   // brand
-  context.fillStyle = '#f5c542';
+  box(context, GOLD, EDGE, 60, 64, 64, 18);
+  context.fillStyle = DARK;
   context.beginPath();
-  context.roundRect(72, 64, 52, 52, 14);
-  context.fill();
-  context.fillStyle = '#121214';
-  context.beginPath();
-  context.moveTo(103, 74); context.lineTo(86, 94); context.lineTo(98, 94); context.lineTo(93, 107); context.lineTo(111, 86); context.lineTo(99, 86);
+  context.moveTo(102, 72); context.lineTo(81, 97); context.lineTo(96, 97); context.lineTo(90, 113); context.lineTo(112, 87); context.lineTo(97, 87);
   context.closePath();
   context.fill();
-  context.fillStyle = '#f2f2f4';
-  context.font = font(700, 30);
-  context.fillText('KeyRush', 140, 101);
+  context.fillStyle = INK;
+  context.font = font(650, 40);
+  context.fillText('KeyRush', 146, 106);
 
-  context.fillStyle = '#9b9ba5';
-  context.font = font(500, 28);
+  context.fillStyle = SOFT;
+  context.font = font(500, 34);
   context.textAlign = 'right';
-  context.fillText(data.label, WIDTH - 72, 101);
+  context.fillText(fit(context, data.label, 720), CARD_WIDTH - EDGE, 104);
   context.textAlign = 'left';
 
-  // the number
-  context.fillStyle = '#f5c542';
-  context.font = font(800, 210);
-  const wpmText = String(Math.round(data.wpm));
-  context.fillText(wpmText, 64, 360);
-  const wpmWidth = context.measureText(wpmText).width;
-  context.fillStyle = '#f2f2f4';
-  context.font = font(700, 54);
-  context.fillText('WPM', 64 + wpmWidth + 22, 300);
-  context.fillStyle = '#9b9ba5';
-  context.font = font(500, 34);
-  context.fillText(`${Math.round(data.accuracy)}% accuracy`, 64 + wpmWidth + 22, 356);
+  // the speed, a key for each digit and the last one in gold
+  const digits = Array.from(String(Math.round(data.wpm)));
+  const gap = 30;
+  const big = { width: 262, height: 300, size: 178, side: '#1f1f23', top: '#2e2e34', ink: INK };
+  const small = { width: 206, height: 162, size: 46, side: '#1f1f23', top: '#2e2e34', ink: '#b9b9c0' };
+  const bottom = data.rankLine ? 560 : 588;
+  let x = (CARD_WIDTH - digits.length * (big.width + gap) - small.width) / 2;
+  digits.forEach((digit, index) => {
+    drawKey(context, digit, x, bottom, index === digits.length - 1 ? { ...big, side: '#b98f22', top: GOLD, ink: DARK } : big);
+    x += big.width + gap;
+  });
+  drawKey(context, 'WPM', x, bottom, small);
 
   if (data.rankLine) {
-    context.font = font(650, 32);
-    const width = context.measureText(data.rankLine).width + 48;
-    context.fillStyle = 'rgba(245, 197, 66, 0.14)';
-    context.beginPath();
-    context.roundRect(72, 400, width, 58, 29);
-    context.fill();
-    context.fillStyle = '#f5c542';
-    context.fillText(data.rankLine, 96, 440);
+    context.fillStyle = GOLD;
+    context.font = font(600, 38);
+    context.textAlign = 'center';
+    context.fillText(fit(context, data.rankLine, CARD_WIDTH - EDGE * 2), CARD_WIDTH / 2, 668);
+    context.textAlign = 'left';
   }
 
-  // footer
-  context.fillStyle = '#26262b';
-  context.fillRect(72, 510, WIDTH - 144, 2);
-  context.fillStyle = '#f2f2f4';
-  context.font = font(650, 32);
-  context.fillText(`${data.country ? `${countryFlag(data.country)}  ` : ''}${data.name}`, 72, 572);
-  context.fillStyle = '#9b9ba5';
-  context.font = font(500, 28);
-  context.textAlign = 'right';
-  context.fillText(`Can you beat me?  ${data.link.replace(/^https?:\/\//, '')}`, WIDTH - 72, 572);
-  context.textAlign = 'left';
+  // who, and how accurately
+  const accuracy = data.accuracy === null ? '' : t('{0}% accuracy', Math.round(data.accuracy));
+  context.fillStyle = SOFT;
+  context.font = font(500, 34);
+  const accuracyWidth = context.measureText(accuracy).width;
+  context.fillText(accuracy, CARD_WIDTH - EDGE - accuracyWidth, 798);
+  context.fillStyle = INK;
+  context.font = font(600, 40);
+  context.fillText(fit(context, `${data.country ? `${countryFlag(data.country)}  ` : ''}${data.name}`, CARD_WIDTH - EDGE * 2 - accuracyWidth - 48), EDGE, 800);
 
   return new Promise((resolve, reject) => canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error('Could not create image'))), 'image/png'));
 }

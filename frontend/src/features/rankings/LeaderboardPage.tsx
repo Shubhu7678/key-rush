@@ -7,6 +7,7 @@ import Lane from '../../components/Lane';
 import { PageSkeleton } from '../../components/Loading';
 import { DRAW_ALL, useVisibleRows } from '../../hooks/useVisibleRows';
 import { countries, countryFlag, countryName, detectCountry } from '../../lib/countries';
+import { t } from '../../lib/i18n';
 
 const TESTS = [15, 30, 60] as const;
 /** Someone stepping through countries or tests gets the one they stop at, not every one on the way. */
@@ -50,7 +51,7 @@ export default function LeaderboardPage({ user, token }: { user: Account | null;
     setError('');
     const load = () => getLeaderboard(token, query, stop.signal)
       .then((result) => { if (!cancelled) { setData(result); setLoading(false); } })
-      .catch((reason) => { if (!cancelled) { setData(null); setLoading(false); setError(reason instanceof Error ? reason.message : 'Could not load the leaderboard.'); } });
+      .catch((reason) => { if (!cancelled) { setData(null); setLoading(false); setError(reason instanceof Error ? reason.message : t('Could not load the leaderboard.')); } });
     // Nothing on screen yet: then there is no reason to wait.
     const timer = window.setTimeout(() => void load(), shown.current ? SETTLE_MS : 0);
     return () => { cancelled = true; stop.abort(); nextPage.current?.abort(); window.clearTimeout(timer); };
@@ -74,18 +75,18 @@ export default function LeaderboardPage({ user, token }: { user: Account | null;
     }).catch(() => { if (mine === board.current) setMoreFailed(true); }).finally(() => { if (mine === board.current) setAsking(false); });
   }
 
-  const place = scope === 'world' ? 'the world' : countryName(scope);
+  const place = scope === 'world' ? t('the world') : countryName(scope);
   const above = yourRow && yourRow.rank > 1 ? rows.find((row) => row.rank === yourRow.rank - 1) : undefined;
   const top = Math.max(1, data?.rows[0]?.wpm ?? 1);
   const inviteUrl = `${window.location.origin}/leaderboard`;
 
   function standing() {
     if (!data) return '\u00a0';
-    if (!yourRow) return `Finish a ${seconds}-second test to join`;
-    if (above) return `Type ${Math.floor(above.wpm) + 1} wpm to pass ${above.name.split(' ')[0]}`;
-    if (yourRow.rank > 1) return `You are number ${yourRow.rank.toLocaleString()} of ${data.total.toLocaleString()}`;
+    if (!yourRow) return t('Finish a {0}-second test to join', seconds);
+    if (above) return t('Type {0} wpm to pass {1}', Math.floor(above.wpm) + 1, above.name.split(' ')[0]);
+    if (yourRow.rank > 1) return t('You are number {0} of {1}', yourRow.rank.toLocaleString(), data.total.toLocaleString());
     const lead = data.rows[1] ? Math.round(yourRow.wpm) - Math.round(data.rows[1].wpm) : 0;
-    return lead > 0 ? `${lead} wpm ahead of ${data.rows[1].name.split(' ')[0]}` : 'You are in the lead';
+    return lead > 0 ? t('{0} wpm ahead of {1}', lead, data.rows[1].name.split(' ')[0]) : t('You are in the lead');
   }
 
   function copyInvite() {
@@ -97,40 +98,40 @@ export default function LeaderboardPage({ user, token }: { user: Account | null;
     <div className="game-zone lb-page lbt">
       <header className="lb-header">
         <div>
-          <h1>Leaderboard</h1>
-          <p>Best {seconds}-second test per typist in {place}, {period === 'week' ? 'over the last 7 days' : 'of all time'}.</p>
+          <h1>{t('Leaderboard')}</h1>
+          <p>{t('Best {0}-second test per typist in {1}, {2}.', seconds, place, period === 'week' ? t('over the last 7 days') : t('of all time'))}</p>
         </div>
         <div className="lbt-action">
-          <Link to={user ? '/' : '/signup'} className="primary-button lb-cta">{yourRow ? 'Beat your best' : 'Get on the board'} <ArrowRight size={16} /></Link>
+          <Link to={user ? '/' : '/signup'} className="primary-button lb-cta">{yourRow ? t('Beat your best') : t('Get on the board')} <ArrowRight size={16} /></Link>
           {/* always one line, so the page holds still between boards */}
           <small>{standing()}</small>
         </div>
       </header>
 
       <div className="lbt-settings">
-        <div role="group" aria-label="Test length" className="lbt-tests">
-          {TESTS.map((value) => <button type="button" key={value} data-label={`${value}s`} aria-pressed={seconds === value} aria-label={`${value} seconds`} onClick={() => setSeconds(value)}>{value}s</button>)}
+        <div role="group" aria-label={t('Test length')} className="lbt-tests">
+          {TESTS.map((value) => <button type="button" key={value} data-label={t('{0}s', value)} aria-pressed={seconds === value} aria-label={t('{0} seconds', value)} onClick={() => setSeconds(value)}>{value}s</button>)}
         </div>
-        <div role="group" aria-label="Time period">
-          <button type="button" data-label="All time" aria-pressed={period === 'all'} onClick={() => setPeriod('all')}>All time</button>
-          <button type="button" data-label="This week" aria-pressed={period === 'week'} onClick={() => setPeriod('week')}>This week</button>
+        <div role="group" aria-label={t('Time period')}>
+          <button type="button" data-label="All time" aria-pressed={period === 'all'} onClick={() => setPeriod('all')}>{t('All time')}</button>
+          <button type="button" data-label="This week" aria-pressed={period === 'week'} onClick={() => setPeriod('week')}>{t('This week')}</button>
         </div>
         <label className="lbt-scope">
-          <span className="visually-hidden">Region</span>
+          <span className="visually-hidden">{t('Region')}</span>
           {scope === 'world' ? <Globe2 size={15} aria-hidden="true" /> : <span aria-hidden="true">{countryFlag(scope)}</span>}
           <select value={scope} onChange={(event) => setScope(event.target.value)}>
-            <option value="world">Whole world</option>
+            <option value="world">{t('Whole world')}</option>
             {countries.map((country) => <option key={country.code} value={country.code}>{country.name}</option>)}
           </select>
           <ChevronDown size={14} aria-hidden="true" />
         </label>
-        {data && data.total >= 10 && <span className="lbt-count">{data.total.toLocaleString()} typists ranked</span>}
+        {data && data.total >= 10 && <span className="lbt-count">{t('{0} typists ranked', data.total.toLocaleString())}</span>}
       </div>
 
-      <section aria-label="Leaderboard" aria-busy={loading} className={loading && data ? 'lbt-loading' : ''}>
-        {data && data.rows.length === 0 && <p className="lbt-none">No times on this board yet. Yours could be the first.</p>}
+      <section aria-label={t('Leaderboard')} aria-busy={loading} className={loading && data ? 'lbt-loading' : ''}>
+        {data && data.rows.length === 0 && <p className="lbt-none">{t('No times on this board yet. Yours could be the first.')}</p>}
         {error && <ErrorState message={error} onRetry={() => setAttempt((value) => value + 1)} />}
-        {!data && !error && <PageSkeleton shape="table" label="Loading the leaderboard" />}
+        {!data && !error && <PageSkeleton shape="table" label={t('Loading the leaderboard')} />}
         {data && data.rows.length > 0 && (
           <ol ref={list} className={`lbt-rows ${rows.length > DRAW_ALL ? 'lbt-long' : ''}`}>
             {before > 0 && <li className="lbt-gap" aria-hidden="true" style={{ height: before }} />}
@@ -143,16 +144,16 @@ export default function LeaderboardPage({ user, token }: { user: Account | null;
 
       {data && !error && reached < data.total && rows.length > 0 && (
         <div className="lbt-more">
-          <button type="button" className="secondary-button" disabled={asking} onClick={showMore}>{asking ? 'Loading…' : `Show ${Math.min(50, data.total - reached)} more`}</button>
-          <span role={moreFailed ? 'alert' : undefined}>{moreFailed ? 'That did not load. Try again.' : `${reached.toLocaleString()} of ${data.total.toLocaleString()}`}</span>
+          <button type="button" className="secondary-button" disabled={asking} onClick={showMore}>{asking ? t('Loading…') : t('Show {0} more', Math.min(50, data.total - reached))}</button>
+          <span role={moreFailed ? 'alert' : undefined}>{moreFailed ? t('That did not load. Try again.') : t('{0} of {1}', reached.toLocaleString(), data.total.toLocaleString())}</span>
         </div>
       )}
 
       {data && (
         <section className="lbt-invite" aria-labelledby="lbt-invite">
-          <p id="lbt-invite">{invite === 'manual' ? `Copy this link: ${inviteUrl}` : 'Know someone faster? Invite them and see.'}</p>
+          <p id="lbt-invite">{invite === 'manual' ? t('Copy this link: {0}', inviteUrl) : t('Know someone faster? Invite them and see.')}</p>
           <button type="button" onClick={copyInvite}>
-            {invite === 'copied' ? <><Check size={15} /> Link copied</> : <><Link2 size={15} /> Copy invite link</>}
+            {invite === 'copied' ? <><Check size={15} /> {t('Link copied')}</> : <><Link2 size={15} /> {t('Copy invite link')}</>}
           </button>
         </section>
       )}

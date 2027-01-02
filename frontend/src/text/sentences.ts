@@ -1,4 +1,6 @@
+import type { Language } from '../lib/hindi';
 import { easySentences } from './easySentences';
+import { easyHindiSentences, hindiSentences } from './hindiSentences';
 import { moreSentences } from './moreSentences';
 import type { QuoteLength } from './practiceText';
 
@@ -107,12 +109,16 @@ export const sentenceBank: Record<QuoteLength, string[]> = {
 
 const allSentences = Object.values(sentenceBank).flat();
 // One deck holds both sets; which is dealt from follows from the difficulty.
-const deckSentences = [...allSentences, ...Object.values(easySentences).flat()];
+const BANKS = {
+  english: { easy: easySentences, full: sentenceBank },
+  hindi: { easy: easyHindiSentences, full: hindiSentences },
+};
+const deckSentences = (language: Language) => [...Object.values(BANKS[language].full).flat(), ...Object.values(BANKS[language].easy).flat()];
 
 // Roughly the text visible ahead of the cursor, so sentences already on screen are not dealt again.
 const LOOKAHEAD_CHARACTERS = 400;
 
-const DECK_KEY = 'keyrush-sentence-deck';
+const DECK_KEYS = { english: 'keyrush-sentence-deck', hindi: 'keyrush-sentence-deck-hindi' };
 
 function shuffle(items: string[]) {
   for (let index = items.length - 1; index > 0; index -= 1) {
@@ -126,39 +132,40 @@ function shuffle(items: string[]) {
  * The order sentences will be dealt in. It carries on from the last visit, so reloading the page
  * doesn't bring back text that was only just typed. Sentences added since then go in front.
  */
-export function createSentenceDeck() {
+export function createSentenceDeck(language: Language = 'english') {
+  const sentences = deckSentences(language);
   let saved: string[] = [];
   try {
-    const stored = JSON.parse(localStorage.getItem(DECK_KEY) ?? '[]');
+    const stored = JSON.parse(localStorage.getItem(DECK_KEYS[language]) ?? '[]');
     if (Array.isArray(stored)) saved = stored;
   } catch {
     // Unreadable or blocked storage: deal from a fresh shuffle.
   }
-  const known = new Set(deckSentences);
+  const known = new Set(sentences);
   const kept = [...new Set(saved)].filter((sentence) => known.has(sentence));
   const had = new Set(kept);
-  return [...shuffle(deckSentences.filter((sentence) => !had.has(sentence))), ...kept];
+  return [...shuffle(sentences.filter((sentence) => !had.has(sentence))), ...kept];
 }
 
-export function saveSentenceDeck(deck: string[]) {
+export function saveSentenceDeck(deck: string[], language: Language = 'english') {
   try {
-    localStorage.setItem(DECK_KEY, JSON.stringify(deck));
+    localStorage.setItem(DECK_KEYS[language], JSON.stringify(deck));
   } catch {
     // Storage full or blocked: the order just won't outlast this visit.
   }
 }
 
-export function sentencesFor(deck: string[], length?: QuoteLength, easy = false) {
-  const bank = easy ? easySentences : sentenceBank;
+export function sentencesFor(deck: string[], length?: QuoteLength, easy = false, language: Language = 'english') {
+  const bank = BANKS[language][easy ? 'easy' : 'full'];
   const wanted = new Set(length ? bank[length] : Object.values(bank).flat());
   return deck.filter((sentence) => wanted.has(sentence));
 }
 
 /** Moves every sentence the last run showed to the back of the deck. */
-export function advanceDeck(deck: string[], typedCharacters: number, length?: QuoteLength, easy = false) {
+export function advanceDeck(deck: string[], typedCharacters: number, length?: QuoteLength, easy = false, language: Language = 'english') {
   const seen = new Set<string>();
   let characters = 0;
-  for (const sentence of sentencesFor(deck, length, easy)) {
+  for (const sentence of sentencesFor(deck, length, easy, language)) {
     if (characters >= typedCharacters + LOOKAHEAD_CHARACTERS) break;
     seen.add(sentence);
     characters += sentence.length + 1;

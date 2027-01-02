@@ -1,3 +1,5 @@
+import { t } from '../lib/i18n';
+
 /** Centre and radius of the half circle, in the drawing's own units. */
 const CX = 250;
 const CY = 236;
@@ -25,14 +27,14 @@ export default function SpeedDial({ value, wpm, max, best, caption }: { value: n
         {best > 0 && (
           <g className="dial-best">
             <path d={tick(mark, R + 7, R + 19)} />
-            <text x={CX + (R + 29) * Math.cos(angle)} y={CY - (R + 29) * Math.sin(angle) + 4} textAnchor={mark > 0.55 ? 'start' : mark < 0.45 ? 'end' : 'middle'}>Best {Math.round(best)}</text>
+            <text x={CX + (R + 29) * Math.cos(angle)} y={CY - (R + 29) * Math.sin(angle) + 4} textAnchor={mark > 0.55 ? 'start' : mark < 0.45 ? 'end' : 'middle'}>{t('Best {0}', Math.round(best))}</text>
           </g>
         )}
         <text className="dial-end" x={CX - R + 9} y="259" textAnchor="middle">0</text>
         <text className="dial-end" x={CX + R - 9} y="259" textAnchor="middle">{max}</text>
       </svg>
       <p className="dial-score">
-        <strong aria-hidden="true">{Math.round(value)}</strong><span className="visually-hidden">{wpm}</span><span>WPM</span>
+        <strong aria-hidden="true">{Math.round(value)}</strong><span className="visually-hidden">{wpm}</span><span>{t('WPM')}</span>
         {caption && <small>{caption}</small>}
       </p>
     </div>

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ordinal } from '../../lib/format';
-import { groupVisits, readLog, type Log } from './visits';
+import { groupPeople, readLog, type Log } from './visits';
 
 const start = Date.parse('2026-12-29T12:00:00Z');
 let id = 0;
@@ -21,26 +21,30 @@ describe('readLog', () => {
   it('names places', () => expect([1, 2, 3, 4, 11, 12, 22].map(ordinal)).toEqual(['1st', '2nd', '3rd', '4th', '11th', '12th', '22nd']));
 });
 
-describe('groupVisits', () => {
+describe('groupPeople', () => {
+  const now = new Date(start);
   const logs = [
     log(0, 'run', 'Rohan finished a 15s test at 92 WPM', { person: 'r' }),
     log(1, 'run', 'Meera finished a 15s test at 60 WPM', { person: 'm' }),
     log(2, 'run', 'Rohan finished a 30s test at 71 WPM', { person: 'r' }),
     log(30, 'login', 'Rohan signed in', { person: 'r' }),
-    log(200, 'run', 'Rohan finished a race in place 2 at 80 WPM', { person: 'r' }),
+    log(24 * 60, 'run', 'Rohan finished a race in place 2 at 80 WPM', { person: 'r' }),
+    log(72 * 60, 'login', 'Rohan signed in', { person: 'r' }),
   ];
-  it('joins one person’s events, even with others in between, until a long gap', () => {
-    const visits = groupVisits(logs);
-    expect(visits.map((visit) => [visit.who, visit.summary])).toEqual([['Rohan', '2 tests. Signed in'], ['Meera', '15 second test'], ['Rohan', 'Race, 2nd place']]);
-    expect(visits[0].speeds).toEqual([71, 92]);
-    expect(visits[0].best).toBe(92);
+  it('gives each person one row, however far apart their events are', () => {
+    const people = groupPeople(logs, undefined, now);
+    expect(people.map(({ who, summary }) => [who, summary])).toEqual([['Rohan', '2 tests, 1 race'], ['Meera', '1 test']]);
+    expect(people[0]).toMatchObject({ id: 'r', speeds: [80, 71, 92], best: 92, average: 81, at: logs[0].at });
   });
-  it('keeps the visit’s id when a new event arrives', () => {
-    const newer = log(-1, 'run', 'Rohan finished a 15s test at 95 WPM', { person: 'r' });
-    expect(groupVisits([newer, ...logs])[0].id).toBe(groupVisits(logs)[0].id);
+  it('splits a person’s history by day', () => {
+    const [{ days }] = groupPeople(logs, undefined, now);
+    expect(days.map((day) => [day.summary, day.best, day.events.length])).toEqual([['2 tests', 92, 3], ['1 race', 80, 1], ['Signed in', 0, 1]]);
+    expect(days.slice(0, 2).map((day) => day.label)).toEqual(['Today', 'Yesterday']);
   });
-  it('filters, and never joins unnamed people', () => {
-    expect(groupVisits(logs, (kind) => kind === 'race')).toHaveLength(1);
-    expect(groupVisits([log(0, 'challenge', "Someone beat A's challenge"), log(1, 'challenge', "Someone lost to A's challenge")])).toHaveLength(2);
+  it('filters by kind, and puts visitors without a name together', () => {
+    expect(groupPeople(logs, (kind) => kind === 'race')).toHaveLength(1);
+    expect(groupPeople(logs, (kind) => kind === 'login')[0].summary).toBe('2 sign-ins');
+    const unnamed = groupPeople([log(0, 'challenge', "Someone beat A's challenge"), log(1, 'challenge', "Someone lost to A's challenge")]);
+    expect(unnamed.map(({ who, summary }) => [who, summary])).toEqual([['Unnamed visitors', '2 other events']]);
   });
 });

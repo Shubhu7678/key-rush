@@ -4,6 +4,7 @@ import { useNavigate } from 'react-router-dom';
 import { acceptInvite, cancelInvite, declineInvite, getIncomingInvite, getSentInvite, sendInvite, type IncomingInvite, type JoinedRace, type SentInvite } from '../../api';
 import { useBusyNow } from '../../lib/busy';
 import { initial } from '../../lib/format';
+import { t, tx } from '../../lib/i18n';
 
 const LOOK_MS = 5_000;
 const ANSWER_MS = 2_000;
@@ -100,8 +101,8 @@ export default function RaceInvites({ token, online, children }: { token: string
     sentId.current = '';
     setSent(null);
     setAsking(null);
-    if (invite.status === 'declined') setNotice(`${invite.name} can’t race right now.`);
-    else if (invite.status === 'expired') setNotice(`No answer from ${invite.name}.`);
+    if (invite.status === 'declined') setNotice(t('{0} can’t race right now.', invite.name));
+    else if (invite.status === 'expired') setNotice(t('No answer from {0}.', invite.name));
   }, [goRace]);
 
   // Signing out drops everything.
@@ -130,7 +131,7 @@ export default function RaceInvites({ token, online, children }: { token: string
   // Starting something else takes the invite back, or the other person would race alone.
   useEffect(() => {
     if (!busy || !sent) return;
-    setNotice(`Your invite to ${sent.name} was taken back because you started typing.`);
+    setNotice(t('Your invite to {0} was taken back because you started typing.', sent.name));
     takeBack();
   }, [busy, sent, takeBack]);
 
@@ -152,7 +153,7 @@ export default function RaceInvites({ token, online, children }: { token: string
       setSent({ ...answer.invite, userId: person.id });
     }).catch((reason) => {
       setAsking(null);
-      setNotice(reason instanceof Error ? reason.message : 'Could not send the invite.');
+      setNotice(reason instanceof Error ? reason.message : t('Could not send the invite.'));
     });
   }, [token, goRace]);
 
@@ -168,12 +169,12 @@ export default function RaceInvites({ token, online, children }: { token: string
     setAnswering(true);
     acceptInvite(token, id)
       .then(({ joined }) => goRace(joined))
-      .catch(() => { setIncoming(null); setNotice(`${name} is no longer waiting.`); })
+      .catch(() => { setIncoming(null); setNotice(t('{0} is no longer waiting.', name)); })
       .finally(() => { answered.current.add(id); setAnswering(false); });
   }
 
   const value = useMemo(() => ({ asking, ask }), [asking, ask]);
-  const doing = !sent ? '' : sent.busy === 'test' ? 'In a test right now' : sent.busy === 'race' ? 'In a race right now' : sent.busy === 'away' ? 'Away right now' : 'They can see your invite';
+  const doing = !sent ? '' : sent.busy === 'test' ? t('In a test right now') : sent.busy === 'race' ? t('In a race right now') : sent.busy === 'away' ? t('Away right now') : t('They can see your invite');
   return (
     <Context.Provider value={value}>
       {children}
@@ -181,14 +182,14 @@ export default function RaceInvites({ token, online, children }: { token: string
         {!busy && (incoming ? (
           <section className="iv-card iv-ask" key={incoming.id}>
             <Waiting name={incoming.name} leftMs={incoming.leftMs} />
-            <p><strong title={incoming.name}><em>{incoming.name}</em></strong><span>{incoming.rematch ? 'Wants a rematch' : <>Wants to race{incoming.wpm > 0 && ` · ${incoming.wpm} wpm`}</>}</span></p>
-            <div><button type="button" onClick={() => answer(false)} disabled={answering}>Not now</button><button type="button" className="iv-yes" onClick={() => answer(true)} disabled={answering}>Race</button></div>
+            <p><strong title={incoming.name}><em>{incoming.name}</em></strong><span>{incoming.rematch ? t('Wants a rematch') : <>{t('Wants to race{0}', incoming.wpm > 0 && ` ${t('· {0} wpm', incoming.wpm)}`)}</>}</span></p>
+            <div><button type="button" onClick={() => answer(false)} disabled={answering}>{t('Not now')}</button><button type="button" className="iv-yes" onClick={() => answer(true)} disabled={answering}>{t('Race')}</button></div>
           </section>
         ) : sent ? (
           <section className="iv-card" key={sent.id}>
             <Waiting name={sent.name} leftMs={sent.leftMs} clock />
-            <p><strong title={sent.name}>Waiting for <em>{sent.name}</em></strong><span>{doing}</span></p>
-            <button type="button" className="iv-x" onClick={takeBack} aria-label={`Cancel your invite to ${sent.name}`} title="Cancel"><X size={17} aria-hidden="true" /></button>
+            <p><strong title={sent.name}>{tx('Waiting for {0}', <em>{sent.name}</em>)}</strong><span>{doing}</span></p>
+            <button type="button" className="iv-x" onClick={takeBack} aria-label={t('Cancel your invite to {0}', sent.name)} title={t('Cancel')}><X size={17} aria-hidden="true" /></button>
           </section>
         ) : notice ? <section className="iv-card iv-note"><p><span>{notice}</span></p></section> : null)}
       </div>

@@ -5,6 +5,7 @@ import type { UserStats } from '../../api';
 import { AchievementGlyph } from '../../components/AchievementIcons';
 import { getGuestRuns } from '../../lib/guestRuns';
 import { factsFromGuest, factsFromStats, nextBadge } from './nextBadge';
+import { t, tx } from '../../lib/i18n';
 
 const HIDDEN_KEY = 'keyrush-next-badge-hidden';
 
@@ -35,20 +36,20 @@ export default function FirstSteps({ stats, signedIn, onType }: { stats: UserSta
         ) : (
           <>
             <div className="fsteps-bar fsteps-parts" aria-hidden="true">{[0, 1, 2].map((part) => <span className={part < (first ?? 0) ? 'fsteps-on' : ''} key={part} />)}</div>
-            <small>{first} of 3 first badges</small>
+            <small>{t('{0} of 3 first badges', first)}</small>
           </>
         )}
       </div>
       <div className="fsteps-side">
         <div>
-          <button type="button" className="fsteps-hide" onClick={hide}>Hide this</button>
+          <button type="button" className="fsteps-hide" onClick={hide}>{t('Hide this')}</button>
           {next.to === '/'
             ? <button type="button" className="fsteps-go" onClick={onType}>{next.action}</button>
             : <Link className="fsteps-go" to={next.to}>{next.action} <ArrowRight size={16} aria-hidden="true" /></Link>}
         </div>
         {earned.length > 0 && (
-          <Link className="fsteps-earned" to="/stats?tab=overview" aria-label={`${earned.length} ${earned.length === 1 ? 'badge' : 'badges'} earned. See my progress`}>
-            Earned {earned.slice(-3).map((id) => <AchievementGlyph id={id} size={19} key={id} />)}{earned.length > 3 && <span>+{earned.length - 3}</span>}
+          <Link className="fsteps-earned" to="/stats?tab=overview" aria-label={t('{0} {1} earned. See my progress', earned.length, earned.length === 1 ? t('badge') : t('badges'))}>
+            {tx('Earned {0}{1}', earned.slice(-3).map((id) => <AchievementGlyph id={id} size={19} key={id} />), earned.length > 3 && <span>+{earned.length - 3}</span>)}
           </Link>
         )}
       </div>

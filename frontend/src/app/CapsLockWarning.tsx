@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { ArrowBigUpDash } from 'lucide-react';
+import { t } from '../lib/i18n';
 
 /** Says so when Caps Lock is on while the player is in a typing box. */
 export default function CapsLockWarning() {
@@ -31,7 +32,7 @@ export default function CapsLockWarning() {
 
   return (
     <div role="status">
-      {capsOn && typing && <p className="caps-warning"><ArrowBigUpDash size={16} aria-hidden="true" /> Caps Lock is on</p>}
+      {capsOn && typing && <p className="caps-warning"><ArrowBigUpDash size={16} aria-hidden="true" /> {t('Caps Lock is on')}</p>}
     </div>
   );
 }

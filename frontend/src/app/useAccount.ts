@@ -6,6 +6,7 @@ import { loginNeedsRenewal, newestLogin } from '../api/login';
 import type { AuthResult } from '../features/account/AuthPage';
 import { detectCountry } from '../lib/countries';
 import { importGuestRuns } from '../lib/guestRuns';
+import { t } from '../lib/i18n';
 
 const TOKEN_KEY = 'keyrush-token';
 const RENEW_EVERY_MS = 60 * 60_000;
@@ -94,13 +95,13 @@ export function useAccount() {
 
   /** Returns what went wrong, or null. */
   async function changeProfile(changes: ProfileChanges) {
-    if (!token) return 'Sign in first.';
+    if (!token) return t('Sign in first.');
     try {
       const { user: updated } = await updateProfile(token, changes);
       setUser(updated);
       return null;
     } catch (reason) {
-      return reason instanceof RequestError ? reason.message : 'Could not save this. Check your connection and try again.';
+      return reason instanceof RequestError ? reason.message : t('Could not save this. Check your connection and try again.');
     }
   }
 

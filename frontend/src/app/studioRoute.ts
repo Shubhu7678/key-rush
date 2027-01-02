@@ -1,29 +1,30 @@
 import { Trophy, UserRound, type LucideIcon } from 'lucide-react';
 import { DailyIcon, DashboardIcon, ExamIcon, LeaderboardIcon, LearnIcon, ProgressIcon, RaceIcon, SettingsIcon, SpeedIcon } from './NavIcons';
+import { t } from '../lib/i18n';
 
 /** `tint` names a colour in the styles: --tint-stats, and so on. */
 interface PageInfo { title: string; icon: LucideIcon | typeof SpeedIcon; tint: string }
 
-const RANKINGS: PageInfo = { title: 'Rankings', icon: LeaderboardIcon, tint: 'board' };
+const RANKINGS: PageInfo = { title: t('Rankings'), icon: LeaderboardIcon, tint: 'board' };
 
 export const PAGES = {
-  test: { title: 'Speed test', icon: SpeedIcon, tint: 'test' },
-  learn: { title: 'Learn to type', icon: LearnIcon, tint: 'learn' },
-  progress: { title: 'My progress', icon: ProgressIcon, tint: 'stats' },
-  daily: { title: 'Daily challenge', icon: DailyIcon, tint: 'daily' },
-  race: { title: 'Race online', icon: RaceIcon, tint: 'race' },
-  room: { title: 'Race with friends', icon: RaceIcon, tint: 'race' },
-  challenge: { title: 'Challenge', icon: Trophy, tint: 'race' },
+  test: { title: t('Speed test'), icon: SpeedIcon, tint: 'test' },
+  learn: { title: t('Learn to type'), icon: LearnIcon, tint: 'learn' },
+  progress: { title: t('My progress'), icon: ProgressIcon, tint: 'stats' },
+  daily: { title: t('Daily challenge'), icon: DailyIcon, tint: 'daily' },
+  race: { title: t('Race online'), icon: RaceIcon, tint: 'race' },
+  room: { title: t('Race with friends'), icon: RaceIcon, tint: 'race' },
+  challenge: { title: t('Challenge'), icon: Trophy, tint: 'race' },
   leaderboard: RANKINGS,
   league: RANKINGS,
   friends: RANKINGS,
-  exam: { title: 'Exam practice', icon: ExamIcon, tint: 'other' },
-  ownText: { title: 'Your own text', icon: SpeedIcon, tint: 'test' },
-  settings: { title: 'Settings', icon: SettingsIcon, tint: 'other' },
-  privacy: { title: 'Privacy', icon: SettingsIcon, tint: 'other' },
-  certificate: { title: 'Certificate', icon: Trophy, tint: 'other' },
-  profile: { title: 'Profile', icon: UserRound, tint: 'other' },
-  admin: { title: 'Admin', icon: DashboardIcon, tint: 'other' },
+  exam: { title: t('Exam practice'), icon: ExamIcon, tint: 'other' },
+  ownText: { title: t('Your own text'), icon: SpeedIcon, tint: 'test' },
+  settings: { title: t('Settings'), icon: SettingsIcon, tint: 'other' },
+  privacy: { title: t('Privacy'), icon: SettingsIcon, tint: 'other' },
+  certificate: { title: t('Certificate'), icon: Trophy, tint: 'other' },
+  profile: { title: t('Profile'), icon: UserRound, tint: 'other' },
+  admin: { title: t('Admin'), icon: DashboardIcon, tint: 'other' },
 } satisfies Record<string, PageInfo>;
 export type PageName = keyof typeof PAGES;
 

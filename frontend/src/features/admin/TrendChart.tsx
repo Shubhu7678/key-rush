@@ -2,11 +2,12 @@ import { useState } from 'react';
 import type { AdminOverview } from '../../api';
 import { shortDate } from '../../lib/format';
 import { number } from './adminText';
+import { t, tx } from '../../lib/i18n';
 
 const METRICS = [
-  { id: 'runs', label: 'Runs' },
-  { id: 'activeUsers', label: 'Active users' },
-  { id: 'signups', label: 'Sign-ups' },
+  { id: 'runs', label: t('Runs') },
+  { id: 'activeUsers', label: t('Active users') },
+  { id: 'signups', label: t('Sign-ups') },
 ] as const;
 
 /** One series at a time, picked with the switch, so it never needs a second axis. */
@@ -22,10 +23,10 @@ export default function TrendChart({ daily }: { daily: AdminOverview['daily'] })
   const shown = active === null ? null : days[active];
   const step = Math.ceil(days.length / 5);
   return (
-    <section className="pg-card ad-trend-card" aria-label={`${label} over the last ${days.length} days`}>
+    <section className="pg-card ad-trend-card" aria-label={t('{0} over the last {1} days', label, days.length)}>
       <div className="pg-card-head">
-        <h2>Last {days.length} days <small>{shown ? `${shortDate(shown.date)}: ${number(shown[metric])} ${label.toLowerCase()}` : metric === 'activeUsers' ? 'players per day' : `${number(days.reduce((total, day) => total + day[metric], 0))} ${label.toLowerCase()}`}</small></h2>
-        <div className="ad-tabs" role="group" aria-label="Chart metric">
+        <h2>{tx('Last {0} days {1}', days.length, <small>{shown ? `${shortDate(shown.date)}: ${number(shown[metric])} ${label.toLowerCase()}` : metric === 'activeUsers' ? t('players per day') : `${number(days.reduce((total, day) => total + day[metric], 0))} ${label.toLowerCase()}`}</small>)}</h2>
+        <div className="ad-tabs" role="group" aria-label={t('Chart metric')}>
           {METRICS.map((item) => <button type="button" key={item.id} aria-pressed={metric === item.id} onClick={() => setMetric(item.id)}>{item.label}</button>)}
         </div>
       </div>
@@ -36,7 +37,7 @@ export default function TrendChart({ daily }: { daily: AdminOverview['daily'] })
             <button key={day.date} type="button" className="ad-column" aria-label={`${shortDate(day.date)}: ${day[metric]} ${label.toLowerCase()}`} onMouseEnter={() => setActive(index)} onFocus={() => setActive(index)} onBlur={() => setActive(null)}>
               <span style={{ height: `${day[metric] / top * 100}%` }} />
               {/* labels count back from today, so the last one always is today */}
-              {(days.length - 1 - index) % step === 0 && <small aria-hidden="true">{index === days.length - 1 ? 'Today' : shortDate(day.date)}</small>}
+              {(days.length - 1 - index) % step === 0 && <small aria-hidden="true">{index === days.length - 1 ? t('Today') : shortDate(day.date)}</small>}
             </button>
           ))}
         </div>

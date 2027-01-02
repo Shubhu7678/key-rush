@@ -21,6 +21,7 @@ import RaceWaiting from './RaceWaiting';
 import { createChallengeLink } from './challengeLink';
 import { FEW_LANES, RIVAL_COLORS } from './rivals';
 import { keepSeat, readSeat } from './roomSeat';
+import { t, tx } from '../../lib/i18n';
 
 interface GameZoneProps {
   playerName: string;
@@ -154,7 +155,7 @@ export default function GameZone({ playerName, token, country, raceStats, averag
           setError('');
         }
       } catch (reason) {
-        if (!cancelled) setError(reason instanceof Error ? reason.message : 'Race connection lost.');
+        if (!cancelled) setError(reason instanceof Error ? reason.message : t('Race connection lost.'));
       }
       asking = false;
     };
@@ -214,12 +215,12 @@ export default function GameZone({ playerName, token, country, raceStats, averag
     if (!token) {
       addGuestRun(record);
       onRaceSaved();
-      setSaveNotice('Saved on this device. Sign up to keep it.');
+      setSaveNotice(t('Saved on this device. Sign up to keep it.'));
       return;
     }
     saveRun(token, record).then(({ session }) => {
       setRaceXp(session.xpEarned ?? 0);
-      setSaveNotice('Race saved to your stats.');
+      setSaveNotice(t('Race saved to your stats.'));
       onRaceSaved();
     }).catch((reason) => setSaveNotice(notSavedNote(reason)));
   }, [race, ownRacer, token, metrics.accuracy]);
@@ -274,7 +275,7 @@ export default function GameZone({ playerName, token, country, raceStats, averag
     setRoom('');
     clearRace();
     try {
-      const result = await joinRace(playerName || 'Guest', token
+      const result = await joinRace(playerName || t('Guest'), token
         ? { wpm: Math.round(raceStats?.averageWpm || averageWpm), races: raceStats?.races ?? 0 }
         : guestPace(), token);
       setPlayerId(result.playerId);
@@ -282,7 +283,7 @@ export default function GameZone({ playerName, token, country, raceStats, averag
       setLobbyState('idle');
     } catch (reason) {
       setLobbyState('error');
-      setError(reason instanceof Error ? reason.message : 'Could not find a race.');
+      setError(reason instanceof Error ? reason.message : t('Could not find a race.'));
     }
   }
 
@@ -318,13 +319,13 @@ export default function GameZone({ playerName, token, country, raceStats, averag
   const rivalsText = [
     otherPeople ? `${plural(otherPeople, 'person', 'people')}` : '',
     bots ? `${plural(bots, 'bot')}` : '',
-  ].filter(Boolean).join(' and ') || 'the clock';
+  ].filter(Boolean).join(` ${t('and')} `) || t('the clock');
   const colorOf = (racerId: string, index: number) => (racerId === playerId ? 'var(--fill)' : RIVAL_COLORS[(index - 1) % RIVAL_COLORS.length]);
 
   return (
     <div className={`game-zone race-view rx ${hasFinished ? 'rx-done' : ''} ${isCrowded ? 'rx-many' : ''}`}>
       <div className="rx-bar">
-        <button className="race-back" onClick={leaveRace}><ArrowLeft size={15} /> {isWaiting ? 'Cancel search' : room ? 'Back to the room' : 'Leave race'}</button>
+        <button className="race-back" onClick={leaveRace}><ArrowLeft size={15} /> {isWaiting ? t('Cancel search') : room ? t('Back to the room') : t('Leave race')}</button>
         {!isWaiting && <span className="rx-clock"><Clock3 size={14} /> {raceClock(elapsedSeconds)}</span>}
       </div>
 
@@ -344,37 +345,37 @@ export default function GameZone({ playerName, token, country, raceStats, averag
               xp={raceXp}
               timeNote={timeNote}
               goalReached={goalReached}
-              note={raceXp !== null ? '' : saveNotice || (!token ? 'Sign in to save results and earn XP.' : 'Saving your result…')}
+              note={raceXp !== null ? '' : saveNotice || (!token ? t('Sign in to save results and earn XP.') : t('Saving your result…'))}
             >
-              {room ? <button className="primary-button" onClick={leaveRace}>Back to the room <kbd>Enter</kbd></button>
-                : <button className="primary-button" onClick={findRace}><RotateCcw size={16} /> Race again <kbd>Enter</kbd></button>}
-              {rival && <button className="secondary-button rf-rematch" disabled={asking?.userId === rival.id} onClick={() => ask({ id: rival.id, name: rival.name, raceId: race.id })}><Repeat size={15} /> {asking?.userId === rival.id ? <span>Asked <em>{rival.name}</em></span> : <span>Rematch with <em>{rival.name}</em></span>}</button>}
-              <button className="secondary-button" onClick={() => setSharing(true)}><Swords size={15} /> Challenge a friend</button>
-              {token && !rival && !room && <Link to="/stats?tab=races" className="secondary-button">My matches <ArrowRight size={15} /></Link>}
+              {room ? <button className="primary-button" onClick={leaveRace}>{tx('Back to the room {0}', <kbd>{t('Enter')}</kbd>)}</button>
+                : <button className="primary-button" onClick={findRace}><RotateCcw size={16} /> {tx('Race again {0}', <kbd>{t('Enter')}</kbd>)}</button>}
+              {rival && <button className="secondary-button rf-rematch" disabled={asking?.userId === rival.id} onClick={() => ask({ id: rival.id, name: rival.name, raceId: race.id })}><Repeat size={15} /> {asking?.userId === rival.id ? <span>{tx('Asked {0}', <em>{rival.name}</em>)}</span> : <span>{tx('Rematch with {0}', <em>{rival.name}</em>)}</span>}</button>}
+              <button className="secondary-button" onClick={() => setSharing(true)}><Swords size={15} /> {t('Challenge a friend')}</button>
+              {token && !rival && !room && <Link to="/stats?tab=races" className="secondary-button">{t('My matches')} <ArrowRight size={15} /></Link>}
             </RaceFinish>
           ) : (
             <>
               <RaceTrack race={race} lanes={lanes} playerId={playerId} placeOf={placeOf} colorOf={colorOf} />
-              <section className="rx-type" aria-label="Race text">
+              <section className="rx-type" aria-label={t('Race text')}>
                 <div className="rx-type-head">
                   {isRunning ? (
                     <p className="rx-live">
-                      <span className="rx-live-place"><strong>{ordinal(placeOf(playerId))}</strong> of {race.racers.length}</span>
-                      <span><strong>{ownRacer?.wpm ?? 0}</strong> wpm</span>
-                      <span><strong>{metrics.accuracy}%</strong> accuracy</span>
+                      <span className="rx-live-place">{tx('{0} of {1}', <strong>{ordinal(placeOf(playerId))}</strong>, race.racers.length)}</span>
+                      <span>{tx('{0} wpm', <strong>{ownRacer?.wpm ?? 0}</strong>)}</span>
+                      <span>{tx('{0} accuracy', <strong>{metrics.accuracy}%</strong>)}</span>
                     </p>
-                  ) : <h2>{isFinished ? 'Time’s up. This race is over.' : `Read ahead. Typing opens in ${race.countdownSeconds}s.`}</h2>}
+                  ) : <h2>{isFinished ? t('Time’s up. This race is over.') : t('Read ahead. Typing opens in {0}s.', race.countdownSeconds)}</h2>}
                 </div>
                 <div ref={promptRef} className={`race-prompt ${isFinished ? 'race-prompt-finished' : ''} ${isRunning && !inputFocused ? 'race-prompt-paused' : ''}`} onClick={() => inputRef.current?.focus()}>
                   {!isFinished && <span ref={caretRef} className="rx-caret" aria-hidden="true" />}
                   <PassageText passage={race.sentence} typed={typedText} showNext={!isFinished} showWord={!isFinished} />
-                  <TypingInput ref={inputRef} value={typedText} onChange={handleTyping} onKeyDown={handleKeyDown} onFocus={() => setInputFocused(true)} onBlur={() => setInputFocused(false)} aria-label="Type to race" disabled={!isRunning} />
+                  <TypingInput ref={inputRef} value={typedText} onChange={handleTyping} onKeyDown={handleKeyDown} onFocus={() => setInputFocused(true)} onBlur={() => setInputFocused(false)} aria-label={t('Type to race')} disabled={!isRunning} />
                 </div>
                 <p className="rx-hint" aria-live="polite">
-                  {isCountdown ? 'Rest your fingers on the home row: A S D F and J K L ;'
-                    : isFinished ? room ? 'Press Enter to go back to the room.' : 'Press Enter for a new race.'
-                      : !inputFocused ? 'Paused. Click the text to keep typing.'
-                        : `Racing ${rivalsText}. Mistakes turn red; backspace to fix them. Esc pauses.`}
+                  {isCountdown ? t('Rest your fingers on the home row: A S D F and J K L ;')
+                    : isFinished ? room ? t('Press Enter to go back to the room.') : t('Press Enter for a new race.')
+                      : !inputFocused ? t('Paused. Click the text to keep typing.')
+                        : t('Racing {0}. Mistakes turn red; backspace to fix them. Esc pauses.', rivalsText)}
                 </p>
               </section>
             </>
@@ -387,7 +388,7 @@ export default function GameZone({ playerName, token, country, raceStats, averag
           country={country}
           wpm={ownRacer.wpm}
           accuracy={metrics.accuracy}
-          label={`Online race · ${ordinal(ownPlace)} of ${race.racers.length}`}
+          label={t('Online race · {0} of {1}', ordinal(ownPlace), race.racers.length)}
           token={token}
           createLink={async () => {
             const run = buildChallengeRun(race.sentence, typedText.length, raceSamples.current);

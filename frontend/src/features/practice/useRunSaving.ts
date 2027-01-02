@@ -5,6 +5,7 @@ import { addGuestRun, getGuestRuns } from '../../lib/guestRuns';
 import { loadReplay, saveReplay, type Replay } from '../../lib/replay';
 import { DEFAULT_GOAL_MINUTES, GOAL_DONE, goalJustReached, guestWeek, timeNote } from '../../lib/typingTime';
 import { KEPT, KEPT_ADDED, notSavedNote, saveRun, useKeptRuns } from '../../lib/unsavedRuns';
+import { t } from '../../lib/i18n';
 
 interface RunSavingOptions {
   token: string;
@@ -16,8 +17,8 @@ interface RunSavingOptions {
   readRun: () => { record: PracticeResult; replay: Replay | null } | null;
 }
 
-/** A timed speed test this long and this accurate can become a certificate. */
-const earnsCertificate = ({ lessonId, mode, timeLimitSeconds, accuracy }: PracticeResult) => lessonId === 'sentence-mode' && mode === 'time' && timeLimitSeconds >= 60 && accuracy >= 90;
+/** A timed English speed test this long and this accurate can become a certificate. */
+const earnsCertificate = ({ lessonId, language, mode, timeLimitSeconds, accuracy }: PracticeResult) => language !== 'hindi' && lessonId === 'sentence-mode' && mode === 'time' && timeLimitSeconds >= 60 && accuracy >= 90;
 
 /** Saves each finished run once, and holds what the results say about it. */
 export function useRunSaving({ token, owner, progress, isComplete, readRun }: RunSavingOptions) {
@@ -52,7 +53,7 @@ export function useRunSaving({ token, owner, progress, isComplete, readRun }: Ru
       progress.noteGuestRun();
       return;
     }
-    setSaveMessage('Saving result…');
+    setSaveMessage(t('Saving result…'));
     // A slow answer must not land on the next run.
     const thisRun = runCount.current;
     const isStillShown = () => runCount.current === thisRun;
@@ -65,7 +66,7 @@ export function useRunSaving({ token, owner, progress, isComplete, readRun }: Ru
         progress.setGoalReached(reached);
         setRunNote(reached ? GOAL_DONE : timeNote(loaded.typingWeek ?? [], loaded.dailyMinutes, loaded.bestDay));
       }).catch(() => undefined);
-      setSaveMessage('Result saved to your practice history.');
+      setSaveMessage(t('Result saved to your practice history.'));
     }).catch((reason) => {
       if (!isStillShown()) return;
       setSaveMessage('');

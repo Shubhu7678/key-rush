@@ -11,6 +11,7 @@ import Studio from './Studio';
 import { dismissBoot } from './boot';
 import { ForgotPage, ReminderOffPage, ResetPage } from './pages';
 import { useAccount } from './useAccount';
+import { LOCALE } from '../lib/i18n';
 
 applyTextSize();
 
@@ -45,5 +46,5 @@ export default function App() {
       </Routes>
     </RaceInvites>
   );
-  return GOOGLE_CLIENT_ID ? <GoogleOAuthProvider clientId={GOOGLE_CLIENT_ID}>{page}</GoogleOAuthProvider> : page;
+  return GOOGLE_CLIENT_ID ? <GoogleOAuthProvider clientId={GOOGLE_CLIENT_ID} locale={LOCALE?.slice(0, 2)}>{page}</GoogleOAuthProvider> : page;
 }

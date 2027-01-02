@@ -8,11 +8,12 @@ import { countryFlag, countryName } from '../../lib/countries';
 import { initial, plural } from '../../lib/format';
 import { shortTime } from '../../lib/typingTime';
 import { useInvites } from './RaceInvites';
+import { t } from '../../lib/i18n';
 
 /** Names shown before "Show all". */
 const FIRST = 3;
 const REFRESH_MS = 5_000;
-const doing = { race: 'In a race', test: 'In a test' };
+const doing = { race: t('In a race'), test: t('In a test') };
 
 /** Free people first when the list opens. After that everyone keeps their place, so a row never moves under the pointer. */
 function arrange(people: OnlinePerson[], shown: OnlinePerson[] = []) {
@@ -50,14 +51,14 @@ function OnlineList({ online, token, first = null, onPick }: { online: number; t
   return (
     <>
         {!data ? (
-          failed ? <p className="on-note">Couldn’t load the list. Trying again…</p>
-            : <ul aria-label="Loading">{Array.from({ length: Math.min(online, FIRST) }, (_, index) => <li className="on-wait" key={index}><i /><span /></li>)}</ul>
+          failed ? <p className="on-note">{t('Couldn’t load the list. Trying again…')}</p>
+            : <ul aria-label={t('Loading')}>{Array.from({ length: Math.min(online, FIRST) }, (_, index) => <li className="on-wait" key={index}><i /><span /></li>)}</ul>
         ) : (
           <>
             {shown.length > 0 && (
-              <ul className={all ? 'on-all' : ''} tabIndex={all ? 0 : undefined} aria-label="People online">
+              <ul className={all ? 'on-all' : ''} tabIndex={all ? 0 : undefined} aria-label={t('People online')}>
                 {shown.map((person, index) => {
-                  const about = [person.bestWpm ? `${person.bestWpm} wpm` : '', person.isYou ? '' : person.away ? 'Away' : person.busy ? doing[person.busy] : ''].filter(Boolean).join(' · ');
+                  const about = [person.bestWpm ? t('{0} wpm', person.bestWpm) : '', person.isYou ? '' : person.away ? t('Away') : person.busy ? doing[person.busy] : ''].filter(Boolean).join(' · ');
                   const row = <>
                     <i className={person.away && !person.isYou ? 'on-away' : person.busy && !person.isYou ? 'on-busy' : 'on-free'} aria-hidden="true">{initial(person.name)}</i>
                     <span><b title={person.name}><em>{person.name}</em>{person.country && <small role="img" aria-label={countryName(person.country)} title={countryName(person.country)}>{countryFlag(person.country)}</small>}</b>{about && <small>{about}</small>}</span>
@@ -66,20 +67,20 @@ function OnlineList({ online, token, first = null, onPick }: { online: number; t
                   return (
                     <li key={person.id ?? `${index}-${person.name}`}>
                       {person.username ? <Link className="on-who" to={`/u/${person.username}`} onClick={onPick}>{row}</Link> : <span className="on-who">{row}</span>}
-                      {person.todaySeconds != null && <span className="on-today"><b className={person.todaySeconds ? '' : 'on-none'}>{person.todaySeconds ? shortTime(person.todaySeconds) : 'Not yet'}</b><small>today</small></span>}
-                      {person.isYou ? <small className="on-you">You</small> : token && person.id && (
-                        <button type="button" className="on-race" disabled={asked || Boolean(busy)} aria-label={asked ? `${person.name} asked` : `Race ${person.name}`} title={busy ? 'Finish what you are typing first' : person.away ? 'They will see your invite if they come back in the next few minutes' : person.busy ? 'They will see your invite when they finish' : undefined} onClick={() => { ask(person); onPick?.(); }}>{asked ? 'Asked' : 'Race'}</button>
+                      {person.todaySeconds != null && <span className="on-today"><b className={person.todaySeconds ? '' : 'on-none'}>{person.todaySeconds ? shortTime(person.todaySeconds) : t('Not yet')}</b><small>{t('today')}</small></span>}
+                      {person.isYou ? <small className="on-you">{t('You')}</small> : token && person.id && (
+                        <button type="button" className="on-race" disabled={asked || Boolean(busy)} aria-label={asked ? t('{0} asked', person.name) : t('Race {0}', person.name)} title={busy ? t('Finish what you are typing first') : person.away ? t('They will see your invite if they come back in the next few minutes') : person.busy ? t('They will see your invite when they finish') : undefined} onClick={() => { ask(person); onPick?.(); }}>{asked ? t('Asked') : t('Race')}</button>
                       )}
                     </li>
                   );
                 })}
               </ul>
             )}
-            {!all && people.length > FIRST && <button type="button" className="on-more" onClick={() => setAll(true)}>Show all {data.signedIn.toLocaleString()}</button>}
-            {all && unlisted > 0 && <p className="on-note">and {unlisted.toLocaleString()} more</p>}
-            {Boolean(data.hidden) && <p className="on-note">{shown.length > 0 && '+ '}{data.hidden!.toLocaleString()} not listed</p>}
-            {data.guests > 0 && <p className="on-note on-guests">{shown.length > 0 && '+ '}{plural(data.guests, 'guest')}{!token && (data.guests === 1 ? ' (you)' : ', including you')}</p>}
-            {!token && shown.length > 0 && <Link className="on-more" to="/login">Sign in to race them</Link>}
+            {!all && people.length > FIRST && <button type="button" className="on-more" onClick={() => setAll(true)}>{t('Show all {0}', data.signedIn.toLocaleString())}</button>}
+            {all && unlisted > 0 && <p className="on-note">{t('and {0} more', unlisted.toLocaleString())}</p>}
+            {Boolean(data.hidden) && <p className="on-note">{t('{0}{1} not listed', shown.length > 0 && '+ ', data.hidden!.toLocaleString())}</p>}
+            {data.guests > 0 && <p className="on-note on-guests">{shown.length > 0 && '+ '}{plural(data.guests, 'guest')}{!token && (data.guests === 1 ? ` ${t('(you)')}` : t(', including you'))}</p>}
+            {!token && shown.length > 0 && <Link className="on-more" to="/login">{t('Sign in to race them')}</Link>}
           </>
         )}
     </>
@@ -104,12 +105,12 @@ export default function OnlineMenu({ online, token }: { online: number; token: s
   const faces = arrange(seen?.people ?? []).slice(0, 3);
   return (
     <details className="on-menu" ref={menu} onToggle={(event) => setOpen(event.currentTarget.open)}>
-      <summary className="online-count" title="See who is online">
+      <summary className="online-count" title={t('See who is online')}>
         {faces.length > 0 ? <span className="on-faces" aria-hidden="true">{faces.map((person) => <i key={person.id}>{initial(person.name)}</i>)}</span> : <span className="on-dot" aria-hidden="true" />}
-        {online.toLocaleString()} online <ChevronDown size={15} aria-hidden="true" />
+        {t('{0} online', online.toLocaleString())} <ChevronDown size={15} aria-hidden="true" />
       </summary>
       <div className="on-pop">
-        <h2>Online now</h2>
+        <h2>{t('Online now')}</h2>
         {open && <OnlineList online={online} token={token} first={seen} onPick={close} />}
       </div>
     </details>
@@ -137,7 +138,7 @@ export function OnlineHere({ online, token }: { online: number | null; token: st
   if (!shown) return null;
   return (
     <section className="on-pop on-here" ref={section} aria-labelledby="on-here-title">
-      <h2 id="on-here-title"><i aria-hidden="true" />{online.toLocaleString()} online now</h2>
+      <h2 id="on-here-title"><i aria-hidden="true" />{t('{0} online now', online.toLocaleString())}</h2>
       <OnlineList online={online} token={token} />
     </section>
   );

@@ -5,6 +5,7 @@ export const OWN_LEAST = 20;
 /** Turns what was pasted into something a keyboard can type: straight quotes, plain dashes, no invisible characters. */
 export function typeable(text: string) {
   return text
+    .normalize('NFC')
     .replace(/\r\n?/g, '\n')
     .replace(/[\u2018\u2019\u201a\u2032]/g, "'")
     .replace(/[\u201c\u201d\u201e\u2033]/g, '"')

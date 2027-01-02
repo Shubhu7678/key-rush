@@ -1,7 +1,8 @@
 import type { UserStats } from '../api';
-import { utcDay } from '../lib/format';
+import { dayText, utcDay } from '../lib/format';
 import { guestStreak, type GuestRun } from '../lib/guestRuns';
 import { DEFAULT_GOAL_MINUTES, guestWeek, shortTime } from '../lib/typingTime';
+import { appLanguage, t } from '../lib/i18n';
 
 /** Today's typing time and the last seven days: from the account, or from this browser for a guest. Null until the account's are known. */
 export function readToday(signedIn: boolean, stats: UserStats | null, guestRuns: GuestRun[]) {
@@ -16,8 +17,8 @@ export function readToday(signedIn: boolean, stats: UserStats | null, guestRuns:
     days,
     share: Math.min(1, seconds / (minutes * 60)),
     streak: signedIn ? stats!.currentStreak : guestStreak(guestRuns),
-    label: seconds >= minutes * 60 ? `${shortTime(seconds)} today` : `${typed} of ${minutes} min`,
-    week: days.map((day) => ({ letter: 'SMTWTFS'[utcDay(day.date).getUTCDay()], played: day.runs > 0 })),
+    label: seconds >= minutes * 60 ? t('{0} today', shortTime(seconds)) : t('{0} of {1} min', typed, minutes),
+    week: days.map((day) => ({ letter: appLanguage === 'hindi' ? dayText(day.date, { weekday: 'narrow' }) : 'SMTWTFS'[utcDay(day.date).getUTCDay()], played: day.runs > 0 })),
   };
 }
 export type Today = NonNullable<ReturnType<typeof readToday>>;

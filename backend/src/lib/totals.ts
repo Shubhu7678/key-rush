@@ -6,6 +6,7 @@ export interface Run {
   _id: unknown;
   lessonId: string;
   mode?: string | null;
+  language?: string | null;
   timeLimitSeconds?: number | null;
   wordCount?: number | null;
   wpm: number;
@@ -79,7 +80,7 @@ export interface TotalsData {
   xp: number;
   lastAt: Date | null;
   kinds: Record<string, number>;
-  /** Keyed "time:30" or "words:25". Lessons are left out. */
+  /** Keyed "time:30" or "words:25", and "hindi-time:30" for Hindi, so that no leaderboard mixes the two. Lessons are left out. */
   records: Record<string, ModeRecord>;
   lessons: Record<string, number>;
   keys: Array<{ key: string; attempts: number; mistakes: number }>;
@@ -93,6 +94,7 @@ export interface TotalsData {
 
 export const RANKED_TESTS = [15, 30, 60] as const;
 export const COUNTED = 50;
+const HINDI = 'hindi-';
 export const dayOf = (date: Date) => date.toISOString().slice(0, 10);
 
 export function emptyTotals(): TotalsData {
@@ -162,7 +164,9 @@ export function addRun(totals: TotalsData, run: Run): boolean {
   const mode = run.mode ?? 'time';
   if (!isLesson && (mode === 'time' || mode === 'words')) {
     const target = mode === 'time' ? run.timeLimitSeconds ?? 30 : run.wordCount ?? 0;
-    const record: ModeRecord = totals.records[`${mode}:${target}`] ?? { runs: 0, wpmSum: 0, accuracySum: 0, bestWpm: 0, bestAccuracy: 0, bestAt: run.createdAt };
+    const isHindi = run.language === 'hindi';
+    const name = `${isHindi ? HINDI : ''}${mode}:${target}`;
+    const record: ModeRecord = totals.records[name] ?? { runs: 0, wpmSum: 0, accuracySum: 0, bestWpm: 0, bestAccuracy: 0, bestAt: run.createdAt };
     if (!record.runs || beats(attempt, { wpm: record.bestWpm, accuracy: record.bestAccuracy, at: record.bestAt })) {
       record.bestWpm = run.wpm;
       record.bestAccuracy = run.accuracy;
@@ -176,9 +180,9 @@ export function addRun(totals: TotalsData, run: Run): boolean {
     record.runs += 1;
     record.wpmSum += run.wpm;
     record.accuracySum += run.accuracy;
-    totals.records[`${mode}:${target}`] = record;
-    // Only runs that were really saved as timed tests rank.
-    if (run.mode === 'time' && RANKED_TESTS.includes(target as never) && beats(attempt, day.best[target])) day.best[target] = attempt;
+    totals.records[name] = record;
+    // Only English runs that were really saved as timed tests rank.
+    if (!isHindi && run.mode === 'time' && RANKED_TESTS.includes(target as never) && beats(attempt, day.best[target])) day.best[target] = attempt;
   }
 
   // A lesson counts once it has been passed: accurate, and actually typed rather than left running.
@@ -227,10 +231,11 @@ export function totalsFrom(runs: Run[]): TotalsData {
 const round = (value: number, places: number) => Math.round(value * 10 ** places) / 10 ** places;
 export const average = (sum: number, count: number, places: number) => (count ? round(sum / count, places) : 0);
 
-export function modeRecords(totals: TotalsData) {
+function recordList(totals: TotalsData, hindi: boolean) {
   return Object.entries(totals.records)
+    .filter(([name]) => name.startsWith(HINDI) === hindi)
     .map(([name, record]) => {
-      const [mode, target] = name.split(':');
+      const [mode, target] = (hindi ? name.slice(HINDI.length) : name).split(':');
       return {
         mode: mode as 'time' | 'words',
         target: Number(target),
@@ -246,3 +251,6 @@ export function modeRecords(totals: TotalsData) {
     })
     .sort((left, right) => left.mode.localeCompare(right.mode) || left.target - right.target);
 }
+
+export const modeRecords = (totals: TotalsData) => recordList(totals, false);
+export const hindiRecords = (totals: TotalsData) => recordList(totals, true);

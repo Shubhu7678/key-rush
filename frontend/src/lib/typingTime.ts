@@ -1,4 +1,5 @@
 import type { GuestRun } from './guestRuns';
+import { t } from './i18n';
 
 export interface TypingDay {
   /** YYYY-MM-DD where the player lives. */
@@ -33,9 +34,9 @@ export function guestWeek(runs: GuestRun[], now = new Date()): TypingDay[] {
 
 /** "45s", "6 min", "1h 5m". Whole minutes only, so it never says more than was typed. */
 export function shortTime(seconds: number) {
-  if (seconds < 60) return `${Math.round(seconds)}s`;
+  if (seconds < 60) return t('{0}s', Math.round(seconds));
   const minutes = Math.floor(seconds / 60);
-  return minutes < 60 ? `${minutes} min` : `${Math.floor(minutes / 60)}h ${minutes % 60}m`;
+  return minutes < 60 ? t('{0} min', minutes) : t('{0}h {1}m', Math.floor(minutes / 60), minutes % 60);
 }
 
 /** "20:45", to the second, for comparing two days that are close together. */
@@ -47,7 +48,7 @@ export function clock(seconds: number) {
 
 const left = (seconds: number) => {
   const minutes = Math.ceil(seconds / 60);
-  return seconds < 60 ? `${Math.ceil(seconds)}s` : minutes < 60 ? `${minutes} min` : `${Math.floor(minutes / 60)}h ${minutes % 60}m`;
+  return seconds < 60 ? t('{0}s', Math.ceil(seconds)) : minutes < 60 ? t('{0} min', minutes) : t('{0}h {1}m', Math.floor(minutes / 60), minutes % 60);
 };
 
 /**
@@ -78,7 +79,7 @@ export function goalJustReached(before: TypingDay[] | undefined, after: TypingDa
   return then.date !== now.date || then.seconds < goalMinutes * 60;
 }
 
-export const GOAL_DONE = 'Today’s goal is done';
+export const GOAL_DONE = t('Today’s goal is done');
 
 /** The one thing worth saying about today: the nearest target first, and only good news once both are passed. */
 export function timeNote(week: TypingDay[], goalMinutes: number, best?: BestDay | null) {
@@ -90,11 +91,11 @@ export function timeNote(week: TypingDay[], goalMinutes: number, best?: BestDay 
   const yesterday = before && !before.partial ? before.seconds : 0;
   const toGoal = goal - today.seconds;
   const toYesterday = yesterday - today.seconds;
-  if (toYesterday > 0 && (toGoal <= 0 || toYesterday < toGoal)) return `${left(toYesterday)} more to beat yesterday`;
-  if (toGoal > 0) return `${left(toGoal)} more to reach today’s goal`;
-  if (best && today.seconds <= best.seconds) return `${left(best.seconds + 1 - today.seconds)} more to beat your best day`;
-  if (best) return 'This is your best day yet';
+  if (toYesterday > 0 && (toGoal <= 0 || toYesterday < toGoal)) return t('{0} more to beat yesterday', left(toYesterday));
+  if (toGoal > 0) return t('{0} more to reach today’s goal', left(toGoal));
+  if (best && today.seconds <= best.seconds) return t('{0} more to beat your best day', left(best.seconds + 1 - today.seconds));
+  if (best) return t('This is your best day yet');
   const ahead = today.seconds - yesterday;
-  if (yesterday > 0 && ahead >= 60) return `You beat yesterday by ${shortTime(ahead)}`;
+  if (yesterday > 0 && ahead >= 60) return t('You beat yesterday by {0}', shortTime(ahead));
   return GOAL_DONE;
 }

@@ -4,6 +4,8 @@ const practiceSessionSchema = new mongoose.Schema(
   {
     userId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
     lessonId: { type: String, required: true },
+    // What was typed. Runs from before Hindi tests have none and were all in English.
+    language: { type: String, enum: ['english', 'hindi'] },
     sentence: { type: String, maxlength: 5000, default: '' },
     mode: { type: String, enum: ['lesson', 'time', 'words', 'quote', 'race', 'daily', 'exam', 'own'], default: 'lesson', required: true },
     difficulty: { type: String, enum: ['easy', 'medium', 'hard'], default: 'medium', required: true },

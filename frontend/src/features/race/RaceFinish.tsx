@@ -4,6 +4,7 @@ import type { RaceState } from '../../api';
 import Confetti from '../../components/Confetti';
 import { ordinal } from '../../lib/format';
 import RaceCar from './RaceCar';
+import { t, tx } from '../../lib/i18n';
 
 interface RaceFinishProps {
   /** Every racer in finishing order; those still on the road are ordered by how far they are. */
@@ -36,8 +37,8 @@ export default function RaceFinish({ standings, playerId, length, colorOf, accur
     <section className="rf" aria-live="polite">
       {won && <Confetti pieces={90} />}
       <header>
-        <h1>{won ? 'You won the race!' : `You finished ${ordinal(place)}`}</h1>
-        <p>{rival && margin > 0 ? <><b>{margin} WPM</b> {won ? 'ahead of' : 'behind'} {rival.name}</> : won ? 'First across the line' : 'So close. Go again.'}</p>
+        <h1>{won ? t('You won the race!') : t('You finished {0}', ordinal(place))}</h1>
+        <p>{rival && margin > 0 ? tx(won ? '{0} ahead of {1}' : '{0} behind {1}', <b>{t('{0} WPM', margin)}</b>, rival.name) : won ? t('First across the line') : t('So close. Go again.')}</p>
       </header>
 
       <ol className="rf-lanes">
@@ -46,21 +47,21 @@ export default function RaceFinish({ standings, playerId, length, colorOf, accur
           return (
             <li className={isYou ? 'lbt-mine' : ''} style={{ '--share': racer.wpm / top, '--order': index } as CSSProperties} key={racer.id}>
               <span className={`rl-place ${index === 0 ? 'rl-place-win' : ''}`}>{index === 0 && <Trophy size={14} aria-hidden="true" />}{ordinal(index + 1)}</span>
-              <strong className="rf-name" title={racer.name}>{isYou ? 'You' : racer.name}</strong>
+              <strong className="rf-name" title={racer.name}>{isYou ? t('You') : racer.name}</strong>
               <span className="rf-lane"><i className="lbt-bar" aria-hidden="true" /><span className="rf-car" aria-hidden="true"><RaceCar color={colorOf(racer.id)} /></span></span>
               {/* Only worth saying while someone is still on the road. */}
-              <span className="lbt-num"><strong>{racer.wpm}</strong> wpm{!racer.finishedAt && <small>{Math.min(99, Math.round(racer.progress / length * 100))}% there</small>}</span>
+              <span className="lbt-num">{tx('{0} wpm{1}', <strong>{racer.wpm}</strong>, !racer.finishedAt && <small>{t('{0}% there', Math.min(99, Math.round(racer.progress / length * 100)))}</small>)}</span>
             </li>
           );
         })}
       </ol>
 
       <dl className="rf-stats">
-        <div><dt>Speed</dt><dd>{own?.wpm ?? 0}<small>wpm</small></dd></div>
-        <div><dt>Accuracy</dt><dd>{accuracy}%</dd></div>
-        <div><dt>Mistakes</dt><dd>{own?.mistakes ?? 0}</dd></div>
+        <div><dt>{t('Speed')}</dt><dd>{own?.wpm ?? 0}<small>{t('wpm')}</small></dd></div>
+        <div><dt>{t('Accuracy')}</dt><dd>{accuracy}%</dd></div>
+        <div><dt>{t('Mistakes')}</dt><dd>{own?.mistakes ?? 0}</dd></div>
         {/* Its place is kept while the race is being saved, so the row does not move. */}
-        {signedIn && <div className="rf-xp"><dt>XP</dt><dd>{xp === null ? '–' : `+${xp}`}</dd></div>}
+        {signedIn && <div className="rf-xp"><dt>{t('XP')}</dt><dd>{xp === null ? '–' : `+${xp}`}</dd></div>}
       </dl>
       <div className="run-results-actions">{children}</div>
       <p className="rf-note">{note || (goalReached ? <><Check size={16} aria-hidden="true" /><b>{timeNote}</b></> : timeNote)}</p>

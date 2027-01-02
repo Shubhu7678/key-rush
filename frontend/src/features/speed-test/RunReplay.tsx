@@ -1,10 +1,27 @@
 import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from 'react';
 import { Pause, Play, RotateCcw } from 'lucide-react';
 import { useSeen } from '../../components/motion';
+import { drawnLetters, hasHindi } from '../../lib/hindi';
 import { peakOf, perSecond, typedAt, type Replay } from '../../lib/replay';
+import { t, tx } from '../../lib/i18n';
 
 /** How much of the passage is drawn either side of the cursor; the line clips the rest. */
 const AROUND = 100;
+
+/** Hindi letters differ in width, so the typed part ends at the cursor and the rest starts there. */
+function HindiLine({ text, typed }: { text: string; typed: string }) {
+  let from = 0;
+  const past: JSX.Element[] = [];
+  const ahead: JSX.Element[] = [];
+  for (const letter of drawnLetters(text.slice(0, typed.length + AROUND))) {
+    const start = from;
+    from += letter.length;
+    if (from <= typed.length - AROUND) continue;
+    const done = from <= typed.length;
+    (done ? past : ahead).push(<span key={start} className={!done ? '' : typed.slice(start, from) === letter ? 'rp-right' : 'rp-wrong'}>{letter}</span>);
+  }
+  return <><p className="hindi-text rp-past">{past}</p><p className="hindi-text">{ahead}</p></>;
+}
 
 /**
  * The latest speed test played back as it was typed, with the speed of every second.
@@ -74,22 +91,22 @@ export default function RunReplay({ replay, side }: { replay: Replay; side?: Rea
   const label = (at: number) => `${Math.round(at * 10) / 10}s`;
 
   return (
-    <section ref={ref} className={titled ? `rp rp-titled ${seen ? 'rp-seen' : ''}` : 'rp rp-result'} aria-label="Last test replay">
-      {titled && <header className="rp-head"><h2>Last test</h2><p className="rp-speed"><b>{current.soFar}</b> WPM</p></header>}
+    <section ref={ref} className={titled ? `rp rp-titled ${seen ? 'rp-seen' : ''}` : 'rp rp-result'} aria-label={t('Last test replay')}>
+      {titled && <header className="rp-head"><h2>{t('Last test')}</h2><p className="rp-speed">{tx('{0} WPM', <b>{current.soFar}</b>)}</p></header>}
       <div className="rp-side">
         <div className="rp-top">
-          <button type="button" className="rp-play" onClick={toggle} aria-label={playing ? 'Pause replay' : atEnd ? 'Watch replay' : 'Play replay'}>
+          <button type="button" className="rp-play" onClick={toggle} aria-label={playing ? t('Pause replay') : atEnd ? t('Watch replay') : t('Play replay')}>
             {playing ? <Pause size={14} aria-hidden="true" /> : atEnd ? <RotateCcw size={14} aria-hidden="true" /> : <Play size={14} aria-hidden="true" />}
           </button>
           <div className="rp-line" aria-hidden="true">
             {/* one character is 1ch wide, so sliding by the count typed keeps the cursor still */}
-            <p style={{ transform: `translateX(-${typed.length - from}ch)` }}>
+            {hasHindi(replay.text) ? <HindiLine text={replay.text} typed={typed} /> : <p style={{ transform: `translateX(-${typed.length - from}ch)` }}>
               {Array.from(replay.text.slice(from, typed.length + AROUND), (character, offset) => {
                 const position = from + offset;
                 const state = position >= typed.length ? '' : typed[position] === character ? 'rp-right' : 'rp-wrong';
                 return <span key={position} className={state}>{character}</span>;
               })}
-            </p>
+            </p>}
             <i />
           </div>
         </div>
@@ -99,7 +116,7 @@ export default function RunReplay({ replay, side }: { replay: Replay; side?: Rea
       <div className="rp-graph">
         <div className="rp-chart" onMouseLeave={() => setHovered(null)}>
           <i className="rp-peak" style={{ left: `${x(peak.index)}%`, top: `${y(peak.wpm)}%` }} aria-hidden="true" />
-          <span className={`rp-peak-label ${x(peak.index) > 75 ? 'rp-peak-left' : ''}`} style={{ left: `${x(peak.index)}%`, top: `${y(peak.wpm)}%` }} aria-hidden="true">{peak.wpm} peak</span>
+          <span className={`rp-peak-label ${x(peak.index) > 75 ? 'rp-peak-left' : ''}`} style={{ left: `${x(peak.index)}%`, top: `${y(peak.wpm)}%` }} aria-hidden="true">{t('{0} peak', peak.wpm)}</span>
           <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
             <path className="rp-ahead" d={line(seconds.length)} />
             <path className="rp-done" d={line(index + 1)} />
@@ -110,7 +127,7 @@ export default function RunReplay({ replay, side }: { replay: Replay; side?: Rea
               key={item.at}
               type="button"
               className={second === index ? 'rp-on' : ''}
-              aria-label={`Second ${second + 1}: ${item.soFar} WPM, ${item.mistakes} mistakes`}
+              aria-label={t('Second {0}: {1} WPM, {2} mistakes', second + 1, item.soFar, item.mistakes)}
               onMouseEnter={() => setHovered(second)}
               onClick={() => jump(second)}
             >
@@ -119,9 +136,9 @@ export default function RunReplay({ replay, side }: { replay: Replay; side?: Rea
           ))}
         </div>
         <p className="rp-scale" aria-hidden="true">
-          <span>0s</span>
+          <span>{t('{0}s', 0)}</span>
           <span className="rp-read">
-            Second {shown + 1} · <b>{seconds[shown].soFar} WPM</b>{seconds[shown].mistakes > 0 && <em> · {seconds[shown].mistakes} wrong</em>}
+            {tx('Second {0} · {1}{2}', shown + 1, <b>{t('{0} WPM', seconds[shown].soFar)}</b>, seconds[shown].mistakes > 0 && <em> {t('· {0} wrong', seconds[shown].mistakes)}</em>)}
           </span>
           <span>{label(replay.seconds)}</span>
         </p>

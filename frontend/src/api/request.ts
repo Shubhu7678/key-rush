@@ -3,6 +3,7 @@ import { changesAnswers, forgetAnswers, recent } from './answers';
 import { createFlights, isStopped } from './flights';
 import { newestLogin } from './login';
 import { mustWait, noteRefusal } from './slowDown';
+import { serverText } from '../lib/i18n';
 
 /** So the server knows which day it is for the player. */
 export const timeZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
@@ -13,7 +14,7 @@ export const API_BASE = import.meta.env.VITE_API_URL ?? (import.meta.env.PROD
 
 /** An answer from the server that says no. When the server cannot be reached at all, fetch throws its own error instead. */
 export class RequestError extends Error {
-  constructor(message: string, readonly status: number) { super(message); this.name = 'RequestError'; }
+  constructor(message: string, readonly status: number) { super(serverText(message)); this.name = 'RequestError'; }
 }
 
 export async function request<T>(path: string, options: RequestInit = {}, token?: string): Promise<T> {

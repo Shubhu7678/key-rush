@@ -29,7 +29,7 @@ router.get('/me', authenticate, async (request: AuthRequest, response) => {
   if (user.passwordChangedAt && (request.signedInAt ?? 0) < Math.floor(user.passwordChangedAt.getTime() / 1000)) return response.status(401).json({ message: 'Your password was changed. Please sign in again.' });
   const isOld = Date.now() / 1000 - (request.signedInAt ?? 0) >= RENEW_AFTER_SECONDS;
   return response.json({
-    user: await toAccount(user, request.authProvider),
+    user: await toAccount(user),
     ...(isOld ? { token: issueToken(user.id, request.authProvider === 'google' ? 'google' : 'password') } : {}),
   });
 });
@@ -51,7 +51,7 @@ router.patch('/me', authenticate, async (request: AuthRequest, response) => {
     { returnDocument: 'after' },
   ).select('name email username country createdAt hideOnline streakReminder');
   if (!user) return response.status(404).json({ message: 'Account not found.' });
-  return response.json({ user: await toAccount(user, request.authProvider) });
+  return response.json({ user: await toAccount(user) });
 });
 
 /** Deletes the account and everything in it. Whoever has a password must give it, so an open laptop is not enough. */

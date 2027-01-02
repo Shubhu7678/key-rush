@@ -5,10 +5,11 @@ import { getRankings, knownRankings, type RankPlace, type TestRanking } from '..
 import { PageSkeleton } from '../../components/Loading';
 import { countryName } from '../../lib/countries';
 import { ordinal } from '../../lib/format';
+import { t, tx } from '../../lib/i18n';
 
 function topShare(place: RankPlace) {
   const share = place.rank / place.total * 100;
-  return `Top ${share < 10 ? share.toFixed(2).replace(/\.?0+$/, '') : Math.round(share)}%`;
+  return t('Top {0}%', share < 10 ? share.toFixed(2).replace(/\.?0+$/, '') : Math.round(share));
 }
 
 function gapTo(place: RankPlace | null, best: number) {
@@ -25,7 +26,7 @@ function RankStat({ label, place }: { label: ReactNode; place: RankPlace | null 
         {top && <Crown size={13} aria-hidden="true" />}
         <strong>{place ? ordinal(place.rank) : '–'}</strong>
         {/* A board with only a few players says nothing flattering or useful about its size. */}
-        {!place ? <small>set country</small> : place.total >= 10 && <small>{topShare(place)} of {place.total.toLocaleString()}</small>}
+        {!place ? <small>{t('set country')}</small> : place.total >= 10 && <small>{t('{0} of {1}', topShare(place), place.total.toLocaleString())}</small>}
       </span>
     </span>
   );
@@ -34,16 +35,16 @@ function RankStat({ label, place }: { label: ReactNode; place: RankPlace | null 
 /** Sets the speed test up for one kind of test, just before going there. */
 export type TryTest = (mode: 'time' | 'words', target: number) => void;
 
-const DEFEND = 'You’re number one. Defend it!';
+const DEFEND = t('You’re number one. Defend it!');
 
 function rankHint(test: TestRanking, countryLabel: string | null) {
   if (!test.world || test.best === null) return '';
   // Being first on a board with nobody else on it isn't a win yet, so say what would make it one.
-  if (test.world.total === 1) return 'First on this board. Invite a friend to take you on.';
+  if (test.world.total === 1) return t('First on this board. Invite a friend to take you on.');
   const worldGap = gapTo(test.world, test.best);
-  if (worldGap !== null) return `+${worldGap} WPM to pass the next typist`;
+  if (worldGap !== null) return t('+{0} WPM to pass the next typist', worldGap);
   const countryGap = gapTo(test.country, test.best);
-  if (countryLabel && countryGap !== null) return `World #1. +${countryGap} WPM to climb in ${countryLabel}`;
+  if (countryLabel && countryGap !== null) return t('World #1. +{0} WPM to climb in {1}', countryGap, countryLabel);
   return DEFEND;
 }
 
@@ -58,21 +59,21 @@ export function RankCards({ tests: all, country, onTry }: { tests: TestRanking[]
   const own = Boolean(onTry);
   // Boards without a run yet are left out: "Not tried yet" further down names them.
   const tests = all.filter((test) => test.best !== null);
-  if (!tests.length) return own ? <p className="pg-muted">Finish a 15, 30 or 60 second test to get on the board. <Link to="/" className="lobby-record-link" onClick={() => onTry?.('time', 30)}>Take a 30 second test <ArrowRight size={14} /></Link></p> : null;
+  if (!tests.length) return own ? <p className="pg-muted">{tx('Finish a 15, 30 or 60 second test to get on the board. {0}', <Link to="/" className="lobby-record-link" onClick={() => onTry?.('time', 30)}>{t('Take a 30 second test')} <ArrowRight size={14} /></Link>)}</p> : null;
   return (
-    <div className="rk" role="table" aria-label="Leaderboard ranks">
+    <div className="rk" role="table" aria-label={t('Leaderboard ranks')}>
       {tests.map((test) => {
         const hint = rankHint(test, countryLabel);
         return (
           <div className="rk-tile" role="row" key={test.seconds}>
             <span className="rk-top">
-              <span className="rk-test" role="cell">{test.seconds}s test</span>
-              {own && <span role="cell"><Link to="/" className="rk-play" onClick={() => onTry?.('time', test.seconds)} aria-label={`Play a ${test.seconds} second test`}>Play <ArrowRight size={13} /></Link></span>}
+              <span className="rk-test" role="cell">{t('{0}s test', test.seconds)}</span>
+              {own && <span role="cell"><Link to="/" className="rk-play" onClick={() => onTry?.('time', test.seconds)} aria-label={t('Play a {0} second test', test.seconds)}>{t('Play')} <ArrowRight size={13} /></Link></span>}
             </span>
-            <span className="rk-best" role="cell"><strong>{Math.round(test.best ?? 0)}</strong> wpm</span>
+            <span className="rk-best" role="cell">{tx('{0} wpm', <strong>{Math.round(test.best ?? 0)}</strong>)}</span>
             <span className="rk-places">
-              <RankStat label="World" place={test.world} />
-              <RankStat label={countryLabel ?? 'Country'} place={test.country} />
+              <RankStat label={t('World')} place={test.world} />
+              <RankStat label={countryLabel ?? t('Country')} place={test.country} />
             </span>
             {own && hint && hint !== DEFEND && <span className="rk-hint" role="cell">{hint}</span>}
           </div>
@@ -93,10 +94,10 @@ export function Rankings({ token, country, refreshKey, onTry }: { token: string;
   return (
     <section className="pg-card pg-ranks" aria-labelledby="pg-ranks-title">
       <div className="pg-card-head">
-        <h2 id="pg-ranks-title">All-time leaderboards{tests && topOfEveryBoard(tests) && <span className="rk-crowned"><Crown size={13} aria-hidden="true" />#1 on every board</span>}</h2>
-        <Link to="/leaderboard" className="lobby-record-link">Full leaderboard <ArrowRight size={14} /></Link>
+        <h2 id="pg-ranks-title">{tx('All-time leaderboards{0}', tests && topOfEveryBoard(tests) && <span className="rk-crowned"><Crown size={13} aria-hidden="true" />{t('#1 on every board')}</span>)}</h2>
+        <Link to="/leaderboard" className="lobby-record-link">{t('Full leaderboard')} <ArrowRight size={14} /></Link>
       </div>
-      {tests === null ? <PageSkeleton shape="rows" label="Loading your rankings" /> : <RankCards tests={tests} country={country} onTry={onTry} />}
+      {tests === null ? <PageSkeleton shape="rows" label={t('Loading your rankings')} /> : <RankCards tests={tests} country={country} onTry={onTry} />}
     </section>
   );
 }

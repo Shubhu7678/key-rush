@@ -1,6 +1,7 @@
 import { useMemo, type CSSProperties } from 'react';
 import { getKeyHint, keyboardRows, type Hand } from './fingers';
 import type { Lesson } from './lessons';
+import { t, tx } from '../../lib/i18n';
 
 const HOME = 'asdfjkl;';
 /** Little finger to index finger, as they lie on the home row. */
@@ -13,11 +14,11 @@ const rowShift = [0, 0.5, 0.75, 1.25];
 /** Which key comes next and which finger presses it, in words. */
 export function KeyInstruction({ character }: { character: string }) {
   const hint = getKeyHint(character);
-  if (!hint) return <p className="kg-say">Great work, you reached the end.</p>;
+  if (!hint) return <p className="kg-say">{t('Great work, you reached the end.')}</p>;
   return (
     <p className="kg-say">
-      Press <b>{character === ' ' ? 'Space' : character.toUpperCase()}</b> with your <strong>{hint.hand ? `${hint.hand} ${hint.finger}` : hint.finger}</strong>
-      {hint.shift && <> while holding <strong>Shift</strong></>}
+      {tx('Press {0} with your {1}', <b>{character === ' ' ? t('Space') : character.toUpperCase()}</b>, <strong>{t(hint.hand ? `${hint.hand} ${hint.finger}` : hint.finger)}</strong>)}
+      {hint.shift && <> {tx('while holding {0}', <strong>{t('Shift')}</strong>)}</>}
     </p>
   );
 }
@@ -57,7 +58,7 @@ export default function KeyboardGuide({ character, showNumbers, lesson, resting 
             })}
           </div>
         ))}
-        <div className="kg-row" style={{ '--shift': 3.25 - rowShift[firstRow] } as CSSProperties}><span className={`kg-key kg-space${hint?.key === ' ' ? ' kg-next' : ''}`}>space</span></div>
+        <div className="kg-row" style={{ '--shift': 3.25 - rowShift[firstRow] } as CSSProperties}><span className={`kg-key kg-space${hint?.key === ' ' ? ' kg-next' : ''}`}>{t('space')}</span></div>
       </div>
       <div className="kg-hands">
         {(['left', 'right'] as const).map((hand) => {

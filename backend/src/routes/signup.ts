@@ -3,6 +3,7 @@ import bcrypt from 'bcryptjs';
 import { z } from 'zod';
 import { toAccount } from '../lib/account.js';
 import { logActivity } from '../lib/activity.js';
+import { isAdmin } from '../lib/admin.js';
 import { isDuplicate, reportError } from '../lib/errors.js';
 import { canSendMail, mailIsDown, sendSignupCode } from '../lib/mail.js';
 import { Router } from '../lib/router.js';
@@ -54,6 +55,7 @@ router.post('/signup', async (request, response) => {
       }
       return response.status(202).json({ signupId });
     }
+    if (isAdmin(email)) return response.status(403).json({ message: 'Use “Continue with Google” for this email.' });
     const user = await User.create({ name: parsed.data.name, email, passwordHash });
     void logActivity('signup', `${user.name} signed up with email`, user._id, { who: user.name });
     return response.status(201).json({

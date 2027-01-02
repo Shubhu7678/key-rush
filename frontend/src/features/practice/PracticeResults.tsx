@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { createCertificate, RequestError, type Account } from '../../api';
 import { ShareDialog } from '../../app/pages';
@@ -10,6 +11,7 @@ import { createChallengeLink } from '../race/challengeLink';
 import { buildChallengeRun } from './recording';
 import { isSameTest, wordGoal, type PracticeSettings } from './settings';
 import type { Practice } from './usePractice';
+import { t } from '../../lib/i18n';
 
 /** Only these lengths have a leaderboard. */
 const RANKED_SECONDS = [15, 30, 60];
@@ -18,15 +20,16 @@ const capitalized = (word: string) => `${word[0].toUpperCase()}${word.slice(1)}`
 
 /** Such as "15 seconds · Easy". */
 function testName(settings: PracticeSettings) {
-  const { mode, seconds, quoteLength, difficulty } = settings;
-  const kind = mode === 'time' ? fullLength(seconds) : mode === 'words' ? `${wordGoal(settings)} words` : `${capitalized(quoteLength)} quote`;
-  return `${kind} · ${capitalized(difficulty)}`;
+  const { mode, seconds, quoteLength, difficulty, language } = settings;
+  const kind = mode === 'time' ? fullLength(seconds) : mode === 'words' ? t('{0} words', wordGoal(settings)) : t('{0} quote', t(capitalized(quoteLength)));
+  return `${kind} · ${t(capitalized(difficulty))}${language === 'hindi' ? ` · ${t('Hindi')}` : ''}`;
 }
 
 /** The same test in the words of a challenge link. */
 function shareLabel(settings: PracticeSettings) {
-  if (settings.mode === 'time') return `${settings.seconds} second test`;
-  return settings.mode === 'words' ? `${wordGoal(settings)} word test` : 'Quote test';
+  const test = settings.language === 'hindi' ? t('Hindi test') : t('test');
+  if (settings.mode === 'time') return t('{0} second {1}', settings.seconds, test);
+  return settings.mode === 'words' ? t('{0} word {1}', wordGoal(settings), test) : t('Quote {0}', test);
 }
 
 interface PracticeResultsProps {
@@ -41,16 +44,17 @@ interface PracticeResultsProps {
 /** The finished run, and the dialog to share it. */
 export default function PracticeResults({ practice, user, token, progress, best }: PracticeResultsProps) {
   const navigate = useNavigate();
+  const [recordGain, setRecordGain] = useState(0);
   const { stats, sessions, goalReached } = progress;
   const { isTest, isComplete, settings, lesson, text, input, metrics, certificateRun } = practice;
-  const rankedSeconds = isTest && settings.mode === 'time' && RANKED_SECONDS.includes(settings.seconds) ? settings.seconds : undefined;
+  const rankedSeconds = isTest && settings.language === 'english' && settings.mode === 'time' && RANKED_SECONDS.includes(settings.seconds) ? settings.seconds : undefined;
   const canReplay = isTest && metrics.typedCharacters > 0;
 
   /** Returns what went wrong. */
   function makeCertificate() {
     return createCertificate(token, certificateRun).then(
       ({ certificate }) => { navigate(`/certificate/${certificate.code}`); return ''; },
-      (reason) => (reason instanceof RequestError ? reason.message : 'Could not reach KeyRush. Try again later.'),
+      (reason) => (reason instanceof RequestError ? reason.message : t('Could not reach KeyRush. Try again later.')),
     );
   }
 
@@ -82,7 +86,7 @@ export default function PracticeResults({ practice, user, token, progress, best 
         onRetry={practice.tryAgain}
         onNext={isTest ? practice.startNewTest : practice.nextLesson}
         onSelectLesson={practice.selectLesson}
-        onShare={canReplay ? () => practice.setSharing(true) : undefined}
+        onShare={canReplay ? (gain) => { setRecordGain(gain); practice.setSharing(true); } : undefined}
         replay={canReplay ? practice.replay : null}
         onCertificate={certificateRun ? makeCertificate : undefined}
       />}
@@ -95,6 +99,8 @@ export default function PracticeResults({ practice, user, token, progress, best 
           label={shareLabel(settings)}
           token={token}
           rankedSeconds={rankedSeconds}
+          recordGain={recordGain}
+          hindi={settings.language === 'hindi'}
           createLink={createShareLink}
           onClose={() => practice.setSharing(false)}
         />

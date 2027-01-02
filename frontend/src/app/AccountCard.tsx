@@ -6,6 +6,7 @@ import { useDetailsMenu } from '../hooks/useDetailsMenu';
 import { initial, wordFor } from '../lib/format';
 import { levelInfo } from '../lib/progress';
 import { ProgressIcon, SettingsIcon } from './NavIcons';
+import { t } from '../lib/i18n';
 
 /** Choosing something in a menu closes it. */
 const closeOnPick = (event: MouseEvent<HTMLElement>) => {
@@ -23,11 +24,11 @@ function PlayerCard({ user, stats, onSettings, onSignOut }: PlayerMenuProps & { 
   const fill = level && { width: `${level.fraction * 100}%` };
   return (
     <details className="player-card" ref={menu}>
-      <summary className="player-top" aria-label="Account menu" title="Account menu">
+      <summary className="player-top" aria-label={t('Account menu')} title={t('Account menu')}>
         <span className="player-avatar" aria-hidden="true">{initial(user.name)}</span>
         <span className="player-who">
           <strong title={user.name}>{user.name}</strong>
-          <span className="player-sub">{level ? `Level ${level.level}` : 'Signed in'}</span>
+          <span className="player-sub">{level ? t('Level {0}', level.level) : t('Signed in')}</span>
           {fill && <span className="player-xp" aria-hidden="true"><i style={fill} /></span>}
         </span>
         <ChevronsUpDown className="player-chevron" size={16} aria-hidden="true" />
@@ -35,13 +36,13 @@ function PlayerCard({ user, stats, onSettings, onSignOut }: PlayerMenuProps & { 
       <div className="player-pop" onClick={closeOnPick}>
         {level && fill && (
           <div className="player-level">
-            <p><strong>{level.title}</strong><span>{level.toNext} XP to level {level.level + 1}</span></p>
+            <p><strong>{level.title}</strong><span>{t('{0} XP to level {1}', level.toNext, level.level + 1)}</span></p>
             <div aria-hidden="true"><i style={fill} /></div>
           </div>
         )}
-        <Link to={profilePath(user)} title="View profile"><UserRound size={16} aria-hidden="true" />View profile</Link>
-        <Link to="/settings" title="Settings" aria-current={onSettings ? 'page' : undefined}><SettingsIcon size={16} />Settings</Link>
-        <button type="button" className="player-signout" title="Sign out" onClick={onSignOut}><LogOut size={16} aria-hidden="true" />Sign out</button>
+        <Link to={profilePath(user)} title={t('View profile')}><UserRound size={16} aria-hidden="true" />{t('View profile')}</Link>
+        <Link to="/settings" title={t('Settings')} aria-current={onSettings ? 'page' : undefined}><SettingsIcon size={16} />{t('Settings')}</Link>
+        <button type="button" className="player-signout" title={t('Sign out')} onClick={onSignOut}><LogOut size={16} aria-hidden="true" />{t('Sign out')}</button>
       </div>
     </details>
   );
@@ -51,12 +52,12 @@ function GuestCard({ runs, onSettings }: { runs: number; onSettings: boolean }) 
   return (
     <div className="account-card account-card-guest">
       <div className="account-guest-copy">
-        <strong>Playing as guest</strong>
-        <span>{runs > 0 ? `${runs} ${wordFor(runs, 'run')} saved on this device. Sign up to keep ${wordFor(runs, 'it', 'them')} for good.` : 'Sign up free to keep your scores, streaks and race wins.'}</span>
+        <strong>{t('Playing as guest')}</strong>
+        <span>{runs > 0 ? t('{0} {1} saved on this device. Sign up to keep {2} for good.', runs, wordFor(runs, 'run'), wordFor(runs, 'it', 'them')) : t('Sign up free to keep your scores, streaks and race wins.')}</span>
       </div>
-      <Link className="account-signin" to="/signup" aria-label="Create a free account" title="Create a free account"><UserRound size={15} /><span>Create free account</span></Link>
-      <Link className="account-login" to="/login">I already have an account</Link>
-      <Link className="account-settings" to="/settings" aria-label="Settings" title="Settings" aria-current={onSettings ? 'page' : undefined}><SettingsIcon size={16} /><span>Settings</span></Link>
+      <Link className="account-signin" to="/signup" aria-label={t('Create a free account')} title={t('Create a free account')}><UserRound size={15} /><span>{t('Create free account')}</span></Link>
+      <Link className="account-login" to="/login">{t('I already have an account')}</Link>
+      <Link className="account-settings" to="/settings" aria-label={t('Settings')} title={t('Settings')} aria-current={onSettings ? 'page' : undefined}><SettingsIcon size={16} /><span>{t('Settings')}</span></Link>
     </div>
   );
 }
@@ -83,13 +84,13 @@ export function PhoneAccountMenu({ user, stats, onSignOut }: PlayerMenuProps) {
   const level = readLevel(stats);
   return (
     <details className="tb-profile" ref={menu}>
-      <summary className="tb-avatar" aria-label="Account menu" title={user.name}>{initial(user.name)}</summary>
+      <summary className="tb-avatar" aria-label={t('Account menu')} title={user.name}>{initial(user.name)}</summary>
       <div className="tb-profile-pop" onClick={closeOnPick}>
-        <div className="tb-profile-who"><strong title={user.name}>{user.name}</strong><span>{level ? `Level ${level.level}` : 'Signed in'}</span></div>
-        <Link to={profilePath(user)}><UserRound size={16} aria-hidden="true" />View profile</Link>
-        <Link to="/stats"><ProgressIcon size={16} />My progress</Link>
-        <Link to="/settings"><SettingsIcon size={16} />Settings</Link>
-        <button type="button" className="tb-signout" onClick={onSignOut}><LogOut size={16} aria-hidden="true" />Sign out</button>
+        <div className="tb-profile-who"><strong title={user.name}>{user.name}</strong><span>{level ? t('Level {0}', level.level) : t('Signed in')}</span></div>
+        <Link to={profilePath(user)}><UserRound size={16} aria-hidden="true" />{t('View profile')}</Link>
+        <Link to="/stats"><ProgressIcon size={16} />{t('My progress')}</Link>
+        <Link to="/settings"><SettingsIcon size={16} />{t('Settings')}</Link>
+        <button type="button" className="tb-signout" onClick={onSignOut}><LogOut size={16} aria-hidden="true" />{t('Sign out')}</button>
       </div>
     </details>
   );

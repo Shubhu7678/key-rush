@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { ArrowLeft } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import Logo from '../../components/Logo';
+import { t } from '../../lib/i18n';
 
 interface AuthLayoutProps {
   /** What the dark panel beside the form shows. */
@@ -18,9 +19,9 @@ export default function AuthLayout({ art, back, tools, children }: AuthLayoutPro
     <div className="auth-layout">
       <aside className="auth-art">
         <div className="auth-art-top">
-          <Link className="brand brand-light" to="/" aria-label="KeyRush home">
+          <Link className="brand brand-light" to="/" aria-label={t('KeyRush home')}>
             <span className="brand-mark"><Logo size={40} /></span>
-            <span>KeyRush<span className="brand-period">.</span></span>
+            <span>{t('KeyRush')}<span className="brand-period">.</span></span>
           </Link>
         </div>
         <div className="auth-art-copy">{art}</div>

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { GuestSummary } from '../../lib/guestRuns';
+import { t, tx } from '../../lib/i18n';
 
 const LINES = ['learn to type', 'without looking down'];
 const FULL = LINES.join('\n');
@@ -21,7 +22,7 @@ export function TypingLine() {
   return (
     <>
       <p className="tl-text">
-        <span className="visually-hidden">Learn to type without looking down</span>
+        <span className="visually-hidden">{t('Learn to type without looking down')}</span>
         {LINES.map((line) => {
           const start = offset;
           offset += line.length + 1;
@@ -56,21 +57,21 @@ export function KeepProgress({ summary }: { summary: GuestSummary }) {
     <>
       <div className="kp-copy">
         {/* A first slow score is not something to put in a headline. */}
-        <h2>{best >= 20 ? <>You reached <span>{best} WPM</span>.</> : <>You’ve made <span>a start</span>.</>}<br />Don’t lose it.</h2>
-        <p>{tests === 1 ? 'This test is' : 'These tests are'} saved only on this device. A free account keeps {tests === 1 ? 'it' : 'them'} for good.</p>
+        <h2>{tx('{0}{1}Don’t lose it.', best >= 20 ? <>{tx('You reached {0}.', <span>{t('{0} WPM', best)}</span>)}</> : <>{tx('You’ve made {0}.', <span>{t('a start')}</span>)}</>, <br />)}</h2>
+        <p>{t('{0} saved only on this device. A free account keeps {1} for good.', tests === 1 ? t('This test is') : t('These tests are'), tests === 1 ? t('it') : t('them'))}</p>
       </div>
       <div className="kp-card">
         {recent.length >= 3 && (
-          <div className="kp-bars" role="img" aria-label={`Your last ${recent.length} tests in words per minute: ${recent.join(', ')}`}>
+          <div className="kp-bars" role="img" aria-label={t('Your last {0} tests in words per minute: {1}', recent.length, recent.join(', '))}>
             {recent.map((wpm, index) => <span key={index} className={index === topIndex ? 'kp-top' : ''}>{wpm}<i><i style={{ height: `${height(wpm)}%` }} /></i></span>)}
           </div>
         )}
         <dl className="kp-stats">
-          <div><dt>{tests === 1 ? 'test' : 'tests'}</dt><dd>{tests}</dd></div>
-          {accuracy >= 80 && <div><dt>accuracy</dt><dd>{accuracy}%</dd></div>}
+          <div><dt>{tests === 1 ? t('test') : t('tests')}</dt><dd>{tests}</dd></div>
+          {accuracy >= 80 && <div><dt>{t('accuracy')}</dt><dd>{accuracy}%</dd></div>}
           {streak >= 2
-            ? <div><dt>streak</dt><dd>{streak} days</dd></div>
-            : <div><dt>of practice</dt><dd>{minutes} min</dd></div>}
+            ? <div><dt>{t('streak')}</dt><dd>{t('{0} days', streak)}</dd></div>
+            : <div><dt>{t('of practice')}</dt><dd>{t('{0} min', minutes)}</dd></div>}
         </dl>
       </div>
     </>

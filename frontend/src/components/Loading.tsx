@@ -1,4 +1,5 @@
 import Logo from './Logo';
+import { t } from '../lib/i18n';
 
 /** Three keys pressing themselves in turn. */
 function KeyLoader() {
@@ -15,7 +16,7 @@ export function LoadingScreen() {
     <main className="loading-screen" role="status">
       <Logo size={56} />
       <KeyLoader />
-      <span>Warming up your keys…</span>
+      <span>{t('Warming up your keys…')}</span>
     </main>
   );
 }

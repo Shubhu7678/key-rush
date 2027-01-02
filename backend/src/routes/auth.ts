@@ -99,7 +99,7 @@ router.post('/google', async (request, response) => {
     void logActivity(isNew ? 'signup' : 'login', isNew ? `${user.name} signed up with Google` : `${user.name} signed in with Google`, user._id, { who: user.name });
     return response.json({
       token: issueToken(user.id, 'google'),
-      user: await toAccount(user, 'google'),
+      user: await toAccount(user),
     });
   } catch (error) {
     if (isDuplicate(error)) {

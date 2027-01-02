@@ -7,7 +7,7 @@ import { joinLeague, weekKey } from '../lib/league.js';
 import { rankingsFor } from '../lib/leaderboard.js';
 import { logActivity } from '../lib/activity.js';
 import { onceOnly } from '../lib/onceOnly.js';
-import { average, modeRecords, type Run } from '../lib/totals.js';
+import { average, hindiRecords, modeRecords, type Run } from '../lib/totals.js';
 import { countRun, KEPT_RUNS, totalsFor, trimRuns, typingDays } from '../lib/totalsStore.js';
 import { bestByDay, bestDayBefore, DEFAULT_GOAL_MINUTES, localDay, shiftDay, streaks, typingWeek } from '../lib/typingTime.js';
 import { User } from '../models/User.js';
@@ -19,6 +19,7 @@ const router = Router();
 const MAX_WPM = 300;
 const sessionSchema = z.object({
   lessonId: z.string().min(1).max(60),
+  language: z.enum(['english', 'hindi']).optional(),
   sentence: z.string().max(5000).optional().default(''),
   mode: z.enum(['lesson', 'time', 'words', 'quote', 'race', 'daily', 'exam', 'own']).default('lesson'),
   difficulty: z.enum(['easy', 'medium', 'hard']).default('medium'),
@@ -142,7 +143,7 @@ router.get('/', async (request: AuthRequest, response) => {
   const sessions = await PracticeSession.find({ userId: request.userId })
     .sort({ createdAt: -1 })
     .limit(KEPT_RUNS)
-    .select('lessonId sentence mode difficulty timeLimitSeconds wordCount quoteLength includePunctuation includeNumbers wpm accuracy mistakes durationSeconds keyStats racePlace raceSize xpEarned createdAt');
+    .select('lessonId language sentence mode difficulty timeLimitSeconds wordCount quoteLength includePunctuation includeNumbers wpm accuracy mistakes durationSeconds keyStats racePlace raceSize xpEarned createdAt');
   return response.json({ sessions });
 });
 
@@ -187,6 +188,7 @@ router.get('/stats', async (request: AuthRequest, response) => {
       raceStats,
       lessonProgress,
       modeRecords: modeRecords(totals),
+      hindiRecords: hindiRecords(totals),
       activityDays: days
         .filter((day) => day.runs > 0 && day.date >= shiftDay(today, -364))
         .map((day) => ({ date: day.date, runs: day.runs, seconds: day.partial ? null : day.seconds, best: bests.get(day.date) ?? null }))

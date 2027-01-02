@@ -1,6 +1,7 @@
 import type { CertificateData } from '../../api';
 import { EXAMS } from './exam';
 
+/** In English, as the certificate itself is, whatever language the app is in: it is made to be shown to others. */
 export const testName = ({ lessonId, seconds }: Pick<CertificateData, 'lessonId' | 'seconds'>) => {
   const exam = EXAMS.find((item) => item.id === lessonId);
   const minutes = seconds / 60;

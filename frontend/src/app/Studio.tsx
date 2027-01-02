@@ -20,6 +20,7 @@ import { isPractice, isRankings, readRoute } from './studioRoute';
 import { readToday } from './today';
 import { useMenu } from './useMenu';
 import { useProgress } from './useProgress';
+import { t, tx } from '../lib/i18n';
 
 /** Each new page fades up. Restarted by hand, because keying the element would remount the page. */
 function usePageFade(pathname: string) {
@@ -75,8 +76,8 @@ export default function Studio({ user, token, online, onSignOut, onCountryChange
   const menu = useMenu({ user, token, stats, page, guestRuns: guestRuns.length, playedDaily });
 
   const lessonsButton = isLearning && (
-    <button className="mobile-menu-button icon-button" onClick={() => setPanelOpen((open) => !open)} aria-label={panelOpen ? 'Close lessons' : 'Open lessons'}>
-      {panelOpen ? <X size={16} /> : <ListOrdered size={16} />} Lessons
+    <button className="mobile-menu-button icon-button" onClick={() => setPanelOpen((open) => !open)} aria-label={panelOpen ? t('Close lessons') : t('Open lessons')}>
+      {panelOpen ? <X size={16} /> : <ListOrdered size={16} />} {t('Lessons')}
     </button>
   );
   // Guests see it after their first run.
@@ -102,8 +103,8 @@ export default function Studio({ user, token, online, onSignOut, onCountryChange
         <aside className={`lesson-panel ${isTest ? 'lesson-panel-modes' : ''} ${panelOpen ? 'lesson-panel-open' : ''}`}>
           <MobileLinks page={page} isAdmin={Boolean(user?.isAdmin)} onOpen={setPanelOpen} />
           <div className="lesson-panel-heading">
-            <div><span className="lesson-panel-kicker">{isTest ? 'TYPING MODES' : 'BEGINNER LEARNING'}</span><strong>{isTest ? 'Practice setup' : 'Your path'}</strong></div>
-            {isTest ? <span className="lesson-panel-total">03 MODES</span> : <span className="np-count"><b>{lessonsDone}</b> of {lessons.length} lessons</span>}
+            <div><span className="lesson-panel-kicker">{isTest ? t('TYPING MODES') : t('BEGINNER LEARNING')}</span><strong>{isTest ? t('Practice setup') : t('Your path')}</strong></div>
+            {isTest ? <span className="lesson-panel-total">{t('03 MODES')}</span> : <span className="np-count">{tx('{0} of {1} lessons', <b>{lessonsDone}</b>, lessons.length)}</span>}
           </div>
           {isLearning && <LessonPath practice={practice} />}
         </aside>
@@ -111,14 +112,14 @@ export default function Studio({ user, token, online, onSignOut, onCountryChange
       {isWide && panelOpen && (
         <aside className="mobile-nav-panel"><MobileLinks page={page} isAdmin={Boolean(user?.isAdmin)} onOpen={setPanelOpen} /></aside>
       )}
-      {panelOpen && <button className="mobile-backdrop" onClick={() => setPanelOpen(false)} aria-label="Close menu" />}
+      {panelOpen && <button className="mobile-backdrop" onClick={() => setPanelOpen(false)} aria-label={t('Close menu')} />}
 
       <main className={`studio-main ${isWide ? 'studio-main-stats' : ''} ${isTest ? 'studio-main-modes' : ''}`}>
         <TopBar user={user} token={token} stats={stats} page={page} online={online} today={today} dailyPending={menu.dailyPending} theme={theme} onToggleTheme={onToggleTheme} onSignOut={onSignOut} lessonsButton={lessonsButton} goal={goal} />
         <div ref={pageRef} className={`studio-content ${page === 'progress' ? 'studio-content-stats' : ''} ${isTest ? 'studio-content-modes' : ''}`}>
           {!isWide && <PracticeHeading practice={practice} />}
           {isRankings(page) && <CompeteTabs friendsWaiting={menu.friendsWaiting} />}
-          <Suspense fallback={<div className="game-zone"><PageSkeleton shape="table" label="Opening the page" /></div>}>
+          <Suspense fallback={<div className="game-zone"><PageSkeleton shape="table" label={t('Opening the page')} /></div>}>
             <StudioPage page={page} code={code} user={user} token={token} online={online} progress={progress} practice={practice} menu={menu} sound={sound} onSound={changeSound} onSignOut={onSignOut} onCountryChange={onCountryChange} onProfileChange={onProfileChange} />
           </Suspense>
         </div>

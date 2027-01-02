@@ -1,3 +1,4 @@
+import type { Language } from '../lib/hindi';
 import type { Difficulty } from './timedText';
 
 export type TypingMode = 'time' | 'words' | 'quote';
@@ -13,6 +14,7 @@ export interface PracticeTextOptions {
   quoteLength: QuoteLength;
   includePunctuation: boolean;
   includeNumbers: boolean;
+  language?: Language;
 }
 
 function reorderWords(words: string[], difficulty: Difficulty, cycle: number) {
@@ -24,7 +26,7 @@ function reorderWords(words: string[], difficulty: Difficulty, cycle: number) {
 
 function decorateWords(words: string[], includePunctuation: boolean, includeNumbers: boolean) {
   return words.map((original, index) => {
-    let word = includePunctuation ? original.replace(/[.,!?;:]+$/g, '') : original.replace(/[.,!?;:'"()[\]{}]/g, '');
+    let word = includePunctuation ? original.replace(/[.,!?;:।]+$/g, '') : original.replace(/[.,!?;:।'"()[\]{}]/g, '');
     if (includeNumbers && (index + 1) % 5 === 0) word = String(((index + 1) * 7) % 100);
     else if (!includeNumbers) word = word.replace(/\d/g, '');
     if (includePunctuation && (index + 1) % 3 === 0 && !/[.!?]$/.test(word)) word += ',';
@@ -32,11 +34,11 @@ function decorateWords(words: string[], includePunctuation: boolean, includeNumb
   });
 }
 
-function formatText(text: string, includePunctuation: boolean, includeNumbers: boolean) {
+function formatText(text: string, includePunctuation: boolean, includeNumbers: boolean, fullStop: string) {
   const words = text.trim().split(/\s+/).filter(Boolean);
   const decorated = decorateWords(words, includePunctuation, includeNumbers);
   if (includePunctuation && decorated.length) {
-    decorated[decorated.length - 1] = decorated[decorated.length - 1].replace(/[,;:]$/, '') + '.';
+    decorated[decorated.length - 1] = decorated[decorated.length - 1].replace(/[,;:]$/, '') + fullStop;
   }
   return decorated.join(' ');
 }
@@ -52,11 +54,12 @@ export function buildPracticeText(options: PracticeTextOptions) {
 
 function composeText(options: PracticeTextOptions) {
   const { sentences, difficulty, includePunctuation, includeNumbers } = options;
+  const fullStop = options.language === 'hindi' ? '।' : '.';
 
   if (options.mode === 'quote') {
     return sentences
       .slice(0, QUOTE_SENTENCES[options.quoteLength])
-      .map((sentence) => formatText(sentence, includePunctuation, includeNumbers))
+      .map((sentence) => formatText(sentence, includePunctuation, includeNumbers, fullStop))
       .join(' ');
   }
 
@@ -77,5 +80,5 @@ function composeText(options: PracticeTextOptions) {
   if (options.mode === 'words') {
     return decorateWords(chunks.flat().slice(0, targetWords), includePunctuation, includeNumbers).join(' ');
   }
-  return chunks.map((words) => formatText(words.join(' '), includePunctuation, includeNumbers)).join(' ');
+  return chunks.map((words) => formatText(words.join(' '), includePunctuation, includeNumbers, fullStop)).join(' ');
 }

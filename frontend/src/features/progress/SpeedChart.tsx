@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { TrendingDown, TrendingUp } from 'lucide-react';
 import type { SavedSession } from '../../api';
+import { LOCALE, t, tx } from '../../lib/i18n';
 
 const SPEED_MODES = new Set(['time', 'words', 'quote', 'race', 'daily']);
 
@@ -15,8 +16,8 @@ export default function SpeedChart({ sessions }: { sessions: SavedSession[] }) {
     return (
       <div className="pg-chart-empty">
         <svg viewBox="0 0 300 80" aria-hidden="true"><path d="M0 70 C40 66 60 58 90 54 S150 40 180 34 S250 18 300 10" /></svg>
-        <strong>Your speed chart starts here</strong>
-        <span>Finish {2 - runs.length} more speed test or race {runs.length ? 'run' : 'runs'} to see how fast you’re improving.</span>
+        <strong>{t('Your speed chart starts here')}</strong>
+        <span>{t('Finish {0} more speed test or race {1} to see how fast you’re improving.', 2 - runs.length, runs.length ? t('run') : t('runs'))}</span>
       </div>
     );
   }
@@ -36,13 +37,13 @@ export default function SpeedChart({ sessions }: { sessions: SavedSession[] }) {
   return (
     <div className="tt tt-body sp">
       <div>
-        <p className="tt-now"><strong>{Math.round(recent)}</strong> wpm lately</p>
-        <p className="tt-note">Average of your last {Math.max(1, Math.min(5, runs.length))} speed tests and races</p>
+        <p className="tt-now">{tx('{0} wpm lately', <strong>{Math.round(recent)}</strong>)}</p>
+        <p className="tt-note">{t('Average of your last {0} speed tests and races', Math.max(1, Math.min(5, runs.length)))}</p>
         <div className="tt-rows">
-          <p><span>Best of these</span><span><b>{Math.round(best)}</b> wpm</span></p>
-          {change !== 0 && <p><span>Trend</span><span className={change > 0 ? 'sp-up' : 'sp-down'}>
+          <p><span>{t('Best of these')}</span><span>{tx('{0} wpm', <b>{Math.round(best)}</b>)}</span></p>
+          {change !== 0 && <p><span>{t('Trend')}</span><span className={change > 0 ? 'sp-up' : 'sp-down'}>
             {change > 0 ? <TrendingUp size={17} aria-hidden="true" /> : <TrendingDown size={17} aria-hidden="true" />}
-            <b>{change > 0 ? '+' : ''}{change}</b> wpm
+            {tx('{0} wpm', <b>{change > 0 ? '+' : ''}{change}</b>)}
           </span></p>}
         </div>
       </div>
@@ -56,8 +57,8 @@ export default function SpeedChart({ sessions }: { sessions: SavedSession[] }) {
         {[top, Math.round((top + floor) / 2), floor].map((value) => (
           <span className="pg-chart-grid" key={value} style={{ top: `${y(value)}%` }}><i>{value}</i></span>
         ))}
-        <span className="pg-chart-best sp-avg" style={{ top: `${y(recent)}%` }}><i>Average {Math.round(recent)}</i></span>
-        <svg viewBox="0 0 100 100" preserveAspectRatio="none" role="img" aria-label={`Speed over your last ${runs.length} runs, from ${Math.round(speeds[0])} to ${Math.round(speeds[speeds.length - 1])} WPM`}>
+        <span className="pg-chart-best sp-avg" style={{ top: `${y(recent)}%` }}><i>{t('Average {0}', Math.round(recent))}</i></span>
+        <svg viewBox="0 0 100 100" preserveAspectRatio="none" role="img" aria-label={t('Speed over your last {0} runs, from {1} to {2} WPM', runs.length, Math.round(speeds[0]), Math.round(speeds[speeds.length - 1]))}>
           <path className="pg-chart-area" d={`${line} L100 100 L0 100 Z`} />
           <path className="pg-chart-line" d={line} vectorEffect="non-scaling-stroke" />
         </svg>
@@ -69,14 +70,14 @@ export default function SpeedChart({ sessions }: { sessions: SavedSession[] }) {
             <span className="pg-chart-cross" style={{ left: `${x(hover)}%` }} />
             <span className="pg-chart-dot" style={{ left: `${x(hover)}%`, top: `${y(active.wpm)}%` }} />
             <span className={`pg-chart-tip ${x(hover) > 70 ? 'pg-chart-tip-left' : ''}`} style={{ left: `${x(hover)}%`, top: `${y(active.wpm)}%` }}>
-              <strong>{Math.round(active.wpm)} WPM</strong>
-              <span>{Math.round(active.accuracy)}% accuracy · {active.mode === 'race' ? 'race' : active.mode === 'daily' ? 'daily challenge' : `${active.mode} test`}</span>
-              <span>{new Date(active.createdAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}</span>
+              <strong>{t('{0} WPM', Math.round(active.wpm))}</strong>
+              <span>{t('{0}% accuracy · {1}', Math.round(active.accuracy), active.mode === 'race' ? t('race') : active.mode === 'daily' ? t('daily challenge') : t('{0} test', t(active.mode)))}</span>
+              <span>{new Date(active.createdAt).toLocaleDateString(LOCALE, { month: 'short', day: 'numeric' })}</span>
             </span>
           </>
         )}
       </div>
-      <div className="pg-chart-axis"><span>{runs.length} runs ago</span><span>Latest</span></div>
+      <div className="pg-chart-axis"><span>{t('{0} runs ago', runs.length)}</span><span>{t('Latest')}</span></div>
       </div>
     </div>
   );

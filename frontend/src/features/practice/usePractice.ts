@@ -4,6 +4,7 @@ import type { Account, PracticeResult } from '../../api';
 import type { PageName } from '../../app/studioRoute';
 import type { Progress } from '../../app/useProgress';
 import { useBusy } from '../../lib/busy';
+import { hasHindi, keepLanguage, readTyped, savedLanguage } from '../../lib/hindi';
 import { calculateKeyStats } from '../../lib/keyStats';
 import { calculateMetrics } from '../../lib/metrics';
 import { addKey, consistency, perSecond, rawSpeed, type KeyEvent } from '../../lib/replay';
@@ -43,7 +44,9 @@ export function usePractice({ user, token, page, progress, onPanelClose }: Pract
   const lessonProgress = readLessonProgress(stats);
   const [openStage, setOpenStage] = useState<string | null>(null); // null: the stage of the lesson on screen
 
-  const [settings, setSettings] = useState(START_SETTINGS);
+  const [settings, setSettings] = useState<PracticeSettings>(() => ({ ...START_SETTINGS, language: savedLanguage() }));
+  // Letters of the wrong keyboard were typed at the start of a Hindi test.
+  const [wrongKeyboard, setWrongKeyboard] = useState(false);
   const [input, setInput] = useState('');
   const [startedAt, setStartedAt] = useState<number | null>(null);
   const [countdownEndsAt, setCountdownEndsAt] = useState<number | null>(null);
@@ -111,6 +114,7 @@ export function usePractice({ user, token, page, progress, onPanelClose }: Pract
     const { mode, lessonMode } = settings;
     const record: PracticeResult = {
       lessonId: isTest ? 'sentence-mode' : lesson.id,
+      ...(isTest && settings.language === 'hindi' ? { language: 'hindi' as const } : {}),
       sentence: isTest ? sentence : '',
       mode: isTest ? mode : lessonMode,
       difficulty: isTest ? settings.difficulty : 'easy',
@@ -151,6 +155,7 @@ export function usePractice({ user, token, page, progress, onPanelClose }: Pract
     if (startedAt !== null && !sameText) dealSentences();
     setLessonId(nextLessonId);
     setInput('');
+    setWrongKeyboard(false);
     setStartedAt(null);
     setCountdownEndsAt(null);
     setFinishedAt(null);
@@ -165,6 +170,7 @@ export function usePractice({ user, token, page, progress, onPanelClose }: Pract
 
   /** Another test, or another run of this lesson, with new settings. */
   function change(changes: Partial<PracticeSettings>) {
+    if (changes.language) keepLanguage(changes.language);
     setSettings((current) => ({ ...current, ...changes }));
     reset({ focus: false, closePanel: false });
   }
@@ -209,7 +215,13 @@ export function usePractice({ user, token, page, progress, onPanelClose }: Pract
 
   function handleTyping(event: FormEvent<HTMLTextAreaElement>) {
     if (isWaiting) return;
-    const next = event.currentTarget.value.slice(0, text.length);
+    const next = readTyped(text, event.currentTarget.value).slice(0, text.length);
+    // The clock waits until the Hindi keyboard is on. Some keyboards compose Hindi out of English letters, and those go on.
+    if (startedAt === null && hasHindi(text) && /[a-z]/i.test(next) && !(event.nativeEvent as InputEvent).isComposing) {
+      setWrongKeyboard(true);
+      return;
+    }
+    setWrongKeyboard(false);
     setInput(next);
     const typedAt = Date.now();
     if (next.length > 0 && startedAt === null) setStartedAt(typedAt);
@@ -238,7 +250,7 @@ export function usePractice({ user, token, page, progress, onPanelClose }: Pract
   return {
     isTest, isLearning, settings, change, prepare,
     lesson, lessonProgress, openStage, setOpenStage, selectLesson, nextLesson,
-    text, input, textInput, typingWindow, handleTyping, handleTypingKey, isFocused, setIsFocused, focusText,
+    text, input, textInput, typingWindow, handleTyping, handleTypingKey, wrongKeyboard, isFocused, setIsFocused, focusText,
     hasStarted: startedAt !== null, isWaiting, isComplete, isTimed, isRunning: isTest && startedAt !== null && !isComplete,
     elapsedSeconds, remainingSeconds, countdownSeconds, wordsDone, metrics, samples,
     ...result, sharing, setSharing,

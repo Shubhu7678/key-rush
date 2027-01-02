@@ -6,6 +6,7 @@ import { CountUp, useSeen } from '../../components/motion';
 import { ordinal } from '../../lib/format';
 import { getGuestRuns } from '../../lib/guestRuns';
 import { lessons } from '../lessons/lessons';
+import { LOCALE, t } from '../../lib/i18n';
 
 const kinds = {
   race: { icon: Gamepad2 },
@@ -20,21 +21,25 @@ const kinds = {
 
 /** What was played, in a few words: the thing that makes two speeds comparable. */
 function runName(session: SavedSession) {
-  if (session.mode === 'daily') return 'Daily challenge';
-  if (session.mode === 'own') return 'Own text';
-  if (session.mode === 'exam') return session.passed ? 'Exam practice · passed' : 'Exam practice';
-  if (session.mode === 'race') return session.racePlace ? `Race · ${ordinal(session.racePlace)} place` : 'Race';
-  if (session.mode === 'lesson' || session.lessonId.startsWith('lesson-')) return lessons.find((item) => item.id === session.lessonId)?.title ?? 'Lesson';
-  if (session.mode === 'time') return `${session.timeLimitSeconds} second test`;
-  if (session.mode === 'words') return `${session.wordCount} word test`;
-  return `${session.quoteLength[0].toUpperCase()}${session.quoteLength.slice(1)} quote`;
+  return `${kindName(session)}${session.language === 'hindi' ? ` · ${t('Hindi')}` : ''}`;
+}
+
+function kindName(session: SavedSession) {
+  if (session.mode === 'daily') return t('Daily challenge');
+  if (session.mode === 'own') return t('Own text');
+  if (session.mode === 'exam') return session.passed ? t('Exam practice · passed') : t('Exam practice');
+  if (session.mode === 'race') return session.racePlace ? t('Race · {0} place', ordinal(session.racePlace)) : t('Race');
+  if (session.mode === 'lesson' || session.lessonId.startsWith('lesson-')) return t(lessons.find((item) => item.id === session.lessonId)?.title ?? 'Lesson');
+  if (session.mode === 'time') return t('{0} second test', session.timeLimitSeconds);
+  if (session.mode === 'words') return t('{0} word test', session.wordCount);
+  return t('{0} quote', t(`${session.quoteLength[0].toUpperCase()}${session.quoteLength.slice(1)}`));
 }
 
 function when(value: string) {
   const date = new Date(value);
   return date.toDateString() === new Date().toDateString()
-    ? date.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })
-    : date.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+    ? date.toLocaleTimeString(LOCALE, { hour: 'numeric', minute: '2-digit' })
+    : date.toLocaleDateString(LOCALE, { month: 'short', day: 'numeric' });
 }
 
 export default function RecentRuns({ sessions, signedIn }: { sessions: SavedSession[]; signedIn: boolean }) {
@@ -52,14 +57,14 @@ export default function RecentRuns({ sessions, signedIn }: { sessions: SavedSess
   return (
     <section ref={ref} className={`runs ${seen ? 'rr-seen' : ''}`} aria-labelledby="rr-title">
       <header className="rr-head">
-        <h2 id="rr-title">Recent runs</h2>
+        <h2 id="rr-title">{t('Recent runs')}</h2>
         {signedIn
-          ? <Link to="/stats?tab=overview" className="rr-all">View all <ArrowRight size={14} aria-hidden="true" /></Link>
-          : <Link to="/signup" className="rr-all">Save your progress <ArrowRight size={14} aria-hidden="true" /></Link>}
+          ? <Link to="/stats?tab=overview" className="rr-all">{t('View all')} <ArrowRight size={14} aria-hidden="true" /></Link>
+          : <Link to="/signup" className="rr-all">{t('Save your progress')} <ArrowRight size={14} aria-hidden="true" /></Link>}
       </header>
 
       {recent.length > 1 && (
-        <div className="rr-bars" role="img" aria-label={`Your last ${recent.length} runs in words per minute: ${oldestFirst.map((run) => Math.round(run.wpm)).join(', ')}`}>
+        <div className="rr-bars" role="img" aria-label={t('Your last {0} runs in words per minute: {1}', recent.length, oldestFirst.map((run) => Math.round(run.wpm)).join(', '))}>
           {oldestFirst.map((run, index) => (
             <span
               key={run._id}
@@ -68,7 +73,7 @@ export default function RecentRuns({ sessions, signedIn }: { sessions: SavedSess
             >
               {Math.round(run.wpm)}
               <span className="rr-room"><i style={{ height: `${height(run.wpm)}%` }} /></span>
-              <span className="rr-tip"><b>{Math.round(run.wpm)} WPM</b>{runName(run)} · {run.accuracy}% · {when(run.createdAt)}</span>
+              <span className="rr-tip"><b>{t('{0} WPM', Math.round(run.wpm))}</b>{runName(run)} · {run.accuracy}% · {when(run.createdAt)}</span>
             </span>
           ))}
         </div>
@@ -80,16 +85,16 @@ export default function RecentRuns({ sessions, signedIn }: { sessions: SavedSess
             const { icon: Icon } = kinds[session.mode] ?? kinds.lesson;
             return (
               <li key={session._id} style={{ '--i': row } as CSSProperties}>
-                <b className="rr-speed"><CountUp value={session.wpm} run={seen} /><span className="visually-hidden"> WPM</span></b>
+                <b className="rr-speed"><CountUp value={session.wpm} run={seen} /><span className="visually-hidden"> {t('WPM')}</span></b>
                 <span className="rr-what"><Icon size={14} aria-hidden="true" /><span>{runName(session)}</span></span>
-                <span className="rr-accuracy">{session.accuracy}%<span className="visually-hidden"> accuracy</span></span>
+                <span className="rr-accuracy">{session.accuracy}%<span className="visually-hidden"> {t('accuracy')}</span></span>
                 <time dateTime={session.createdAt}>{when(session.createdAt)}</time>
               </li>
             );
           })}
         </ol>
       ) : (
-        <p className="rr-empty"><Keyboard size={18} aria-hidden="true" />Finish your first test and your results will land here.</p>
+        <p className="rr-empty"><Keyboard size={18} aria-hidden="true" />{t('Finish your first test and your results will land here.')}</p>
       )}
     </section>
   );

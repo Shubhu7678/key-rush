@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import type { LeaderboardRow } from '../api';
 import { countryFlag, countryName } from '../lib/countries';
 import { initial, shortDate } from '../lib/format';
+import { t, tx } from '../lib/i18n';
 
 /** Today's board has no dates: every run on it is from today. */
 type LaneRow = Omit<LeaderboardRow, 'at'> & { at?: string };
@@ -17,14 +18,14 @@ export default function Lane({ row, top, order, of, showFlag }: { row: LaneRow; 
         <span className="lbt-name">
           {showFlag && row.country && <span title={countryName(row.country)}>{countryFlag(row.country)}</span>}
           {row.username ? <Link to={`/u/${row.username}`} title={row.name}>{row.name}</Link> : <span className="lbt-text" title={row.name}>{row.name}</span>}
-          {row.isYou && <small>You</small>}
+          {row.isYou && <small>{t('You')}</small>}
         </span>
       </span>
       <span className="lbt-lane">
         <i className="lbt-bar" aria-hidden="true" />
-        <span className="lbt-num"><strong>{Math.round(row.wpm)}</strong> wpm</span>
+        <span className="lbt-num">{tx('{0} wpm', <strong>{Math.round(row.wpm)}</strong>)}</span>
       </span>
-      <span className="lbt-num lbt-extra" title="Accuracy">{Math.round(row.accuracy)}%<span className="visually-hidden"> accuracy</span></span>
+      <span className="lbt-num lbt-extra" title={t('Accuracy')}>{Math.round(row.accuracy)}%<span className="visually-hidden"> {t('accuracy')}</span></span>
       {row.at && <span className="lbt-num lbt-extra">{shortDate(row.at)}</span>}
     </li>
   );

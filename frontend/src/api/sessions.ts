@@ -1,10 +1,13 @@
 import { detectCountry } from '../lib/countries';
+import type { Language } from '../lib/hindi';
 import type { ActivityDay, KeyStat } from '../lib/keyStats';
 import type { BestDay, TypingDay } from '../lib/typingTime';
 import { remembered, request, timeZone } from './request';
 
 export interface PracticeResult {
   lessonId: string;
+  /** Left out for English. */
+  language?: Language;
   sentence?: string;
   mode: 'lesson' | 'time' | 'words' | 'quote' | 'race' | 'daily' | 'exam' | 'own';
   dailyDate?: string;
@@ -55,6 +58,8 @@ export interface UserStats {
   lessonsCompleted: number;
   lessonProgress: Array<{ lessonId: string; bestWpm: number }>;
   modeRecords: ModeStats[];
+  /** Missing from servers older than Hindi tests. */
+  hindiRecords?: ModeStats[];
   activityDays: ActivityDay[];
   keyStats: KeyStat[];
   raceStats?: RaceStats;

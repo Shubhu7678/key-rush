@@ -9,6 +9,7 @@ import { KeepProgress, TypingLine } from './AuthArt';
 import AuthLayout from './AuthLayout';
 import PasswordField from './PasswordField';
 import SignupCode, { getWaitingSignup, keepWaitingSignup, type WaitingSignup } from './SignupCode';
+import { t, tx } from '../../lib/i18n';
 
 export type AuthResult = { token: string; user: Account };
 
@@ -55,7 +56,7 @@ export default function AuthPage({ mode, theme, onToggleTheme, onAuth }: AuthPag
         setWaiting(signup);
       } else onAuth(result);
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : 'Something went wrong. Please try again.');
+      setError(reason instanceof Error ? reason.message : t('Something went wrong. Please try again.'));
     } finally {
       setLoading(false);
     }
@@ -63,7 +64,7 @@ export default function AuthPage({ mode, theme, onToggleTheme, onAuth }: AuthPag
 
   async function submitGoogleCredential(credential?: string) {
     if (!credential) {
-      setError('Google did not return a sign-in credential. Please try again.');
+      setError(t('Google did not return a sign-in credential. Please try again.'));
       return;
     }
     setGoogleLoading(true);
@@ -71,7 +72,7 @@ export default function AuthPage({ mode, theme, onToggleTheme, onAuth }: AuthPag
     try {
       onAuth(await signInWithGoogle(credential));
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : 'Google sign-in failed. Please try again.');
+      setError(reason instanceof Error ? reason.message : t('Google sign-in failed. Please try again.'));
     } finally {
       setGoogleLoading(false);
     }
@@ -80,18 +81,18 @@ export default function AuthPage({ mode, theme, onToggleTheme, onAuth }: AuthPag
   return (
     <AuthLayout
       art={keep ? <KeepProgress summary={keep} /> : <TypingLine />}
-      back={{ to: '/', label: 'Back to practice' }}
+      back={{ to: '/', label: t('Back to practice') }}
       tools={<div className="appearance-controls"><ThemeButton theme={theme} onToggle={onToggleTheme} /></div>}
     >
       {isSignup && waiting ? <SignupCode key={waiting.signupId} signup={waiting} onAuth={onAuth} onBack={() => setWaiting(null)} /> : <>
-      <h1 className="auth-title">{isSignup ? 'Create your account' : 'Welcome back'}</h1>
-      <p className="auth-subtitle">{keep ? `Free, and your ${keep.tests === 1 ? 'test comes' : `${keep.tests} tests come`} with you.` : isSignup ? 'Free. It takes less than a minute.' : 'Sign in to continue where you left off.'}</p>
+      <h1 className="auth-title">{isSignup ? t('Create your account') : t('Welcome back')}</h1>
+      <p className="auth-subtitle">{keep ? t('Free, and your {0} with you.', keep.tests === 1 ? t('test comes') : t('{0} tests come', keep.tests)) : isSignup ? t('Free. It takes less than a minute.') : t('Sign in to continue where you left off.')}</p>
       {import.meta.env.VITE_GOOGLE_CLIENT_ID && (
         <>
           <div className={`google-signin ${googleLoading ? 'google-signin-loading' : ''}`}>
             <GoogleLogin
               onSuccess={({ credential }) => void submitGoogleCredential(credential)}
-              onError={() => setError('Google sign-in could not be completed. Please try again.')}
+              onError={() => setError(t('Google sign-in could not be completed. Please try again.'))}
               text="continue_with"
               theme={theme === 'dark' ? 'filled_black' : 'outline'}
               shape="rectangular"
@@ -100,37 +101,37 @@ export default function AuthPage({ mode, theme, onToggleTheme, onAuth }: AuthPag
               width={Math.min(380, window.innerWidth - 48)}
             />
           </div>
-          <div className="auth-divider"><span>or use email</span></div>
+          <div className="auth-divider"><span>{t('or use email')}</span></div>
         </>
       )}
       <form className="auth-form" onSubmit={submit}>
         {isSignup && (
           <label className="field-label">
-            Your name
-            <input autoComplete="name" value={name} onChange={(event) => setName(event.target.value)} placeholder="What should we call you?" required minLength={2} maxLength={60} />
+            {t('Your name')}
+            <input autoComplete="name" value={name} onChange={(event) => setName(event.target.value)} placeholder={t('What should we call you?')} required minLength={2} maxLength={60} />
           </label>
         )}
         <label className="field-label">
-          Email address
-          <input type="email" autoComplete="email" value={email} onChange={(event) => setEmail(event.target.value)} placeholder="you@example.com" required />
+          {t('Email address')}
+          <input type="email" autoComplete="email" value={email} onChange={(event) => setEmail(event.target.value)} placeholder={t('you@example.com')} required />
         </label>
         <div className="field-label">
           <span className="auth-label-row">
-            <label htmlFor="auth-password">Password</label>
-            {canReset && <Link to="/forgot" state={{ email }}>Forgot password?</Link>}
+            <label htmlFor="auth-password">{t('Password')}</label>
+            {canReset && <Link to="/forgot" state={{ email }}>{t('Forgot password?')}</Link>}
           </span>
-          <PasswordField id="auth-password" autoComplete={isSignup ? 'new-password' : 'current-password'} value={password} onChange={setPassword} shown={showPassword} onShow={setShowPassword} placeholder={isSignup ? 'At least 8 characters' : 'Your password'} required minLength={isSignup ? 8 : undefined} />
+          <PasswordField id="auth-password" autoComplete={isSignup ? 'new-password' : 'current-password'} value={password} onChange={setPassword} shown={showPassword} onShow={setShowPassword} placeholder={isSignup ? t('At least 8 characters') : t('Your password')} required minLength={isSignup ? 8 : undefined} />
         </div>
         {error && <p className="form-error" role="alert">{error}</p>}
         <button className="primary-button auth-submit" type="submit" disabled={loading}>
-          {loading ? 'One moment…' : keep ? 'Save my progress' : isSignup ? 'Create account' : 'Sign in'}
+          {loading ? t('One moment…') : keep ? t('Save my progress') : isSignup ? t('Create account') : t('Sign in')}
         </button>
       </form>
       <p className="auth-switch">
-        {isSignup ? 'Already have an account?' : 'New to KeyRush?'}{' '}
-        <Link to={isSignup ? '/login' : '/signup'} state={location.state}>{isSignup ? 'Sign in' : 'Create an account'}</Link>
+        {isSignup ? t('Already have an account?') : t('New to KeyRush?')}{' '}
+        <Link to={isSignup ? '/login' : '/signup'} state={location.state}>{isSignup ? t('Sign in') : t('Create an account')}</Link>
       </p>
-      {isSignup && <p className="auth-switch auth-privacy">See <Link to="/privacy">what we keep</Link> about you.</p>}
+      {isSignup && <p className="auth-switch auth-privacy">{tx('See {0} about you.', <Link to="/privacy">{t('what we keep')}</Link>)}</p>}
       </>}
     </AuthLayout>
   );

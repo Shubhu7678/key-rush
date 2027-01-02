@@ -11,15 +11,16 @@ import AdminUsers from './AdminUsers';
 import Guests from './Guests';
 import VisitList from './VisitList';
 import { number } from './adminText';
+import { LOCALE, t } from '../../lib/i18n';
 
 const SECTIONS = [
-  { id: 'overview', label: 'Overview', icon: LayoutDashboard },
-  { id: 'insights', label: 'Insights', icon: ChartColumn },
-  { id: 'users', label: 'Users', icon: Users },
-  { id: 'guests', label: 'Guests', icon: Ghost },
-  { id: 'activity', label: 'Activity', icon: Activity },
-  { id: 'usage', label: 'Usage', icon: Gauge },
-  { id: 'problems', label: 'Problems', icon: TriangleAlert },
+  { id: 'overview', label: t('Overview'), icon: LayoutDashboard },
+  { id: 'insights', label: t('Insights'), icon: ChartColumn },
+  { id: 'users', label: t('Users'), icon: Users },
+  { id: 'guests', label: t('Guests'), icon: Ghost },
+  { id: 'activity', label: t('Activity'), icon: Activity },
+  { id: 'usage', label: t('Usage'), icon: Gauge },
+  { id: 'problems', label: t('Problems'), icon: TriangleAlert },
 ] as const;
 type SectionId = (typeof SECTIONS)[number]['id'];
 
@@ -40,7 +41,7 @@ export default function AdminPage({ user, token, onProblemsSeen }: { user: Accou
     setError('');
     getAdminOverview(token, signal)
       .then((next) => { if (!signal.aborted) setData(next); })
-      .catch((reason) => { if (!signal.aborted) setError(reason instanceof Error ? reason.message : 'Could not load the dashboard.'); })
+      .catch((reason) => { if (!signal.aborted) setError(reason instanceof Error ? reason.message : t('Could not load the dashboard.')); })
       .finally(() => { if (!signal.aborted) setLoading(false); });
     getProblems(token, signal).then(({ errors }) => { if (!signal.aborted) setProblems(errors); }).catch(() => undefined);
     return () => stop.abort();
@@ -64,21 +65,21 @@ export default function AdminPage({ user, token, onProblemsSeen }: { user: Accou
   }, [load]);
 
   if (!user?.isAdmin) {
-    return <div className="game-zone"><section className="lobby-record"><div className="lobby-record-empty"><ShieldCheck size={20} /><div><strong>Admin access only.</strong><span>Sign out, then use “Continue with Google” with the admin account.</span></div></div></section></div>;
+    return <div className="game-zone"><section className="lobby-record"><div className="lobby-record-empty"><ShieldCheck size={20} /><div><strong>{t('Admin access only.')}</strong><span>{t('Sign out, then sign in with the admin account.')}</span></div></div></section></div>;
   }
   if (!data) {
-    return <div className="game-zone">{error ? <p className="arena-error" role="alert">{error}</p> : <PageSkeleton shape="dashboard" label="Loading dashboard" />}</div>;
+    return <div className="game-zone">{error ? <p className="arena-error" role="alert">{error}</p> : <PageSkeleton shape="dashboard" label={t('Loading dashboard')} />}</div>;
   }
 
   return (
     <div className="game-zone pg ad-page">
       <header className="ad-header">
-        <h1>Admin dashboard</h1>
-        <span title="Days are counted in UTC. User totals leave out guest games; see the Guests tab.">Updated {new Date(data.generatedAt).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}</span>
-        <button className="secondary-button compact-button" onClick={load} disabled={loading}><RotateCcw size={14} /> {loading ? 'Refreshing…' : 'Refresh'}</button>
+        <h1>{t('Admin dashboard')}</h1>
+        <span title={t('Days are counted in UTC. User totals leave out guest games; see the Guests tab.')}>{t('Updated {0}', new Date(data.generatedAt).toLocaleTimeString(LOCALE, { hour: 'numeric', minute: '2-digit' }))}</span>
+        <button className="secondary-button compact-button" onClick={load} disabled={loading}><RotateCcw size={14} /> {loading ? t('Refreshing…') : t('Refresh')}</button>
       </header>
       {error && <p className="arena-error" role="alert">{error}</p>}
-      <nav ref={menu} className="ad-tabs ad-menu" aria-label="Dashboard sections">
+      <nav ref={menu} className="ad-tabs ad-menu" aria-label={t('Dashboard sections')}>
         {SECTIONS.map(({ id, label, icon: Icon }) => (
           <Link key={id} to={{ hash: id }} replace aria-current={section === id ? 'page' : undefined}>
             <Icon size={16} aria-hidden="true" /> {label}

@@ -26,7 +26,7 @@ router.post('/', authenticate, async (request: AuthRequest, response) => {
     User.findById(request.userId).select('name').lean(),
   ]);
   if (!run || !owner) return response.status(404).json({ message: 'That run is not saved in your account any more.' });
-  const good = run.mode === 'exam' ? run.passed === true : run.mode === 'time' && !run.lessonId.startsWith('lesson-') && run.timeLimitSeconds >= SHORTEST && run.accuracy >= LEAST_ACCURACY;
+  const good = run.mode === 'exam' ? run.passed === true : run.mode === 'time' && run.language !== 'hindi' && !run.lessonId.startsWith('lesson-') && run.timeLimitSeconds >= SHORTEST && run.accuracy >= LEAST_ACCURACY;
   if (!good) return response.status(400).json({ message: 'Certificates are for passed exams, and for tests of a minute or more with at least 90% accuracy.' });
   const made = { _id: newCode(10), userId: run.userId, sessionId: run._id, name: owner.name, lessonId: run.lessonId, seconds: run.timeLimitSeconds, wpm: run.wpm, accuracy: run.accuracy, playedAt: run.createdAt };
   const row = await Certificate.findOneAndUpdate({ sessionId: run._id }, { $setOnInsert: made }, { returnDocument: 'after', upsert: true }).lean<Row>();

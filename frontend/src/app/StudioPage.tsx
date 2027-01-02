@@ -9,6 +9,7 @@ import { AdminPage, CertificatePage, ChallengePage, DailyPage, ExamPage, Friends
 import type { PageName } from './studioRoute';
 import type { Menu } from './useMenu';
 import type { Progress } from './useProgress';
+import { t } from '../lib/i18n';
 
 interface StudioPageProps {
   page: PageName;
@@ -36,7 +37,7 @@ export function useSound() {
 export default function StudioPage({ page, code, user, token, online, progress, practice, menu, sound, onSound, onSignOut, onCountryChange, onProfileChange }: StudioPageProps) {
   const navigate = useNavigate();
   const { stats, sessions, goalReached, refresh } = progress;
-  const playerName = user?.name ?? 'Guest';
+  const playerName = user?.name ?? t('Guest');
 
   switch (page) {
     case 'race': {
@@ -76,8 +77,8 @@ export default function StudioPage({ page, code, user, token, online, progress, 
         onUsernameChange={(username) => onProfileChange({ username })}
         onGoalChange={progress.changeDailyMinutes}
         onTryTest={(mode, target) => practice.prepare(mode === 'time'
-          ? { mode, seconds: target as typeof practice.settings.seconds }
-          : { mode, wordPreset: String(target), customWords: String(target) })}
+          ? { language: 'english', mode, seconds: target as typeof practice.settings.seconds }
+          : { language: 'english', mode, wordPreset: String(target), customWords: String(target) })}
       />
     );
     case 'settings': return (
@@ -85,6 +86,8 @@ export default function StudioPage({ page, code, user, token, online, progress, 
         key={user?.id ?? 'guest'}
         user={user}
         token={token}
+        language={practice.settings.language}
+        onLanguage={(language) => practice.change({ language })}
         sound={sound}
         onSound={onSound}
         examMenu={menu.exam}

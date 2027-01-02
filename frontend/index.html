@@ -18,7 +18,7 @@
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400..700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400..700&family=JetBrains+Mono:wght@400;500;600&family=Noto+Sans+Devanagari:wght@400..700&display=swap" rel="stylesheet" />
     <script>
       (function () {
         var root = document.documentElement;
@@ -47,8 +47,13 @@
   <body>
     <div id="boot" class="boot" role="status">
       <span class="boot-keys" aria-hidden="true"><i>K</i><i>E</i><i>Y</i></span>
-      <span>Loading KeyRush…</span>
+      <span id="boot-text">Loading KeyRush…</span>
     </div>
+    <script>
+      try {
+        if (localStorage.getItem('keyrush-app-language') === 'hindi') document.getElementById('boot-text').textContent = 'KeyRush खुल रहा है…';
+      } catch (e) { /* English then. */ }
+    </script>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

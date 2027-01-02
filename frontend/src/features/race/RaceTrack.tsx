@@ -2,6 +2,7 @@ import type { CSSProperties } from 'react';
 import type { RaceRacer, RaceState } from '../../api';
 import { ordinal } from '../../lib/format';
 import RaceCar from './RaceCar';
+import { t } from '../../lib/i18n';
 
 interface RaceTrackProps {
   race: RaceState;
@@ -17,7 +18,7 @@ export default function RaceTrack({ race, lanes, playerId, placeOf, colorOf }: R
   const isCountdown = race.status === 'countdown';
   const isRunning = race.status === 'racing';
   return (
-    <section className={`rx-track ${isCountdown ? 'rx-track-lineup' : ''}`} aria-label="Race track">
+    <section className={`rx-track ${isCountdown ? 'rx-track-lineup' : ''}`} aria-label={t('Race track')}>
       {lanes.map((racer, index) => {
         const isYou = racer.id === playerId;
         const progress = Math.min(1, racer.progress / race.sentence.length);
@@ -30,7 +31,7 @@ export default function RaceTrack({ race, lanes, playerId, placeOf, colorOf }: R
             </div>
             <span className="rx-score">
               {racer.finishedAt && <b className={isYou ? 'rx-place rx-place-you' : 'rx-place'}>{ordinal(placeOf(racer.id))}</b>}
-              <strong>{racer.wpm}</strong> <small>wpm</small>
+              <strong>{racer.wpm}</strong> <small>{t('wpm')}</small>
             </span>
           </div>
         );
