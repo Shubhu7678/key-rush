@@ -1,0 +1,83 @@
+/* ---------- leaderboard: ranked table ---------- */
+#root .studio-content:has(.lbt) { width: 100%; max-width: 1180px; margin-inline: auto; }
+#root .lbt.lb-page { width: 100%; max-width: none; gap: 18px; }
+#root .lbt .lb-header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px; }
+#root .lbt .lb-header h1 { font-size: 25px; }
+#root .lbt .lb-header p { margin-top: 6px; color: var(--ink-faint); font-size: 14px; }
+.lbt-action { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
+.lbt-action small, .lbt-count { color: var(--ink-faint); font-size: 13px; }
+#root .lbt .lb-cta { min-height: 42px; padding-inline: 20px; border-radius: 11px; font-size: 14px; }
+/* the three filters share one height, shape and lettering */
+/* the same words as the speed test settings: gold and underlined for the test, bold for the rest */
+.lbt-settings { --pad: 11px; display: flex; flex-wrap: wrap; align-items: center; margin-inline: calc(-1 * var(--pad)); }
+.lbt-settings > div { display: flex; align-items: center; }
+#root .lbt-settings button { position: relative; display: inline-flex; height: 40px; flex-direction: column; align-items: center; justify-content: center; padding: 0 var(--pad); border: 0; border-radius: 8px; background: none; color: var(--ink-faint); font: inherit; font-size: 14.5px; font-weight: 500; line-height: 1.3; white-space: nowrap; cursor: pointer; }
+#root .lbt-settings button::after { height: 0; overflow: hidden; font-weight: 600; visibility: hidden; content: attr(data-label); }
+#root .lbt-settings button:active { scale: 1; }
+#root .lbt-settings button:hover, #root .lbt-settings button[aria-pressed='true'] { color: var(--ink); }
+#root .lbt-settings button[aria-pressed='true'] { font-weight: 600; }
+#root .lbt-settings .lbt-tests button[aria-pressed='true'] { color: var(--teal); }
+#root .lbt-settings .lbt-tests button[aria-pressed='true']::before { position: absolute; right: var(--pad); bottom: 2px; left: var(--pad); height: 2px; border-radius: 2px; background: var(--fill); content: ''; }
+.lbt-settings > div + div::before, .lbt-scope::before { width: 1px; height: 16px; flex: none; margin: 0 var(--pad); background: var(--line-strong); content: ''; }
+.lbt-scope { position: relative; display: flex; height: 40px; align-items: center; gap: 7px; border-radius: 8px; color: var(--ink); font-size: 14.5px; font-weight: 600; cursor: pointer; }
+.lbt-scope::before { margin-right: calc(var(--pad) * 2 - 7px); }
+.lbt-scope svg { color: var(--ink-faint); pointer-events: none; }
+/* the arrow sits under the select's own padding, so a click on it opens the list too */
+#root .lbt-scope select { height: 40px; max-width: 220px; margin-right: -21px; padding: 0 21px 0 0; border: 0; outline: 0; appearance: none; background: none; color: inherit; font: inherit; text-overflow: ellipsis; cursor: pointer; field-sizing: content; }
+.lbt-scope select option { background: var(--surface); color: var(--ink); }
+#root .lbt-settings button:focus-visible, .lbt-scope:has(select:focus-visible) { outline: 2px solid var(--fill); outline-offset: -2px; }
+.lbt-count { margin-left: auto; padding-right: var(--pad); }
+
+.lbt > section { transition: opacity .2s ease; }
+/* a quick answer never dims at all */
+.lbt > .lbt-loading { opacity: .45; transition-delay: .15s; }
+@keyframes lbt-grow { from { transform: scaleX(0); } }
+.lbt-rows { margin: 0; padding: 8px 0; border-block: 1px solid var(--line); list-style: none; }
+.lbt-rows li { display: grid; min-height: 54px; grid-template-columns: 28px 215px minmax(0, 1fr) 44px 56px; align-items: center; gap: 0 14px; }
+.lbt-rank { color: var(--ink-faint); font: 600 15px var(--font-mono); }
+.lbt-who { display: flex; min-width: 0; align-items: center; gap: 12px; }
+.lbt-face { display: grid; width: 30px; height: 30px; flex: 0 0 30px; place-items: center; border-radius: 50%; background: var(--surface-strong); color: var(--ink-soft); font-size: 12.5px; font-weight: 700; }
+.lbt-name { display: flex; min-width: 0; align-items: baseline; gap: 8px; color: var(--ink); font-size: 15px; font-weight: 600; }
+.lbt-name > a, .lbt-name > .lbt-text { overflow: hidden; color: inherit; text-decoration: none; text-overflow: ellipsis; white-space: nowrap; }
+.lbt-name > a:hover { text-decoration: underline; }
+.lbt-name small { flex: none; color: var(--teal); font-size: 12.5px; font-weight: 600; }
+.lbt-lane { display: flex; min-width: 0; align-items: center; gap: 14px; }
+/* the fastest fills the lane, less the room its number needs */
+.lbt-bar { width: calc((100% - 88px) * var(--share)); height: 10px; flex: none; border-radius: 5px; background: var(--surface-strong); transform-origin: left; animation: lbt-grow .8s var(--ease) calc(var(--order) * 50ms) backwards; transition: width .5s var(--ease); }
+.lbt-num { color: var(--ink-faint); font-size: 13px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.lbt-num strong { color: var(--ink); font: 700 18px/1 var(--font-mono); }
+.lbt-extra { font-size: 14px; text-align: right; }
+.lbt-mine .lbt-rank, .lbt-mine .lbt-num strong { color: var(--teal); }
+.lbt-mine .lbt-face { background: var(--fill); color: var(--on-fill); }
+.lbt-mine .lbt-bar { background: var(--fill); }
+.lbt-rows li.lbt-skip { display: block; min-height: 0; color: var(--ink-faint); text-align: center; }
+.lbt-none { margin: 0; padding: 36px 0; border-block: 1px solid var(--line); color: var(--ink-faint); font-size: 14px; text-align: center; }
+.lbt-invite { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 16px; }
+#root .lbt-invite p { margin: 0; color: var(--ink-faint); font-size: 14px; overflow-wrap: anywhere; }
+#root .lbt-invite button { display: inline-flex; min-height: 40px; align-items: center; gap: 8px; padding: 0; border: 0; background: none; color: var(--ink); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
+#root .lbt-invite button:hover { color: var(--teal); }
+@media (prefers-reduced-motion: reduce) { .lbt-bar { animation: none; transition: none; } }
+/* small: the bar goes under the name, the speed beside it */
+@media (max-width: 720px) {
+  .lbt-settings { --pad: 8px; }
+  #root .lbt-settings button, .lbt-scope { font-size: 13.5px; }
+  .lbt .lbt-count { display: none; }
+  .lbt-action { width: 100%; align-items: stretch; text-align: center; }
+  #root .lbt .lb-cta { min-height: 44px; justify-content: center; }
+  .lbt-rows li { grid-template-columns: 22px minmax(0, 1fr) auto; gap: 8px 10px; padding: 12px 0; }
+  .lbt-lane { display: contents; }
+  .lbt-bar { width: calc(100% * var(--share)); height: 6px; grid-area: 2 / 2 / auto / -1; }
+  .lbt-rows li > .lbt-extra { display: none; }
+}
+@media (max-width: 440px) { .lbt-scope::before { display: none; } .lbt-scope { width: 100%; padding-left: var(--pad); } }
+
+/* ---------- could not load ---------- */
+.es { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 48px 24px; border: 1px dashed var(--line-strong); border-radius: 18px; background: radial-gradient(60% 80% at 50% 0%, color-mix(in srgb, var(--fill), transparent 92%), transparent), var(--surface); text-align: center; animation: kr-slide .35s var(--ease) both; }
+.es-icon { display: grid; width: 60px; height: 60px; margin-bottom: 4px; place-items: center; border-radius: 18px; background: color-mix(in srgb, var(--fill), transparent 86%); color: var(--teal); }
+#root .es h2 { margin: 0; color: var(--ink); font-size: 18px; font-weight: 650; }
+.es p { max-width: 360px; margin: 0; color: var(--ink-faint); font-size: 13.5px; line-height: 1.6; }
+.es-retry { display: inline-flex; min-height: 42px; align-items: center; gap: 8px; margin-top: 8px; padding: 0 20px; border: 0; border-radius: 99px; background: var(--fill); color: var(--on-fill); font: inherit; font-size: 13.5px; font-weight: 650; cursor: pointer; }
+.es-retry:hover { filter: brightness(1.06); }
+.es-retry:hover svg { transform: rotate(180deg); }
+.es-retry svg { transition: transform .35s var(--ease); }
+@media (prefers-reduced-motion: reduce) { .es { animation: none; } }

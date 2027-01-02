@@ -1,20 +1,17 @@
 import { randomUUID } from 'node:crypto';
-import type { NextFunction, Response } from 'express';
 import { newCode } from '../lib/code.js';
+import { createDuel, serializeRace } from '../lib/race.js';
 import { optionalAuth, type AuthRequest } from '../middleware/authenticate.js';
 import { RaceModel, type RaceData } from '../models/Race.js';
 import { Room, type RoomData, type RoomPlayer } from '../models/Room.js';
-import { createDuel, serializeRace } from './races.js';
 import { Router } from '../lib/router.js';
 
 const router = Router();
-export const ROOM_SIZE = 20;
+const ROOM_SIZE = 20;
 /** Pages ask every 2 seconds. This long without asking means they have left. */
 const GONE_MS = 10_000;
 const KEPT_MS = 3 * 60 * 60_000;
 
-const route = (handler: (request: AuthRequest, response: Response) => Promise<unknown>) =>
-  (request: AuthRequest, response: Response, next: NextFunction) => { handler(request, response).catch(next); };
 const text = (value: unknown, most: number) => (typeof value === 'string' ? value.trim().slice(0, most) : '');
 const kept = () => new Date(Date.now() + KEPT_MS);
 const codeOf = (request: AuthRequest) => String(request.params.code).toLowerCase().slice(0, 12);
@@ -41,14 +38,14 @@ async function view(room: RoomData, me: RoomPlayer | undefined, now: number) {
 
 const newPlayer = (request: AuthRequest): RoomPlayer => ({ id: randomUUID(), key: randomUUID(), name: text(request.body?.name, 24) || 'Guest', seenAt: Date.now(), ...(request.userId ? { userId: request.userId } : {}) });
 
-router.post('/', optionalAuth, route(async (request, response) => {
+router.post('/', optionalAuth, async (request: AuthRequest, response) => {
   const player = newPlayer(request);
   const room = { _id: newCode(6), players: [player] };
   await Room.create({ ...room, expiresAt: kept() });
   return response.status(201).json({ seat: { id: player.id, key: player.key }, room: await view(room, player, Date.now()) });
-}));
+});
 
-router.post('/:code/join', optionalAuth, route(async (request, response) => {
+router.post('/:code/join', optionalAuth, async (request: AuthRequest, response) => {
   const now = Date.now();
   const code = codeOf(request);
   // Seats of people who left are given away first.
@@ -65,10 +62,10 @@ router.post('/:code/join', optionalAuth, route(async (request, response) => {
       : response.status(404).json({ message: 'This room is closed. Ask for a new link, or start your own.' });
   }
   return response.status(201).json({ seat: { id: player.id, key: player.key }, room: await view(room, player, now) });
-}));
+});
 
 /** The room as it is now. Asking also shows that this player is still here. A POST, so the key stays out of addresses and logs. */
-router.post('/:code/look', route(async (request, response) => {
+router.post('/:code/look', async (request: AuthRequest, response) => {
   const now = Date.now();
   const key = text(request.body?.key, 64);
   const room = await Room.findOneAndUpdate({ _id: codeOf(request), 'players.key': key }, { $set: { 'players.$.seenAt': now } }, { returnDocument: 'after' }).lean<RoomData>();
@@ -78,9 +75,9 @@ router.post('/:code/look', route(async (request, response) => {
       : response.status(404).json({ message: 'This room is closed. Ask for a new link, or start your own.' });
   }
   return response.json({ room: await view(room, room.players.find((player) => player.key === key), now) });
-}));
+});
 
-router.post('/:code/start', route(async (request, response) => {
+router.post('/:code/start', async (request: AuthRequest, response) => {
   const now = Date.now();
   const room = await Room.findById(codeOf(request)).lean<RoomData>();
   if (!room) return response.status(404).json({ message: 'This room is closed.' });
@@ -95,11 +92,11 @@ router.post('/:code/start', route(async (request, response) => {
   if (!taken) await RaceModel.deleteOne({ _id: race._id });
   const latest = taken ?? await Room.findById(room._id).lean<RoomData>();
   return response.json({ room: await view(latest ?? room, me, now) });
-}));
+});
 
-router.post('/:code/leave', route(async (request, response) => {
+router.post('/:code/leave', async (request: AuthRequest, response) => {
   await Room.updateOne({ _id: codeOf(request) }, { $pull: { players: { key: text(request.body?.key, 64) } } });
   return response.status(204).end();
-}));
+});
 
 export default router;

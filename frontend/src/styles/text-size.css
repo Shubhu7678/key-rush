@@ -1,0 +1,43 @@
+/* ---------- text size: every text that gets typed is multiplied by this ---------- */
+:root[data-text='small'] { --type: .82; }
+:root[data-text='large'] { --type: 1.25; }
+
+/* ---------- settings ---------- */
+.set { max-width: 760px; }
+.set > section + section { margin-top: 48px; }
+#root .set h2 { margin: 0 0 6px; color: var(--ink); font-size: 20px; font-weight: 650; letter-spacing: -.01em; }
+.set-row { display: flex; min-height: 84px; align-items: center; justify-content: space-between; gap: 16px 32px; border-top: 1px solid var(--line); }
+.set-row > div:first-child { min-width: 0; padding-block: 18px; }
+#root .set-row h3 { margin: 0; color: var(--ink); font-size: 15.5px; font-weight: 600; letter-spacing: 0; }
+#root .set-row p { max-width: 52ch; margin: 4px 0 0; color: var(--ink-soft); font-size: 14px; line-height: 1.5; text-wrap: pretty; }
+.set-sizes { display: flex; flex: none; gap: 2px; }
+.set-sizes button { min-height: 40px; padding: 0 14px; border: 0; border-radius: 9px; background: none; color: var(--ink-faint); font: inherit; font-size: 14.5px; font-weight: 600; cursor: pointer; }
+.set-sizes button:hover { color: var(--ink); }
+.set-sizes button[aria-pressed='true'] { background: var(--surface-strong); color: var(--ink); }
+/* as tall as the largest size, so the rows under it stay put */
+#root .set-sample { display: flex; height: 74px; align-items: center; overflow: hidden; margin: 0 0 14px; color: var(--ink-faint); font: 500 calc(26px * var(--type, 1)) var(--font-mono); white-space: pre; }
+.set-sample span { color: var(--ink); }
+.set-switch { position: relative; width: 46px; height: 28px; flex: none; padding: 0; border: 0; border-radius: 14px; background: var(--line-strong); cursor: pointer; transition: background .15s ease; }
+.set-switch::after { position: absolute; inset: -8px; content: ''; }
+.set-switch i { position: absolute; top: 3px; left: 3px; width: 22px; height: 22px; border-radius: 50%; background: #fff; transition: transform .15s ease; }
+.set-switch[aria-checked='true'] { background: var(--fill); }
+.set-switch[aria-checked='true'] i { transform: translateX(18px); background: var(--on-fill); }
+.set :is(.set-switch, .set-sizes button):focus-visible { outline: 2px solid var(--fill); outline-offset: 2px; }
+#root .set .set-error { min-height: 1.5em; margin: 6px 0 0; color: var(--red); font-size: 14px; }
+#root .set .set-guest { margin: 40px 0 0; color: var(--ink-soft); font-size: 14.5px; }
+.set-guest a { color: var(--teal); font-weight: 600; }
+@media (max-width: 620px) {
+  .set-row:has(.set-sizes) { flex-direction: column; align-items: stretch; gap: 0; }
+  .set-sizes button { flex: 1; min-height: 44px; }
+  .set-sizes { margin-bottom: 8px; }
+}
+@media (prefers-reduced-motion: reduce) { .set-switch, .set-switch i { transition: none; } }
+
+/* ---------- results: the keys that go on, and what a guest can keep ---------- */
+.rr .run-results-actions kbd { padding: 1px 7px; border: 1px solid var(--line-strong); border-radius: 6px; color: var(--ink-soft); font-family: var(--font-mono); font-size: 11px; font-weight: 600; }
+.rr .run-results-actions .primary-button kbd { border-color: transparent; background: rgb(0 0 0 / 14%); color: inherit; }
+@media (pointer: coarse) { .run-results-actions kbd { display: none; } }
+#root .rr-verdict .rr-keep { margin-top: 4px; font-size: 15px; }
+.rr-keep a { display: inline-flex; min-height: 32px; align-items: center; gap: 6px; color: var(--teal); font-weight: 600; text-decoration: none; }
+.rr-keep a:hover { text-decoration: underline; text-underline-offset: 4px; }
+.rf-rematch em { display: inline-block; max-width: 14ch; overflow: hidden; font-style: normal; text-overflow: ellipsis; vertical-align: bottom; white-space: nowrap; }

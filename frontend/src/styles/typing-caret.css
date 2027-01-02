@@ -1,0 +1,96 @@
+/* current position: a thin blinking caret, with no highlight on the letter itself */
+#root .character-current::before { display: block; position: absolute; top: .12em; bottom: .12em; left: -2px; width: 2px; border-radius: 2px; background: var(--fill); content: ''; animation: caret-blink 1s steps(2, start) infinite; }
+
+/* race: one car per lane, driving towards the finish */
+.race-heading h2 { margin: 0; }
+.race-lanes { --racer-width: 210px; padding: 8px 24px 4px; }
+.lane { display: flex; align-items: stretch; gap: 22px; }
+.lane-road { position: relative; flex: 1; min-width: 0; height: 60px; border-bottom: 2px dashed var(--line-strong); }
+.lane-racer { position: absolute; bottom: 0; display: flex; width: var(--racer-width); align-items: flex-end; gap: 10px; transition: left .5s linear; }
+.lane-name { display: flex; flex: 1; min-width: 0; flex-direction: column; padding-bottom: 6px; overflow: hidden; color: var(--ink-soft); font-size: 14px; line-height: 1.25; text-align: right; text-overflow: ellipsis; white-space: nowrap; }
+.lane-name small { color: var(--ink-faint); font-size: 11px; }
+.lane-you .lane-name { color: var(--ink); font-weight: 700; }
+.race-car { display: block; width: 68px; flex: 0 0 68px; margin-bottom: -1px; }
+.lane-result { display: flex; width: 84px; flex: 0 0 84px; flex-direction: column; justify-content: center; text-align: right; }
+.lane-result span { color: var(--ink-faint); font-size: 12px; }
+.lane-result strong { color: var(--ink); font-size: 16px; font-variant-numeric: tabular-nums; }
+.lane-you .lane-result strong { color: var(--fill); }
+#root .race-prompt { margin: 18px 24px 24px; padding: 22px 26px; border: 1px solid var(--line); border-radius: 12px; color: var(--ink-soft); white-space: pre-wrap; overflow-wrap: break-word; }
+#root .race-prompt .race-char-correct { color: #6fbf4a; }
+#root .race-prompt .race-char-wrong { background: color-mix(in srgb, var(--red), transparent 75%); color: var(--red); }
+/* caret sits in front of the next letter and follows its line box */
+#root .race-prompt .race-char { position: relative; }
+#root .race-prompt .race-char-current::before { position: absolute; top: .08em; bottom: .08em; left: -1px; width: 2px; height: auto; margin: 0; border-radius: 2px; background: var(--fill); content: ''; animation: caret-blink 1s steps(2, start) infinite; }
+#root .race-prompt .race-char-word { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 6px; }
+#root .race-heading { align-items: center; min-height: 56px; }
+.race-countdown { display: grid; flex: 0 0 56px; height: 56px; place-items: center; border-radius: 50%; background: var(--fill); color: var(--on-fill); font-size: 26px; font-variant-numeric: tabular-nums; }
+@media (max-width: 700px) {
+  .race-lanes { --racer-width: 144px; padding-inline: 12px; }
+  .lane { gap: 10px; }
+  .lane-name { font-size: 12px; }
+  .race-car { width: 50px; flex-basis: 50px; }
+  .lane-result { width: 64px; flex-basis: 64px; }
+  .lane-result strong { font-size: 13px; }
+  #root .race-prompt { margin-inline: 12px; padding: 14px; font-size: calc(17px * var(--type, 1)); }
+}
+
+/* ---------- typing race: lobby ---------- */
+.lobby { display: flex; flex-direction: column; gap: 20px; }
+
+.lobby-cta { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; margin-top: 28px; }
+#root .lobby-join { min-height: 52px; padding-inline: 28px; border-radius: 999px; background: var(--fill); color: var(--on-fill); font-size: 15px; font-weight: 650; }
+#root .lobby-join:disabled { opacity: .75; cursor: wait; }
+.lobby-hint { color: var(--ink-faint); font-size: 12.5px; }
+.lobby-hint kbd { padding: 2px 7px; border: 1px solid var(--line-strong); border-radius: 6px; font-family: var(--font-mono); font-size: 11px; }
+
+.lobby-record { padding: 22px 24px; border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--surface); }
+
+.lobby-record-link { display: inline-flex; align-items: center; gap: 6px; color: var(--ink-soft); font-size: 13px; font-weight: 500; text-decoration: none; }
+.lobby-record-link:hover { color: var(--ink); }
+
+.lobby-record-empty { display: flex; align-items: center; gap: 16px; }
+.lobby-record-empty > svg { flex: 0 0 auto; color: var(--fill); }
+.lobby-record-empty > div { display: flex; flex: 1; flex-direction: column; gap: 4px; }
+.lobby-record-empty strong { color: var(--ink); font-size: 15px; }
+.lobby-record-empty span { color: var(--ink-soft); font-size: 13.5px; line-height: 1.5; }
+
+/* ---------- places and match lists (lobby, results, My progress) ---------- */
+.place-badge { display: inline-flex; min-width: 46px; height: 28px; align-items: center; justify-content: center; gap: 5px; padding: 0 10px; border-radius: 99px; background: var(--surface-strong); color: var(--ink-soft); font-size: 13px; font-weight: 650; font-variant-numeric: tabular-nums; }
+.place-badge-gold { background: var(--fill); color: var(--on-fill); }
+.place-badge-silver { background: color-mix(in srgb, #c9ccd6, transparent 78%); color: #c9ccd6; }
+.place-badge-bronze { background: color-mix(in srgb, #d08a55, transparent 80%); color: #d99a68; }
+:root:not([data-theme='dark']) .place-badge-silver { color: #5d6270; }
+:root:not([data-theme='dark']) .place-badge-bronze { color: #9a5a2a; }
+.place-badge-large { min-width: 76px; height: 76px; flex-direction: column; gap: 2px; border-radius: 20px; font-size: 22px; }
+
+.match-list { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; }
+.match-row { display: grid; grid-template-columns: 62px minmax(0, 1fr) 92px 118px 70px 68px; align-items: center; gap: 12px; padding: 11px 4px; border-top: 1px solid var(--line); font-size: 13.5px; }
+.match-title { overflow: hidden; color: var(--ink); font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
+.match-row-win .match-title { font-weight: 650; }
+.match-metric { color: var(--ink-faint); white-space: nowrap; }
+.match-metric strong { color: var(--ink); font-variant-numeric: tabular-nums; }
+.match-xp { color: var(--ink-soft); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.match-when { color: var(--ink-faint); text-align: right; white-space: nowrap; }
+
+/* ---------- race result card ---------- */
+.race-result { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: 'badge copy stats' 'badge actions actions'; gap: 14px 20px; align-items: center; margin: 16px 24px 0; padding: 20px 22px; border: 1px solid var(--line); border-radius: 16px; background: var(--surface-muted); animation: kr-fade .35s var(--ease) both; }
+.race-result-win { border-color: color-mix(in srgb, var(--fill), transparent 45%); background: color-mix(in srgb, var(--fill), var(--surface) 90%); }
+.race-result .place-badge { grid-area: badge; }
+.race-result-copy { grid-area: copy; display: flex; flex-direction: column; gap: 4px; }
+.race-result-copy strong { color: var(--ink); font-size: 17px; }
+.race-result-copy span { color: var(--ink-soft); font-size: 13px; }
+.race-result-stats { grid-area: stats; display: flex; gap: 22px; margin: 0; }
+.race-result-stats dt { color: var(--ink-faint); font-size: 11.5px; }
+.race-result-stats dd { margin: 2px 0 0; color: var(--ink); font-size: 20px; font-weight: 650; font-variant-numeric: tabular-nums; }
+.race-result-stats small { margin-left: 3px; color: var(--ink-faint); font-size: 11px; font-weight: 500; }
+.race-result-actions { grid-area: actions; display: flex; flex-wrap: wrap; align-items: center; gap: 14px; }
+.race-result-actions .lobby-record-link { margin-left: auto; }
+
+/* ---------- My progress: race record ---------- */
+
+@media (max-width: 900px) {
+
+  .race-result { grid-template-columns: auto minmax(0, 1fr); grid-template-areas: 'badge copy' 'stats stats' 'actions actions'; margin-inline: 12px; }
+  .match-row { grid-template-columns: 56px minmax(0, 1fr) 80px 56px; }
+  .match-metric-secondary, .match-xp { display: none; }
+}

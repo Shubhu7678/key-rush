@@ -26,7 +26,7 @@ export interface Run {
 
 export interface Best { wpm: number; accuracy: number; at: Date }
 
-export interface ModeRecord {
+interface ModeRecord {
   runs: number;
   wpmSum: number;
   accuracySum: number;
@@ -57,7 +57,7 @@ export interface TypingDay {
   partial?: boolean;
 }
 
-export interface RaceEntry {
+interface RaceEntry {
   id: string;
   place: number | null;
   size: number | null;

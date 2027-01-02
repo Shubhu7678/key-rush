@@ -1,0 +1,97 @@
+/* My progress: records on top, everything else in three tabs */
+.pg-records { display: flex; flex-direction: column; gap: 16px; }
+/* the tab above already says it */
+#root .pg-panel #tt-title { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.pg-tabs { display: flex; gap: 28px; margin-top: 12px; border-bottom: 1px solid var(--line); }
+.pg-tabs a { display: flex; min-height: 46px; align-items: center; margin-bottom: -1px; border-bottom: 2px solid transparent; color: var(--ink-faint); font-size: 15px; font-weight: 600; text-decoration: none; }
+.pg-tabs a:hover { color: var(--ink); }
+.pg-tabs a[aria-current] { border-color: var(--fill); color: var(--ink); }
+.pg-tabs a:focus-visible { outline: 2px solid var(--fill); outline-offset: 2px; }
+/* tall enough that a shorter tab does not pull the page up under the pointer */
+.pg-panel { display: flex; min-height: calc(100vh - 130px); flex-direction: column; gap: 16px; }
+#root .pg .pg-panel > .pg-card:first-child { border-top: 0; padding-top: 8px; }
+
+/* All-time leaderboards: one line per test, only the tests that were played */
+.rk { grid-template-columns: minmax(0, 1fr); gap: 0; }
+.rk-tile { display: grid; min-height: 62px; grid-template: 'test best world country hint play' / 84px 116px minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.4fr) 52px; align-items: center; gap: 4px 20px; padding: 0; border: 0; border-radius: 0; }
+.rk-tile + .rk-tile { border-top: 1px solid var(--line); }
+.rk-top, .rk-places { display: contents; }
+.rk-test { grid-area: test; font-size: 14px; }
+.rk-top > :last-child:not(.rk-test) { grid-area: play; text-align: right; }
+.rk-best { grid-area: best; font-size: 13.5px; }
+.rk-best strong { font: 650 28px/1 inherit; font-family: inherit; letter-spacing: -.02em; }
+.rk-place { flex-direction: row; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; }
+.rk-places > :first-child { grid-area: world; }
+.rk-places > :last-child { grid-area: country; }
+.rk-label, .rk-rank small { font-size: 13px; }
+.rk-hint { grid-area: hint; font-size: 13px; }
+/* Personal bests: the ones played, then one quiet line with the rest */
+#root .pg-bests { display: block; }
+.pg-bests-row { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 12px; }
+.pg-bests-row .pg-best { align-items: flex-start; padding: 4px 0 8px; border-radius: 10px; text-align: left; }
+.pg-bests-row .pg-best > span { font-size: 13px; }
+.pg-bests-row .pg-best > strong { font-size: 30px; }
+/* Every figure of the run, one to a line, as tall as what is in it */
+.pg-bests-row .pg-best-detail { inset: -10px auto auto -12px; width: max-content; min-width: calc(100% + 12px); box-sizing: border-box; align-items: center; justify-content: flex-start; gap: 0; padding: 14px 16px; border-radius: 10px; background: var(--surface-strong); z-index: 2; font-family: var(--font-mono); text-align: center; white-space: nowrap; }
+#root .pg-bests-row .pg-best-detail > :is(span, small) { color: var(--ink); font-family: inherit; font-size: 14.5px; font-weight: 500; line-height: 1.6; font-variant-numeric: tabular-nums; }
+#root .pg-bests-row .pg-best-detail > small { color: var(--ink-faint); font-weight: 400; }
+#root .pg-untried { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 18px; margin: 10px 0 0; color: var(--ink-faint); font-size: 13.5px; }
+.pg-untried a { display: inline-flex; min-height: 32px; align-items: center; color: var(--ink-soft); text-decoration: none; }
+.pg-untried a:hover { color: var(--ink); text-decoration: underline; }
+/* Overview and Races share the shape of Typing time: one big number, a few rows, the detail on the right */
+.tt-rows b { color: var(--ink); font-weight: 650; font-variant-numeric: tabular-nums; }
+.tt-rows > p > span:last-child { display: inline-flex; align-items: center; gap: 5px; }
+.tt-rows > p > span:first-child:not(:last-child) { color: var(--ink-faint); }
+.sp-up, .sp-up b { color: #3fb950; }
+.sp-down { color: var(--ink-soft); }
+.sp .pg-chart-plot { height: 220px; }
+#root .pg-matches .tt-head { align-items: center; margin-bottom: 6px; }
+.tt-body:has(> .pg-matches) { align-items: start; }
+#root .pg-matches .match-row { grid-template-columns: 62px minmax(0, 1fr) 80px 112px 62px; }
+.pg-matches .match-xp { display: none; }
+.pg-trio { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px 48px; }
+#root .pg-trio > * { display: flex; flex-direction: column; justify-content: flex-start; gap: 14px; padding: 20px 0 8px; border: 0; border-top: 1px solid var(--line); border-radius: 0; background: none; }
+#root .pg-trio .pg-card-head { margin: 0; }
+#root .pg-trio .gl { display: grid; align-content: start; gap: 4px 14px; }
+#root .pg-trio :is(.sp-drill, .sp-lessons-go, .gl-action) { width: auto; min-height: 0; justify-content: flex-start; margin: auto 0 0; padding: 0; background: none; color: var(--teal); font-size: 14px; font-weight: 600; text-align: left; }
+#root .pg-trio .gl-action { margin: 4px 0 0; }
+/* A run that reaches the daily goal says so in its usual line */
+#root .rf-note:has(b) { display: flex; align-items: center; justify-content: center; gap: 6px; }
+.rf-note b, .rf-note svg { color: var(--teal); font-weight: 600; }
+@container (max-width: 800px) {
+  .rk-tile { grid-template: 'test best play' 'world country country' / minmax(84px, 1fr) minmax(0, 1.4fr) auto; padding-block: 12px; }
+  .rk-hint { display: none; }
+  .rk-best strong { font-size: 24px; }
+  .pg-bests-row { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .pg-bests-row .pg-best > strong { font-size: 26px; }
+  .pg-trio { grid-template-columns: minmax(0, 1fr); }
+}
+@container (max-width: 500px) {
+  /* the last one in a row opens to the left, or it would leave the screen */
+  .pg-bests-row .pg-best:nth-child(4n) .pg-best-detail { right: -9px; left: auto; }
+  #root .pg-matches .match-row { grid-template-columns: 56px minmax(0, 1fr) 72px 58px; }
+  .pg-matches .match-metric-secondary { display: none; }
+  .rk-place { flex-wrap: nowrap; }
+  .rk-rank { flex-wrap: nowrap; }
+  .rk-rank small { display: none; }
+  .ph-level small { flex: none; }
+  .ph-bar { min-width: 24px; flex: 1; }
+}
+/* Phones: the tabs come right after the profile, the records after them */
+@media (max-width: 780px) {
+  #root .pg > :is(.pg-records, .pg-activity) { order: 1; }
+  .pg-panel { min-height: 0; }
+  .pg-tabs { margin-top: 0; }
+}
+/* The header shows the player's circle, so the open sidebar only needs the name. The icon rail keeps the circle to click on. */
+@media (min-width: 901px) { #root .app-shell:not(.nav-collapsed) .sidebar .player-avatar { display: none; } }
+/* No room for both: the page name matters more than the minutes */
+
+/* Who is online, on phones: on the race page and from the More menu */
+.on-here { scroll-margin-top: 80px; padding: 14px 0; border-block: 1px solid var(--line); }
+#root .on-here h2 { display: flex; align-items: center; gap: 9px; padding: 0 0 6px; color: var(--ink); font-size: 16px; font-weight: 650; }
+.on-here h2 i, .sheet-dot { width: 8px; height: 8px; flex: none; border-radius: 50%; background: #3fb950; }
+.sheet-dot { margin: 0 6px 0 5px; }
+.on-here li { padding-right: 0; }
+.on-here .on-who, .on-here .on-more, .on-here .on-note { padding-inline: 0; }
+.on-here .on-race { height: 40px; min-width: 68px; }

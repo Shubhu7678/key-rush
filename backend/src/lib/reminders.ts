@@ -1,3 +1,4 @@
+import { isId } from './code.js';
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { User } from '../models/User.js';
 import { reportError } from './errors.js';
@@ -21,12 +22,12 @@ export const canRemind = () => canSendMail() && Boolean(process.env.CRON_SECRET)
 
 export const isTimer = (header: string | undefined) => Boolean(process.env.CRON_SECRET) && same(header ?? '', `Bearer ${process.env.CRON_SECRET}`);
 
-export const offToken = (userId: string) => `${userId}.${sign(userId)}`;
+const offToken = (userId: string) => `${userId}.${sign(userId)}`;
 
 /** Whose reminder this link turns off, or null when it is not one of ours. */
 export function readOffToken(token: unknown) {
   const [userId, signature] = typeof token === 'string' ? token.split('.') : [];
-  return userId && signature && /^[a-f0-9]{24}$/.test(userId) && same(signature, sign(userId)) ? userId : null;
+  return userId && signature && isId(userId) && same(signature, sign(userId)) ? userId : null;
 }
 
 /** One email to everyone who asked for it, has a streak and has not typed yet today. Safe to run twice: each player is claimed for the day. */

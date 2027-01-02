@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import type { NextFunction, Request, Response } from 'express';
-import jwt from 'jsonwebtoken';
 import mongoose from 'mongoose';
+import { readToken } from '../lib/token.js';
 
 const hitSchema = new mongoose.Schema({ _id: String, count: Number, expiresAt: Date });
 hitSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 }); // MongoDB deletes old counters
@@ -28,17 +28,12 @@ export function byPerson(request: Request) {
 
 /** The signed-in account this request comes from, or null for a guest. */
 export function accountOf(request: Request) {
-  const token = request.headers.authorization?.replace(/^Bearer\s+/i, '');
-  const secret = process.env.JWT_SECRET;
-  if (token && secret) {
-    try {
-      const { sub } = jwt.verify(token, secret, { algorithms: ['HS256'] }) as jwt.JwtPayload;
-      if (typeof sub === 'string') return sub;
-    } catch {
-      // An expired or made-up token counts as a guest.
-    }
+  try {
+    return readToken(request)?.userId ?? null;
+  } catch {
+    // An expired or made-up token counts as a guest.
+    return null;
   }
-  return null;
 }
 
 /** Caps requests per visitor (IP, unless keyOf says otherwise) in each time window. Counted in MongoDB so every server instance shares the total. */

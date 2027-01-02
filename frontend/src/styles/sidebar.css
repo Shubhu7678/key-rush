@@ -1,0 +1,30 @@
+/* ---------- sidebar (final layer: overrides the older sidebar rules above) ---------- */
+#root .sidebar .nav-group-title { color: var(--ink-faint); }
+#root .sidebar .primary-nav-link { position: relative; border: 0; color: var(--ink-soft); font-weight: 500; }
+#root .sidebar .primary-nav-link:hover { background: var(--surface-muted); color: var(--ink); }
+#root .sidebar .primary-nav-link:focus-visible { outline: 2px solid var(--fill); outline-offset: 2px; }
+#root .sidebar .nav-copy { flex: 1; min-width: 0; }
+.nav-meta { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 99px; background: var(--surface-muted); color: var(--ink-faint); font-size: 11.5px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.primary-nav-link-active .nav-meta { background: color-mix(in srgb, var(--fill), transparent 82%); color: var(--fill); }
+
+#root .sidebar .sidebar-bottom { border: 0; }
+#root .sidebar .account-card { display: flex; flex-direction: row; align-items: center; gap: 10px; padding: 10px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); }
+
+#root .sidebar .account-card-guest { flex-direction: column; align-items: stretch; gap: 10px; padding: 14px; }
+.account-guest-copy { display: flex; flex-direction: column; gap: 4px; }
+.account-guest-copy strong { color: var(--ink); font-size: 13.5px; }
+.account-guest-copy span { color: var(--ink-faint); font-size: 12px; line-height: 1.45; }
+#root .sidebar .account-signin { display: flex; min-height: 38px; align-items: center; justify-content: center; gap: 7px; border-radius: 10px; background: var(--fill); color: var(--on-fill); font-size: 13px; font-weight: 650; text-decoration: none; }
+#root .sidebar .account-signin:hover { opacity: .9; }
+.account-login { color: var(--ink-faint); font-size: 12px; text-align: center; text-decoration: none; }
+.account-login:hover { color: var(--ink); text-decoration: underline; }
+
+/* narrow screens: icon-only rail */
+@media (max-width: 900px) {
+  #root .sidebar .nav-group-title, #root .sidebar .nav-meta, .account-guest-copy, .account-login { display: none; }
+  #root .sidebar .primary-nav-link { justify-content: center; }
+  #root .sidebar .account-card { flex-direction: column; padding: 6px; }
+  #root .sidebar .account-card-guest { padding: 6px; }
+  #root .sidebar .account-signin span { display: none; }
+  #root .sidebar .account-signin { width: 36px; min-height: 36px; }
+}

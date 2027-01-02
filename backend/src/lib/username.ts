@@ -1,6 +1,6 @@
 import { User } from '../models/User.js';
 
-export const USERNAME_PATTERN = /^[a-z0-9_]{3,20}$/;
+const USERNAME_PATTERN = /^[a-z0-9_]{3,20}$/;
 const RESERVED = new Set(['admin', 'keyrush', 'support', 'help', 'api', 'login', 'signup', 'stats', 'learn', 'leaderboard', 'challenge', 'settings', 'me', 'null', 'undefined']);
 
 export function isAllowedUsername(username: string) {

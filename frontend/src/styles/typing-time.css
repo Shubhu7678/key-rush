@@ -1,0 +1,72 @@
+/* Daily typing time: today, the goal and the last seven days */
+.tt-body { display: grid; grid-template-columns: minmax(260px, 360px) minmax(0, 1fr); gap: 32px clamp(40px, 7cqi, 110px); align-items: center; padding-block: 12px 24px; }
+#root .tt p { margin: 0; }
+#root .tt .tt-now { color: var(--ink-soft); font-size: 16px; line-height: 1; }
+.tt-now strong { margin-right: 2px; color: var(--ink); font-size: 48px; font-weight: 650; font-variant-numeric: tabular-nums; letter-spacing: -.03em; }
+.tt-bar { display: block; height: 8px; overflow: hidden; margin-top: 18px; border-radius: 4px; background: var(--surface-strong); }
+.tt-bar i { display: block; height: 100%; border-radius: 4px; background: var(--fill); }
+#root .tt .tt-note { margin-top: 12px; color: var(--ink-soft); font-size: 14.5px; }
+.tt-rows { margin-top: 22px; border-top: 1px solid var(--line); }
+.tt-rows > * { display: flex; min-height: 50px; align-items: center; justify-content: space-between; gap: 6px 16px; color: var(--ink-faint); font-size: 14px; }
+.tt-rows > * + * { border-top: 1px solid var(--line); }
+.tt-streak { display: inline-flex; align-items: center; gap: 6px; color: var(--ink-soft); }
+.tt-streak svg { flex: none; color: var(--teal); }
+.tt-streak b { color: var(--ink); font-weight: 650; }
+.tt-goal > div { display: flex; align-items: center; gap: 2px; }
+.tt-goal button { min-width: 38px; height: 34px; padding: 0 8px; border: 0; border-radius: 9px; background: none; color: var(--ink-faint); font: inherit; font-size: 14.5px; font-weight: 600; font-variant-numeric: tabular-nums; cursor: pointer; }
+.tt-goal button:hover { color: var(--ink); }
+.tt-goal button[aria-pressed='true'] { background: var(--surface-strong); color: var(--ink); }
+.tt-goal button:focus-visible { outline: 2px solid var(--fill); outline-offset: 2px; }
+.tt-goal small { margin-left: 6px; font-size: 14px; }
+#root .tt .tt-failed { margin-top: 10px; color: var(--ink); font-size: 13px; }
+.tt-chart { min-width: 0; }
+#root .tt .tt-head { display: flex; justify-content: space-between; gap: 12px; margin-bottom: 20px; color: var(--ink-faint); font-size: 14px; }
+.tt-head b { color: var(--ink); font-weight: 650; }
+.tt-chart ol { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: clamp(6px, 1.6cqi, 18px); margin: 0; padding: 0; list-style: none; }
+.tt-chart li { display: grid; min-width: 0; gap: 9px; color: var(--ink-faint); font-size: 13px; text-align: center; }
+.tt-chart li > b { height: 18px; color: var(--ink-soft); font-weight: 600; font-variant-numeric: tabular-nums; line-height: 18px; white-space: nowrap; }
+.tt-chart li > small { font-size: 13px; }
+.tt-chart .tt-is-today > b, .tt-chart .tt-is-today > small { color: var(--ink); font-weight: 650; }
+.tt-track { display: grid; height: 176px; overflow: hidden; align-items: end; justify-items: stretch; border-radius: 10px; background: var(--surface-strong); }
+.tt-track i { border-radius: 10px; min-height: 6px; background: color-mix(in srgb, var(--ink), var(--page) 62%); }
+.tt-track .tt-gold { background: color-mix(in srgb, var(--fill), var(--page) 45%); }
+.tt-is-today .tt-track .tt-gold { background: var(--fill); }
+.tt-track svg { align-self: center; justify-self: center; color: var(--ink-faint); }
+/* Goes by the page's own width, because the sidebar takes a different share. */
+@container (max-width: 800px) {
+  .tt-body { grid-template-columns: minmax(0, 1fr); }
+  .tt-track { height: 130px; border-radius: 8px; }
+  .tt-chart li, .tt-chart li > small { font-size: 12px; }
+}
+@container (max-width: 330px) { .tt-chart li > b { font-size: 11px; letter-spacing: -.02em; } }
+.rf { position: relative; display: flex; flex-direction: column; gap: 30px; padding-top: 14px; animation: kr-fade .35s var(--ease) both; }
+.rf header { text-align: center; }
+#root .rf h1 { margin: 0; color: var(--ink); font-size: 32px; font-weight: 700; letter-spacing: -.025em; }
+.rf header p { margin: 8px 0 0; color: var(--ink-soft); font-size: 15px; }
+.rf header b { color: var(--teal); font-weight: 600; }
+.rf-lanes { margin: 0; padding: 8px 0; border-block: 1px solid var(--line); list-style: none; }
+.rf-lanes li { display: grid; min-height: 58px; grid-template-columns: 52px 130px minmax(0, 1fr) 84px; align-items: center; gap: 0 14px; }
+.rf-name { overflow: hidden; color: var(--ink); font-size: 15px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.rf-lane { display: flex; min-width: 0; align-items: center; gap: 8px; }
+.rf-lane .lbt-bar { width: calc((100% - 60px) * var(--share)); }
+.rf-car { flex: none; }
+.rf-car .race-car { display: block; width: 52px; }
+.rf-lanes .lbt-num { text-align: right; }
+.rf-lanes .lbt-num small { display: block; margin-top: 3px; font-size: 12px; }
+.rf-stats { display: grid; grid-auto-columns: 1fr; grid-auto-flow: column; margin: 0; text-align: center; }
+.rf-stats dt { color: var(--ink-faint); font-size: 14px; }
+.rf-stats dd { margin: 6px 0 0; color: var(--ink); font-size: 28px; font-weight: 650; letter-spacing: -.02em; line-height: 1.15; font-variant-numeric: tabular-nums; }
+.rf-stats dd small { margin-left: 4px; color: var(--ink-faint); font-size: 13px; font-weight: 500; letter-spacing: 0; }
+.rf-stats .rf-xp dd { color: var(--teal); }
+.rf .run-results-actions kbd { padding: 1px 7px; border-radius: 6px; background: rgba(0, 0, 0, .14); font-family: var(--font-mono); font-size: 11px; }
+.rf .run-results-actions a { display: inline-flex; min-height: 44px; align-items: center; justify-content: center; gap: 8px; padding-inline: 18px; border-radius: 11px; font-size: 14.5px; }
+#root .rf .rf-note { min-height: 1.5em; margin: -12px 0 0; color: var(--ink-soft); font-size: 14px; text-align: center; }
+@media (max-width: 600px) {
+  .rf { gap: 24px; }
+  #root .rf h1 { font-size: 26px; }
+  .rf-lanes li { grid-template-columns: 50px minmax(0, 1fr) auto; gap: 6px 10px; padding: 12px 0; }
+  .rf-lane { grid-area: 2 / 1 / auto / -1; }
+  .rf-stats dd { font-size: 22px; }
+  .rf-stats dt { font-size: 13px; }
+  .rf .run-results-actions a { flex: 1 1 auto; }
+}

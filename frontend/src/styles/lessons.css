@@ -1,0 +1,83 @@
+/* ---------- learn to type: one thing at a time ---------- */
+.ln-tools { display: flex; align-items: center; margin-left: auto; }
+.ln-settings { position: relative; }
+.ln-settings summary { display: flex; align-items: center; gap: 6px; border-radius: 10px; list-style: none; cursor: pointer; }
+.ln-settings summary::-webkit-details-marker { display: none; }
+.ln-settings summary svg { color: var(--ink-faint); transition: transform .15s ease; }
+.ln-settings[open] summary { border-color: var(--line-strong); }
+.ln-settings[open] summary svg { transform: rotate(180deg); }
+#root .ln-settings .beginner-run-controls { position: absolute; z-index: 20; top: calc(100% + 8px); right: 0; display: flex; width: min(300px, calc(100vw - 24px)); flex-direction: column; align-items: stretch; gap: 14px; margin: 0; padding: 12px; border: 1px solid var(--line-strong); border-radius: 16px; background: var(--surface); box-shadow: 0 18px 44px rgba(0, 0, 0, .4); animation: kr-fade .16s var(--ease) both; }
+#root .ln-settings .beginner-run-modes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+#root .ln-settings .beginner-run-mode { display: flex; min-height: 62px; flex-direction: column; align-items: center; justify-content: center; gap: 7px; padding: 0 4px; border: 1px solid var(--line); border-radius: 11px; background: none; color: var(--ink-soft); font-size: 12px; font-weight: 500; white-space: nowrap; }
+#root .ln-settings .beginner-run-mode:hover { background: var(--surface-muted); color: var(--ink); }
+#root .ln-settings .beginner-run-mode-active, #root .ln-settings .beginner-run-mode-active:hover { border-color: color-mix(in srgb, var(--fill), transparent 40%); background: color-mix(in srgb, var(--fill), transparent 90%); color: var(--ink); }
+#root .ln-settings .beginner-run-mode-active svg { color: var(--teal); }
+#root .ln-settings .beginner-run-options { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; border: 0; background: none; }
+#root .ln-settings .beginner-run-options .setting-label { flex: 0 0 100%; margin: 0 0 2px 2px; color: var(--ink-faint); font-size: 12px; font-weight: 500; letter-spacing: 0; text-transform: none; }
+#root .ln-settings .beginner-run-options button { min-height: 34px; flex: 1; padding: 0; border: 1px solid var(--line); border-radius: 9px; background: none; color: var(--ink-soft); font: inherit; font-size: 12.5px; cursor: pointer; }
+#root .ln-settings .beginner-run-options button:hover { color: var(--ink); }
+#root .ln-settings .beginner-run-options button.segment-active { border-color: transparent; background: var(--ink); color: var(--surface); font-weight: 600; }
+.ln-settings-hint { margin: 0; color: var(--ink-faint); font-size: 12.5px; line-height: 1.5; }
+.ln-new-text { display: flex; min-height: 36px; align-items: center; justify-content: center; gap: 8px; border: 1px solid var(--line); border-radius: 10px; background: none; color: var(--ink-soft); font: inherit; font-size: 13px; cursor: pointer; }
+.ln-new-text:hover { border-color: var(--line-strong); background: var(--surface-muted); color: var(--ink); }
+@media (max-width: 780px) { #root .ln-settings .beginner-run-options button { min-height: 40px; } }
+
+/* only the keys in play carry colour */
+@media (max-width: 780px) {
+  .ln-tools { width: 100%; justify-content: space-between; margin: 0; }
+}
+#root .practice-heading:has(.ln-settings[open]) { position: relative; z-index: 20; }
+
+/* ---------- learning path ---------- */
+@keyframes kr-slide { from { opacity: 0; transform: translateY(8px); } }
+
+#root .lesson-panel:not(.lesson-panel-modes) .lesson-nav { gap: 0; padding: 0 12px 24px; scrollbar-width: thin; scrollbar-color: var(--surface-strong) transparent; }
+#root .lesson-panel .lesson-group, #root .lesson-panel .lesson-group-open { position: relative; overflow: hidden; flex: 0 0 auto; margin: 0 0 8px; padding: 0; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); box-shadow: none; animation: kr-slide .35s var(--ease) calc(var(--i) * 45ms) backwards; transition: border-color .2s ease; }
+#root .lesson-panel .lesson-group:hover { border-color: var(--line-strong); }
+#root .lesson-panel .lesson-group::after { display: none; }
+
+#root .lesson-panel .lesson-link { min-height: 40px; gap: 9px; padding: 0 8px; border-radius: 9px; animation: kr-slide .3s var(--ease) calc(60ms + var(--i) * 40ms) backwards; transition: background .15s ease; }
+#root .lesson-panel .lesson-link:hover { background: var(--surface-muted); }
+#root .lesson-panel .lesson-link-active, #root .lesson-panel .lesson-link-active:hover { background: var(--surface-strong); box-shadow: none; }
+#root .lesson-panel .lesson-link-active::before { display: none; }
+#root .lesson-panel .lesson-link-title { font-size: 13px; }
+#root .lesson-panel .lesson-number svg { width: 16px; height: 16px; padding: 0; background: none; }
+#root .lesson-panel .lesson-best { padding: 0; background: none; color: var(--ink-faint); font-size: 11.5px; }
+#root .lesson-panel .lesson-link-active .lesson-best { background: none; color: var(--teal); font-weight: 600; }
+
+@media (prefers-reduced-motion: reduce) {
+  #root .lesson-panel :is(.lesson-group, .lesson-link) { animation: none; }
+}
+
+/* ---------- recent runs: same quiet language as the speed test ---------- */
+.below { display: flex; width: 100%; flex-wrap: wrap; margin: 36px auto 0; }
+.runs { min-width: 0; flex: 1 1 250px; }
+.rr-all { display: inline-flex; min-height: 28px; align-items: center; gap: 5px; color: var(--ink-faint); text-decoration: none; }
+.rr-all:hover { color: var(--teal); }
+.rr-all svg { transition: transform .18s var(--ease); }
+.rr-all:hover svg { transform: translateX(3px); }
+.rr-bars { position: relative; display: flex; gap: 6px; }
+.rr-bars > span { display: flex; min-width: 0; max-width: 84px; flex: 1; flex-direction: column; align-items: center; color: var(--ink-faint); font-weight: 600; font-variant-numeric: tabular-nums; line-height: 1; }
+.rr-room { display: flex; width: 100%; align-items: flex-end; }
+.rr-room i { width: 100%; transform: scaleY(0); transform-origin: bottom; background: var(--surface-strong); transition: background .15s ease; }
+.rr-seen .rr-room i { transform: none; animation: rr-grow .6s cubic-bezier(.34, 1.4, .64, 1) calc(var(--i) * 35ms) backwards; }
+.rr-bars > span:hover .rr-room i { background: var(--ink-faint); }
+.rr-bars > .rr-best { color: var(--teal); }
+.rr-bars > span:last-child:not(.rr-best) { color: var(--ink); }
+.rr-bars > span:last-child .rr-room i { background: var(--fill); }
+.rr-tip { position: absolute; z-index: 2; bottom: calc(100% + 6px); display: flex; max-width: 100%; box-sizing: border-box; visibility: hidden; flex-direction: column; gap: 5px; padding: 9px 11px; border: 1px solid var(--line-strong); border-radius: 9px; background: var(--surface); color: var(--ink-faint); font-size: 12px; font-weight: 400; opacity: 0; pointer-events: none; transition: opacity .15s ease; line-height: 1.3; }
+/* Placed against the whole row, not one bar: a hidden pop-up past the edge still makes the page scroll sideways. */
+.rr-start .rr-tip { left: 0; }
+.rr-end .rr-tip { right: 0; }
+.rr-tip b { color: var(--ink); font-size: 13px; font-weight: 650; }
+.rr-bars > span:hover .rr-tip { visibility: visible; opacity: 1; }
+.rr-seen .rr-list li { animation: rr-rise .45s var(--ease) calc(.25s + var(--i) * 110ms) backwards; }
+@keyframes rr-grow { from { transform: scaleY(0); } }
+@keyframes rr-rise { from { transform: translateY(8px); opacity: 0; } }
+.rr-list { margin: 0; padding: 0; list-style: none; }
+.rr-list li:first-child .rr-speed { color: var(--teal); }
+.rr-what { display: flex; min-width: 0; align-items: center; gap: 8px; color: var(--ink); }
+.rr-what svg { flex: none; color: var(--ink-faint); }
+.rr-what > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rr-empty { display: flex; align-items: center; gap: 10px; margin: 10px 0; color: var(--ink-faint); font-size: 13.5px; }
+@media (prefers-reduced-motion: reduce) { .rr-seen .rr-room i, .rr-seen .rr-list li { animation: none; } }

@@ -1,5 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { z } from 'zod';
+import { isDuplicate } from '../lib/errors.js';
 import { optionalAuth, type AuthRequest } from '../middleware/authenticate.js';
 import { Challenge } from '../models/Challenge.js';
 import { User } from '../models/User.js';
@@ -73,7 +74,7 @@ router.post('/', optionalAuth, async (request: AuthRequest, response) => {
       void logActivity('challenge', `${challenge.name} created a ${challenge.wpm} WPM challenge`, user?._id, { who: challenge.name });
       return response.status(201).json({ challenge: publicView(challenge, user?.username ?? null) });
     } catch (error) {
-      if ((error as { code?: number }).code !== 11000) throw error;
+      if (!isDuplicate(error)) throw error;
       // The same run sent twice at the same moment: the other one made it.
       const made = await Challenge.findOne({ runKey });
       if (made) return response.json({ challenge: publicView(made, user?.username ?? null) });

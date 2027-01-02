@@ -1,0 +1,84 @@
+/* ---------- Learn to type: open text, one action row, keyboard and hands ---------- */
+#root .studio-content .practice-heading .ln-eyebrow { font-size: 14px; font-weight: 500; letter-spacing: 0; text-transform: none; }
+.ln-steps { display: inline-flex; gap: 5px; }
+.ln-steps i { width: 30px; height: 5px; border-radius: 3px; background: var(--surface-strong); }
+.ln-steps .ln-step-done { background: var(--ink-faint); }
+.ln-steps .ln-step-now { background: var(--fill); }
+#root .studio-content:has(.ln-eyebrow) .practice-heading h1 { font-size: 34px; }
+#root .ln-tools { min-height: 38px; gap: 22px; }
+#root .ln-settings summary { height: 38px; padding: 0; border: 0; background: none; color: var(--ink-soft); font-size: 14.5px; font-weight: 500; }
+#root .ln-settings summary:hover, #root .ln-settings[open] summary { background: none; color: var(--ink); }
+.ln-nav { display: flex; align-items: center; gap: 14px; }
+.ln-nav button, .ln-icon { display: inline-flex; min-height: 38px; align-items: center; justify-content: center; gap: 8px; padding: 0; border: 0; background: none; color: var(--ink-soft); font: inherit; font-size: 14.5px; font-weight: 500; white-space: nowrap; cursor: pointer; }
+.ln-nav button:hover, .ln-icon:hover { color: var(--ink); }
+.ln-nav .ln-icon, .ln-icon { min-width: 28px; }
+.ln-now p { margin: 0; color: var(--ink-faint); font-size: 14px; }
+.ln-now b { color: var(--ink); font-family: var(--font-mono); font-size: 24px; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; }
+
+#root .practice-board-learning:not(.practice-board-modes, .practice-board-done) { overflow: visible; border: 0; border-top: 1px solid var(--line); border-radius: 0; background: none; box-shadow: none; }
+#root .practice-board-learning:not(.practice-board-modes) .typing-stage { min-height: 0; padding: 20px 0 0; background: none; box-shadow: none; text-align: left; cursor: text; }
+#root .practice-board-learning:not(.practice-board-modes) .stage-prompt, #root .practice-board-learning:not(.practice-board-modes, .practice-board-done) .board-progress { display: none; }
+#root .practice-board-learning:not(.practice-board-modes) :is(.typing-window, .typing-copy) { font-size: calc(24px * var(--type, 1)); line-height: 1.75; }
+#root .practice-board-learning:not(.practice-board-modes) .typing-copy { opacity: 1; }
+#root .practice-board-learning:not(.practice-board-modes) .typing-window {
+  --lit: calc((var(--typing-line) + 1) * 1.75em);
+  --next: calc((var(--typing-line) + 2) * 1.75em);
+  height: calc(3 * 1.75em);
+  -webkit-mask-image: linear-gradient(#000 var(--lit), rgb(0 0 0 / .56) var(--lit) var(--next), rgb(0 0 0 / .36) var(--next));
+  mask-image: linear-gradient(#000 var(--lit), rgb(0 0 0 / .56) var(--lit) var(--next), rgb(0 0 0 / .36) var(--next));
+}
+#root .practice-board-learning:not(.practice-board-modes) .character:not(.character-correct, .character-wrong) { color: color-mix(in srgb, var(--ink), transparent 38%); }
+
+.ln-act { display: flex; min-height: 48px; align-items: center; gap: 12px 24px; margin-top: 18px; }
+#root .ln-act p { margin: 0; color: var(--ink-faint); font-size: 14.5px; line-height: 1.5; }
+#root .ln-act p :is(b, strong) { color: var(--ink); font-weight: 600; }
+#root .ln-act .kg-say { width: 100%; font-size: 18px; text-align: center; }
+#root .ln-act .kg-say b { display: inline-block; min-width: 1ch; color: var(--teal); font-weight: 700; }
+#root .ln-go { display: inline-flex; height: 48px; flex: none; align-items: center; gap: 12px; padding: 0 22px; border: 0; border-radius: 12px; background: var(--fill); color: var(--on-fill); font: inherit; font-size: 15.5px; font-weight: 650; cursor: pointer; }
+#root .ln-go:hover { filter: brightness(1.05); }
+.ln-go kbd { padding: 3px 8px; border-radius: 6px; background: rgb(0 0 0 / 14%); color: inherit; font-family: var(--font-mono); font-size: 12px; font-weight: 600; }
+.ln-count { min-width: 26px; color: var(--teal); font-family: var(--font-mono); font-size: 34px; font-weight: 700; line-height: 1; }
+.ln-cancel { height: 40px; padding: 0; border: 0; background: none; color: var(--ink-soft); font: inherit; font-size: 14.5px; font-weight: 600; cursor: pointer; }
+.ln-cancel:hover { color: var(--ink); }
+
+/* every size follows from --u, the space one key takes */
+.kg { --max: 54px; --hand: 176px; display: flex; flex-direction: column; align-items: center; gap: 18px; margin-top: 28px; container-type: inline-size; }
+.kg-board { --u: min(var(--max), calc(100cqw / var(--cols))); --gap: calc(var(--u) * .15); display: flex; width: calc(var(--u) * var(--cols) - var(--gap)); flex-direction: column; gap: var(--gap); }
+.kg-row { display: flex; gap: var(--gap); margin-left: calc(var(--u) * var(--shift)); }
+.kg-key { position: relative; display: grid; width: calc(var(--u) - var(--gap)); height: calc(var(--u) - var(--gap)); box-sizing: border-box; flex: none; place-items: center; border: 1.5px solid var(--line); border-radius: calc(var(--u) * .2); color: var(--ink-faint); font-size: max(11px, calc(var(--u) * .3)); font-weight: 600; transition: background .08s ease, border-color .08s ease, color .08s ease; }
+.kg-key:not(.kg-use, .kg-new, .kg-next, .kg-space) { opacity: .75; }
+.kg-use { border-color: var(--line-strong); background: var(--surface-muted); color: var(--ink); }
+.kg-new { border-color: color-mix(in srgb, var(--fill), transparent 50%); background: color-mix(in srgb, var(--fill), transparent 92%); color: var(--teal); }
+.kg-next { border-color: var(--fill); background: var(--fill); color: var(--on-fill); }
+.kg-bump::after { position: absolute; bottom: 14%; width: 28%; height: 2px; border-radius: 2px; background: currentColor; content: ''; }
+.kg-space { width: calc(var(--u) * 5.5 - var(--gap)); height: calc(var(--u) * .7); border-color: var(--line-strong); font-size: 13px; font-weight: 500; }
+.kg-hands { display: flex; gap: calc(var(--hand) * .34); }
+.kg-hands svg { width: var(--hand); height: auto; }
+.kg-hands :is(rect, path) { fill: var(--surface-strong); transition: fill .08s ease; }
+.kg-hands text { fill: var(--ink-soft); font-size: 13px; font-weight: 700; text-anchor: middle; }
+.kg-soon rect { fill: color-mix(in srgb, var(--fill), var(--surface) 72%); }
+.kg-soon text { fill: var(--teal); }
+.kg-hands .kg-lit, .kg-hands .kg-lit rect { fill: var(--fill); }
+.kg-hands .kg-lit text { fill: var(--on-fill); }
+/* laptops: the hands have to fit on the screen with the text */
+@media (max-height: 900px) { .kg { --max: 48px; --hand: 138px; gap: 14px; margin-top: 18px; } }
+@media (max-height: 760px) { .kg { --max: 42px; --hand: 104px; gap: 10px; margin-top: 10px; } }
+@media (max-width: 720px) {
+  #root .studio-content:has(.ln-eyebrow) .practice-heading h1 { font-size: 28px; }
+  #root .ln-tools { width: 100%; justify-content: space-between; margin: 0; }
+  .ln-steps i { width: 20px; }
+  #root .practice-board-learning:not(.practice-board-modes) :is(.typing-window, .typing-copy) { font-size: calc(20px * var(--type, 1)); }
+  .kg { --hand: 120px; }
+}
+@media (max-width: 480px) {
+  .ln-act:has(.ln-go) { flex-direction: column; align-items: stretch; }
+  /* as tall as the Start button and its line, so the keyboard stays put when typing begins */
+  .ln-act { min-height: 82px; }
+  .ln-steps i { width: 16px; }
+  #root .studio-content .practice-heading .ln-eyebrow { gap: 6px 9px; font-size: 13px; }
+  #root .ln-go { justify-content: center; }
+  #root .ln-act p { text-align: center; }
+  #root .ln-act .kg-say { font-size: 16px; }
+}
+@media (pointer: coarse) { .ln-go kbd { display: none; } }
+@media (prefers-reduced-motion: reduce) { .kg-key, .kg-hands * { transition: none; } }

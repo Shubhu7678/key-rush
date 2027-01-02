@@ -1,0 +1,8 @@
+/* ---------- Compete: one page, three tabs ---------- */
+#root .cp-tabs { width: 100%; max-width: 1000px; margin: 0 auto 28px; }
+.cp-tabs .nav-new { margin-left: 8px; }
+/* the same start under every tab, so nothing jumps */
+#root .cp-tabs + .game-zone { padding-top: 0; animation: none; }
+#root .cp-tabs + .game-zone :is(.lb-header, .wl-head, .ex-head) h1 { font-size: 26px; letter-spacing: -.02em; line-height: 1.2; }
+@media (max-width: 720px) { #root .cp-tabs { gap: 22px; margin-bottom: 20px; } }
+#root .cp-tabs .nav-new { display: inline-grid; }

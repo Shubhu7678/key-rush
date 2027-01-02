@@ -4,7 +4,6 @@ import { beats, RANKED_TESTS, type Best } from './totals.js';
 import { rankRows, type RankRow } from './totalsStore.js';
 
 export { RANKED_TESTS };
-export type RankedSeconds = (typeof RANKED_TESTS)[number];
 
 export interface BestEntry { userId: mongoose.Types.ObjectId; wpm: number; accuracy: number; at: Date }
 
@@ -27,7 +26,7 @@ export function bestRuns(rows: RankRow[], seconds: number, since?: Date): BestEn
   return entries.sort((left, right) => right.wpm - left.wpm || right.accuracy - left.accuracy || left.at.getTime() - right.at.getTime());
 }
 
-export function placeIn(bests: number[], mine: number) {
+function placeIn(bests: number[], mine: number) {
   const ahead = bests.filter((wpm) => wpm > mine);
   return { rank: ahead.length + 1, total: bests.length, nextWpm: ahead.length ? Math.min(...ahead) : null };
 }

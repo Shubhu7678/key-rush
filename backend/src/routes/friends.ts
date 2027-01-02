@@ -1,9 +1,9 @@
-import type { NextFunction, Response } from 'express';
 import mongoose from 'mongoose';
 import { AWAY_AFTER_MS, ONLINE_WINDOW_MS } from '../lib/activity.js';
 import { busyWith } from '../lib/busy.js';
+import { isId } from '../lib/code.js';
+import { isDuplicate } from '../lib/errors.js';
 import { RANKED_TESTS, type TotalsData } from '../lib/totals.js';
-import { localDay } from '../lib/typingTime.js';
 import { authenticate, type AuthRequest } from '../middleware/authenticate.js';
 import { Friend, type FriendData } from '../models/Friend.js';
 import { Presence } from '../models/Presence.js';
@@ -14,15 +14,12 @@ import { Router } from '../lib/router.js';
 const router = Router();
 router.use(authenticate);
 const MOST = 100;
-const ID = /^[a-f0-9]{24}$/;
 
-const route = (handler: (request: AuthRequest, response: Response) => Promise<unknown>) =>
-  (request: AuthRequest, response: Response, next: NextFunction) => { handler(request, response).catch(next); };
 const pairOf = (left: string, right: string) => [left, right].sort().join(':');
 const them = (request: AuthRequest) => String(request.params.id);
 const other = (pair: FriendData, me: string) => String(pair.users.find((id) => String(id) !== me));
 
-router.get('/', route(async (request, response) => {
+router.get('/', async (request: AuthRequest, response) => {
   const me = request.userId!;
   const pairs = await Friend.find({ users: me, status: { $ne: 'declined' } }).sort({ at: -1 }).limit(4 * MOST).lean<FriendData[]>();
   // The one who was turned down still sees their question as open, and is not told.
@@ -61,15 +58,15 @@ router.get('/', route(async (request, response) => {
     incoming: asked.filter((pair) => String(pair.from) !== me).flatMap((pair) => person(other(pair, me))),
     outgoing: [...asked.filter((pair) => String(pair.from) === me), ...declined].flatMap((pair) => person(other(pair, me))),
   });
-}));
+});
 
 /** How many people are waiting for an answer, for the number in the menu. */
-router.get('/waiting', route(async (request, response) => {
+router.get('/waiting', async (request: AuthRequest, response) => {
   return response.json({ waiting: await Friend.countDocuments({ users: request.userId, status: 'asked', from: { $ne: new mongoose.Types.ObjectId(request.userId) } }) });
-}));
+});
 
 /** Asks someone by username. If they had asked first, you are friends at once. */
-router.post('/', route(async (request, response) => {
+router.post('/', async (request: AuthRequest, response) => {
   const me = request.userId!;
   const username = typeof request.body?.username === 'string' ? request.body.username.trim().toLowerCase().replace(/^@/, '').slice(0, 20) : '';
   const them = username && await User.findOne({ username }).select('name').lean();
@@ -87,27 +84,27 @@ router.post('/', route(async (request, response) => {
     await Friend.create({ _id, users: [me, id], from: me });
   } catch (error) {
     // The other one asked at the same moment.
-    if ((error as { code?: number }).code !== 11000) throw error;
+    if (!isDuplicate(error)) throw error;
   }
   return response.status(201).json({ status: 'asked', name: them.name });
-}));
+});
 
-router.post('/:id/:answer(accept|decline)', route(async (request, response) => {
-  if (!ID.test(them(request))) return response.status(400).json({ message: 'Not a typist.' });
+router.post('/:id/:answer(accept|decline)', async (request: AuthRequest, response) => {
+  if (!isId(them(request))) return response.status(400).json({ message: 'Not a typist.' });
   const status = request.params.answer === 'accept' ? 'friends' : 'declined';
   const pair = await Friend.findOneAndUpdate({ _id: pairOf(request.userId!, them(request)), from: new mongoose.Types.ObjectId(them(request)), status: 'asked' }, { $set: { status, at: new Date() } });
   if (!pair) return response.status(410).json({ message: 'That request is gone.' });
   return response.json({ status });
-}));
+});
 
 /** Ends a friendship, or takes back a question. */
-router.delete('/:id', route(async (request, response) => {
-  if (!ID.test(them(request))) return response.status(400).json({ message: 'Not a typist.' });
+router.delete('/:id', async (request: AuthRequest, response) => {
+  if (!isId(them(request))) return response.status(400).json({ message: 'Not a typist.' });
   // A question that was turned down stays, or it could be asked again and again.
   const _id = pairOf(request.userId!, them(request));
   await Friend.deleteOne({ _id, status: { $ne: 'declined' } });
   await Friend.updateOne({ _id, status: 'declined', from: new mongoose.Types.ObjectId(request.userId) }, { $set: { takenBack: true } });
   return response.status(204).end();
-}));
+});
 
 export default router;

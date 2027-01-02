@@ -1,0 +1,86 @@
+/* Who is online: opens from the count in the top bar */
+#root .topbar .on-menu { position: relative; flex: none; }
+#root .topbar summary.online-count { display: inline-flex; height: 40px; box-sizing: border-box; align-items: center; gap: 9px; padding: 0 12px; border: 0; border-radius: 10px; color: var(--ink); font-size: 14px; font-weight: 600; white-space: nowrap; cursor: pointer; list-style: none; user-select: none; }
+#root .topbar summary.online-count::-webkit-details-marker { display: none; }
+#root .topbar summary.online-count:hover, #root .topbar .on-menu[open] > summary { background: var(--surface-muted); color: var(--ink); }
+#root .topbar summary.online-count > span { width: auto; height: auto; border-radius: 0; background: none; }
+#root .topbar summary.online-count > .on-dot { width: 8px; height: 8px; border-radius: 50%; background: #3fb950; }
+#root .topbar summary.online-count svg { flex: none; color: var(--ink-faint); }
+#root .topbar .on-menu[open] > summary svg { transform: rotate(180deg); }
+.on-faces { display: flex; }
+.on-faces i { display: grid; width: 24px; height: 24px; box-sizing: border-box; place-items: center; border-radius: 50%; background: var(--surface-strong); box-shadow: 0 0 0 2px var(--page); color: var(--ink-soft); font-size: 10.5px; font-style: normal; font-weight: 650; }
+.on-faces i + i { margin-left: -6px; }
+/* Goes by the header's own width: the sidebar and the lesson list take a different share on each page. */
+#root .topbar { container: topbar / inline-size; }
+@container topbar (max-width: 710px) { #root .topbar .on-faces { display: none; } }
+#root .topbar summary.online-count:focus-visible { outline: 2px solid var(--fill); outline-offset: 2px; }
+#root .topbar .on-pop { position: absolute; z-index: 50; top: calc(100% + 10px); right: 0; width: 420px; padding: 8px 8px 6px; border: 1px solid var(--line-strong); border-radius: 14px; background: var(--surface); box-shadow: 0 12px 32px rgba(0,0,0,.35); }
+/* further left on narrow screens, so it opens the other way to stay clear of the sidebar */
+/* Little room: the list hangs from the header itself, so it never leaves the page. */
+@container topbar (max-width: 710px) {
+  #root .topbar .on-menu { position: static; }
+  #root .topbar .on-pop { top: calc(100% - 2px); right: 16px; width: min(420px, calc(100% - 32px)); box-sizing: border-box; }
+}
+.on-pop h2 { margin: 0; padding: 8px 10px 8px; color: var(--ink); font-size: 15px; font-weight: 650; letter-spacing: 0; }
+.on-pop ul { margin: 0; padding: 0; list-style: none; }
+.on-pop .on-all { max-height: 366px; overflow-y: auto; overscroll-behavior: contain; }
+.on-pop li { display: flex; min-height: 60px; align-items: center; gap: 14px; padding-right: 10px; }
+.on-pop li + li { border-top: 1px solid var(--line); }
+.on-pop .on-who { display: flex; min-width: 0; min-height: 52px; flex: 1; align-items: center; gap: 13px; padding: 0 10px; border-radius: 9px; color: var(--ink); text-decoration: none; }
+.on-pop a.on-who:hover, .on-pop .on-more:hover { background: var(--surface-muted); }
+.on-pop :is(a, button, ul):focus-visible { outline: 2px solid var(--fill); outline-offset: -2px; }
+.on-pop li i { position: relative; display: grid; flex: none; width: 38px; height: 38px; place-items: center; border-radius: 50%; background: var(--surface-strong); color: var(--ink-soft); font-size: 13px; font-style: normal; font-weight: 650; }
+.on-who > span { display: grid; min-width: 0; gap: 3px; }
+.on-who b { display: flex; min-width: 0; align-items: center; gap: 7px; font-size: 14px; font-weight: 600; }
+.on-who em { overflow: hidden; font-style: normal; text-overflow: ellipsis; white-space: nowrap; }
+.on-pop li small { flex: none; color: var(--ink-faint); font-size: 12.5px; font-weight: 450; }
+.on-pop .on-more { display: flex; width: 100%; min-height: 40px; align-items: center; padding: 0 10px; border: 0; border-radius: 9px; background: none; color: var(--ink-soft); font: inherit; font-size: 13.5px; font-weight: 600; text-align: left; text-decoration: none; cursor: pointer; }
+.on-pop li i[class]::after { position: absolute; right: -1px; bottom: -1px; width: 9px; height: 9px; border: 2px solid var(--surface); border-radius: 50%; background: #3fb950; content: ''; }
+.on-pop li i.on-busy::after { background: var(--fill); }
+.on-pop li i.on-away::after { background: var(--ink-faint); }
+.on-here li i[class]::after { border-color: var(--page); }
+.on-today { display: grid; flex: none; justify-items: end; gap: 3px; }
+.on-today b { color: var(--ink); font-size: 14px; font-weight: 600; white-space: nowrap; }
+.on-today .on-none { color: var(--ink-faint); font-weight: 500; }
+.on-pop .on-you { width: 66px; text-align: right; }
+.on-race { flex: none; min-width: 66px; height: 36px; padding: 0 13px; border: 1px solid var(--line-strong); border-radius: 9px; background: none; color: var(--ink); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+.on-race:hover:not(:disabled) { border-color: var(--fill); background: var(--fill); color: var(--on-fill); }
+.on-race:disabled { color: var(--ink-faint); cursor: default; }
+.on-note { margin: 0; padding: 8px 10px; color: var(--ink-faint); font-size: 13px; }
+.on-guests { margin-top: 4px; border-top: 1px solid var(--line); padding-top: 11px; }
+.on-pop h2 + .on-guests { margin-top: 0; border-top: 0; padding-top: 4px; }
+.on-pop .on-wait { display: flex; min-height: 60px; align-items: center; gap: 11px; padding: 0 10px; }
+.on-pop .on-wait > * { min-height: 0; padding: 0; background: var(--surface-strong); }
+.on-pop .on-wait > span { width: 110px; height: 10px; border-radius: 5px; }
+
+/* Race invites: a small card in the corner, never while typing */
+.iv { position: fixed; z-index: 60; right: 24px; bottom: 24px; display: grid; width: min(430px, calc(100vw - 24px)); justify-items: end; pointer-events: none; }
+.iv-card { display: flex; box-sizing: border-box; width: min(400px, 100%); min-height: 68px; align-items: center; gap: 14px; padding: 11px 16px; border: 1px solid var(--line-strong); border-radius: 16px; background: var(--surface); box-shadow: 0 12px 32px rgba(0,0,0,.35); pointer-events: auto; }
+.iv-ask { width: 100%; }
+.iv-note { min-height: 0; padding: 14px 18px; }
+.iv-card p { display: grid; min-width: 0; flex: 1; gap: 4px; margin: 0; }
+.iv-card strong { display: flex; min-width: 0; gap: .28em; color: var(--ink); font-size: 15px; font-weight: 650; line-height: 1.3; white-space: nowrap; }
+.iv-card em { overflow: hidden; font-style: normal; text-overflow: ellipsis; }
+.iv-card span { color: var(--ink-faint); font-size: 13.5px; line-height: 1.4; }
+.iv-note span { color: var(--ink-soft); }
+.iv-ring { position: relative; display: grid; flex: none; width: 44px; height: 44px; place-items: center; font-style: normal; }
+.iv-ring svg { position: absolute; inset: 0; transform: rotate(-90deg); }
+.iv-ring circle { fill: none; stroke: var(--surface-strong); stroke-width: 2.5; }
+.iv-ring circle + circle { stroke: var(--fill); stroke-dasharray: 1; }
+.iv-ring b { display: grid; width: 34px; height: 34px; place-items: center; border-radius: 50%; background: var(--surface-strong); color: var(--ink-soft); font-size: 13px; font-weight: 650; }
+.iv-card time { order: 1; color: var(--ink-soft); font: 600 14px/1 var(--font-mono); }
+.iv-card div { display: flex; flex: none; align-items: center; gap: 4px; }
+.iv-card button { height: 40px; padding: 0 12px; border: 0; border-radius: 10px; background: none; color: var(--ink-soft); font: inherit; font-size: 14px; font-weight: 500; cursor: pointer; }
+.iv-card button:hover { background: var(--surface-muted); color: var(--ink); }
+.iv-card .iv-yes { padding: 0 20px; background: var(--fill); color: var(--on-fill); font-weight: 650; }
+.iv-card .iv-yes:hover { background: var(--fill); color: var(--on-fill); filter: brightness(1.06); }
+.iv-card .iv-x { display: grid; order: 2; width: 40px; flex: none; place-items: center; margin: 0 -8px 0 -6px; padding: 0; }
+.iv-card button:focus-visible { outline: 2px solid var(--fill); outline-offset: 2px; }
+@media (max-width: 780px) { .iv { right: 12px; bottom: calc(76px + env(safe-area-inset-bottom)); } }
+@media (max-width: 480px) {
+  .iv-card { width: 100%; }
+  .iv-ask { flex-wrap: wrap; }
+  .iv-ask p { flex-basis: calc(100% - 58px); }
+  .iv-ask div { width: 100%; gap: 8px; }
+  .iv-ask button { height: 44px; flex: 1; }
+}

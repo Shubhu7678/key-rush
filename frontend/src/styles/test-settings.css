@@ -1,0 +1,72 @@
+/* ---------- speed test settings: one line of words; the type is gold and underlined, other choices bold ---------- */
+/* it follows the space it has, which depends on the sidebar as well as the window */
+.speed-room { --pad: 11px; container-type: inline-size; }
+/* pulled out by the padding, so the first word starts exactly where the text does */
+#root .speed-bar { display: flex; align-items: center; margin: 0 calc(-1 * var(--pad)); }
+.speed-bar > div { display: flex; align-items: center; }
+#root .speed-bar button { position: relative; display: inline-flex; height: 40px; flex-direction: column; align-items: center; justify-content: center; padding: 0 var(--pad); border: 0; border-radius: 8px; background: none; box-shadow: none; color: var(--ink-faint); font: inherit; font-size: 14.5px; font-weight: 500; line-height: 1.3; white-space: nowrap; cursor: pointer; }
+/* room for the bold word is always kept, and pressing does not shrink it, so nothing moves on a click */
+#root .speed-bar button::after { height: 0; overflow: hidden; font-weight: 600; visibility: hidden; content: attr(data-label); }
+#root .speed-bar button:active { scale: 1; }
+#root .speed-bar button:hover, #root .speed-bar button[aria-pressed='true'] { color: var(--ink); }
+#root .speed-bar button[aria-pressed='true'] { font-weight: 600; }
+#root .speed-bar > div:first-child button { text-transform: capitalize; }
+#root .speed-bar > div:first-child button[aria-pressed='true'] { color: var(--teal); }
+#root .speed-bar > div:first-child button[aria-pressed='true']::before { position: absolute; right: var(--pad); bottom: 2px; left: var(--pad); height: 2px; border-radius: 2px; background: var(--fill); content: ''; }
+.speed-bar > div:nth-child(2)::before, .speed-bar > div:last-child::before { width: 1px; height: 16px; flex: none; margin: 0 var(--pad); background: var(--line-strong); content: ''; }
+/* the same room for lengths, word counts and quotes, so the rest holds still between them */
+.speed-bar > div:nth-child(2) { min-width: 239px; }
+.speed-bar > div[aria-label='Number of words'] { --pad: 7px; }
+.speed-bar > div[aria-label='Number of words']::before { margin: 0 15px 0 11px; }
+#root .speed-bar button:focus-visible { outline: 2px solid var(--fill); outline-offset: -2px; }
+#root .speed-bar button[data-label='custom'], #root .speed-bar input { width: 66px; }
+#root .speed-bar input { height: 32px; box-sizing: border-box; padding: 0 6px; outline: 0; appearance: textfield; border: 1px solid var(--fill); border-radius: 8px; background: none; color: var(--ink); font: inherit; font-size: 14px; font-weight: 600; text-align: center; }
+.speed-bar input::-webkit-inner-spin-button { display: none; }
+@container (max-width: 915px) {
+  #root .speed-bar, .speed-bar > div { --pad: 7px; }
+  #root .speed-bar button { font-size: 13.5px; }
+  .speed-bar > div:nth-child(2) { min-width: 204px; }
+  .speed-bar > div[aria-label='Number of words'] { --pad: 5px; }
+  .speed-bar > div[aria-label='Number of words']::before { margin: 0 9px 0 7px; }
+  #root .speed-bar button[data-label='custom'], #root .speed-bar input { width: 58px; }
+}
+/* not enough room to spell the extras out: their signs instead */
+@container (max-width: 760px) {
+  .speed-extras button > span > span { display: none; }
+  #root .speed-bar .speed-extras button[data-label^='@']::after { content: '@'; }
+  #root .speed-bar .speed-extras button[data-label^='#']::after { content: '#'; }
+}
+/* small: type and extras on the first row, length and level on the second */
+@container (max-width: 600px) {
+  #root .speed-bar { display: grid; grid-template-columns: auto auto; justify-content: space-between; row-gap: 2px; }
+  .speed-bar > div:nth-child(2) { min-width: 0; }
+  #root .speed-bar > div:nth-child(n)::before { display: none; }
+  .speed-bar .speed-extras { grid-area: 1 / 2; justify-self: end; }
+  .speed-bar > div:last-child { grid-area: 2 / 2; justify-self: end; }
+}
+/* tiny: the length always has a row of its own, so changing the type never adds one */
+@container (max-width: 345px) {
+  #root .speed-bar { display: flex; flex-wrap: wrap; }
+  .speed-bar > div:nth-child(-n + 2) { width: 100%; }
+  .speed-bar > div:last-child { order: 1; }
+  .speed-bar .speed-extras { order: 2; margin-left: auto; }
+}
+
+/* ---------- the line being typed is bright, the ones after it step back ---------- */
+/* the steps belong to the box, not the text: as the text scrolls up, the next line moves into the light */
+@property --typing-line { syntax: '<number>'; inherits: false; initial-value: 0; }
+#root .practice-board-modes .typing-window {
+  --lit: calc((var(--typing-line) + 1) * 1.9em);
+  --next: calc((var(--typing-line) + 2) * 1.9em);
+  -webkit-mask-image: linear-gradient(#000 var(--lit), rgb(0 0 0 / .56) var(--lit) var(--next), rgb(0 0 0 / .36) var(--next));
+  mask-image: linear-gradient(#000 var(--lit), rgb(0 0 0 / .56) var(--lit) var(--next), rgb(0 0 0 / .36) var(--next));
+  transition: --typing-line .2s ease;
+}
+#root .practice-board-modes .character:not(.character-correct, .character-wrong) { color: color-mix(in srgb, var(--ink), transparent 38%); }
+@media (max-width: 780px) { #root .practice-board-modes .typing-window { --lit: calc((var(--typing-line) + 1) * 1.85em); --next: calc((var(--typing-line) + 2) * 1.85em); } }
+@media (prefers-reduced-motion: reduce) { #root .practice-board-modes .typing-window { transition: none; } }
+/* the hint starts under the text, the keys end at its right edge */
+#root .practice-board-modes .fx-hint { justify-content: flex-end; }
+#root .practice-board-modes .fx-hint-lead { margin-right: auto; }
+@media (max-width: 780px) { #root .practice-board-modes .fx-hint { gap: 8px 12px; font-size: 13px; } #root .practice-board-modes .fx-hint button { gap: 6px; padding: 0; } }
+@container (max-width: 345px) { #root .fx-goal p { font-size: 12px; } }

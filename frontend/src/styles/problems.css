@@ -1,0 +1,48 @@
+/* ---------- a page that broke, and the admin's list of what did ---------- */
+.ec { display: grid; min-height: 100vh; min-height: 100dvh; box-sizing: border-box; padding: 32px 24px; align-content: center; justify-items: center; gap: 14px; background: var(--page); color: var(--ink); text-align: center; }
+#root .ec h1 { margin: 0; font-size: 30px; font-weight: 700; letter-spacing: -.03em; }
+.ec p { max-width: 420px; margin: 0; color: var(--ink-soft); font-size: 16px; line-height: 1.6; }
+.ec div { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 12px 24px; margin-top: 14px; }
+.ec a { color: var(--ink-soft); font-size: 15px; font-weight: 600; text-underline-offset: 4px; }
+.ec a:hover { color: var(--ink); }
+.pb-none { margin: 0; color: var(--ink-faint); font-size: 14.5px; }
+.pb-list { margin: 0; padding: 0; list-style: none; }
+.pb-list li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: start; gap: 6px 24px; padding: 18px 0; border-top: 1px solid var(--line); }
+.pb-list li > div { min-width: 0; }
+.pb-list strong { display: block; color: var(--ink); font-size: 14.5px; font-weight: 600; line-height: 1.45; overflow-wrap: anywhere; }
+.pb-list p { margin: 4px 0 0; color: var(--ink-faint); font-size: 13.5px; overflow-wrap: anywhere; }
+.pb-list p b { color: var(--ink-soft); font-weight: 500; }
+.pb-list li > span { display: grid; gap: 4px; color: var(--ink-faint); font-size: 13px; text-align: right; white-space: nowrap; }
+.pb-list li > span b { color: var(--ink); font-size: 14px; font-weight: 600; }
+.pb-list summary { width: fit-content; margin-top: 8px; color: var(--ink-soft); font-size: 13px; cursor: pointer; }
+.pb-list pre { max-height: 220px; margin: 8px 0 0; overflow: auto; color: var(--ink-soft); font-family: var(--font-mono); font-size: 12px; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
+@media (max-width: 640px) {
+  .pb-list li { grid-template-columns: minmax(0, 1fr) auto; }
+  .pb-list li > div { grid-column: 1 / -1; }
+  .pb-list li > span { display: flex; align-items: center; gap: 10px; }
+}
+
+/* Dashboard, Usage tab */
+.us-table :is(th, td):not(:first-child) { white-space: nowrap; font-variant-numeric: tabular-nums; }
+#root .us-bars li { grid-template-columns: minmax(120px, 210px) minmax(0, 1fr) 78px; }
+@media (max-width: 720px) {
+  #root .us-table { min-width: 0; font-size: 12.5px; }
+  #root .us-table :is(th, td) { padding-inline: 6px; }
+  #root .us-table :is(th, td):nth-child(4) { display: none; }
+  .us-table .ad-user { max-width: 150px; overflow: hidden; text-overflow: ellipsis; }
+  .us-table .ad-user :is(strong, small) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #root .us-bars li { grid-template-columns: minmax(0, 150px) minmax(0, 1fr) auto; }
+}
+
+/* Long lists: the next page, and gaps in place of the rows that are off screen */
+.lbt-more { display: flex; align-items: center; justify-content: center; gap: 16px; }
+.lbt-more span { color: var(--ink-faint); font-size: 13.5px; font-variant-numeric: tabular-nums; }
+.lbt-rows li.lbt-gap { display: block; min-height: 0; padding: 0; }
+/* rows come and go while scrolling, so their bars do not grow again */
+.lbt-long .lbt-bar { animation: none; transition: none; }
+.av-more { align-self: center; margin: 16px auto 0; }
+.us-pager { display: flex; align-items: center; justify-content: flex-end; gap: 6px; padding-top: 14px; color: var(--ink-faint); font-size: 13.5px; font-variant-numeric: tabular-nums; }
+.us-pager span { margin-right: 8px; }
+#root .us-pager button { display: grid; width: 36px; height: 36px; padding: 0; place-items: center; border: 1px solid var(--line); border-radius: 9px; background: none; color: var(--ink); cursor: pointer; }
+#root .us-pager button:disabled { color: var(--ink-faint); opacity: .5; cursor: default; }
+#root .us-pager button:not(:disabled):hover { border-color: var(--line-strong); background: var(--surface-muted); }

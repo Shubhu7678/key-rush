@@ -1,0 +1,102 @@
+/* ---------- all-time leaderboards: a tight table, one line per test, gold only on crowns ---------- */
+.rk { display: grid; }
+.rk-tile { flex-direction: column; }
+.rk-top { align-items: center; justify-content: space-between; gap: 8px; }
+.rk-test { color: var(--ink-soft); font-weight: 600; }
+.rk-best { color: var(--ink-faint); }
+.rk-best strong { margin-right: 3px; color: var(--ink); font: 700 30px/1 var(--font-mono); font-variant-numeric: tabular-nums; }
+.rk-places { grid-template-columns: 1fr 1fr; gap: 10px; padding-top: 10px; border-top: 1px solid var(--line); }
+.rk-place { display: flex; min-width: 0; }
+.rk-label { overflow: hidden; color: var(--ink-faint); text-overflow: ellipsis; white-space: nowrap; }
+.rk-rank { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; }
+.rk-rank svg { color: var(--fill); }
+.rk-rank strong { color: var(--ink); font-size: 15px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.rk-rank small { color: var(--ink-faint); }
+.rk-hint { color: var(--ink-faint); line-height: 1.5; }
+#root .rk-play { display: inline-flex; align-items: center; gap: 4px; color: var(--ink-faint); font-size: 12.5px; font-weight: 600; text-decoration: none; }
+#root .rk-play:hover { color: var(--teal); }
+.rk-crowned { display: inline-flex; align-items: center; gap: 5px; margin-left: 12px; color: var(--ink-faint); font-size: 12.5px; font-weight: 500; letter-spacing: 0; vertical-align: middle; }
+.rk-crowned svg { color: var(--fill); }
+
+/* ---------- My progress: profile header ---------- */
+/* Depth from layers, not gradients: the identity sits on the card, the totals on a sunken panel. */
+.ph { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 20px 32px; }
+.ph-id { display: flex; min-width: 0; flex: 1 1 380px; align-items: center; gap: 20px; }
+.ph-avatar-wrap { position: relative; flex: 0 0 auto; padding: 4px; border: 2px solid color-mix(in srgb, var(--fill), transparent 55%); border-radius: 50%; }
+#root .ph-avatar { width: 68px; height: 68px; flex: 0 0 68px; font-size: 28px; }
+.ph-avatar-level { position: absolute; bottom: -8px; left: 50%; min-width: 30px; padding: 2px 8px; border: 2px solid var(--surface); border-radius: 99px; background: var(--ink); color: var(--surface); font-size: 11.5px; font-weight: 800; text-align: center; white-space: nowrap; transform: translateX(-50%); font-variant-numeric: tabular-nums; }
+.ph-who { display: flex; min-width: 0; flex: 1; flex-direction: column; gap: 9px; }
+#root .ph-who h1 { margin: 0; overflow: hidden; color: var(--ink); font-size: 26px; font-weight: 750; letter-spacing: -.03em; line-height: 1.1; text-overflow: ellipsis; white-space: nowrap; }
+.ph-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; color: var(--ink-faint); font-size: 13px; }
+.ph-chip { position: relative; display: inline-flex; height: 30px; align-items: center; gap: 6px; padding: 0 10px; border: 1px solid var(--line); border-radius: 99px; background: var(--surface-muted); color: var(--ink-soft); font-size: 13px; font-weight: 550; }
+.ph-chip-handle { padding-right: 4px; }
+#root .ph-chip .pg-handle { margin: 0; gap: 0; }
+#root .ph-chip .pg-handle a { margin-right: 4px; color: var(--ink); font-size: 13px; font-weight: 600; }
+#root .ph-chip .pg-handle a:hover { text-decoration: none; color: var(--fill); }
+#root .ph-chip .pg-handle button { width: 24px; height: 24px; border-radius: 99px; }
+#root .ph-chip .pg-handle button:hover { background: var(--surface-strong); color: var(--ink); }
+.ph-country { cursor: pointer; }
+.ph-country:hover, .ph-country:focus-within { border-color: var(--line-strong); color: var(--ink); }
+.ph-country svg:last-of-type { color: var(--ink-faint); }
+/* the real picker covers the chip but stays invisible */
+#root .ph-country select { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.ph-country select option { background: var(--surface); color: var(--ink); }
+.ph-joined { margin-left: 4px; }
+.ph-level { display: flex; align-items: center; gap: 12px; color: var(--ink-faint); font-size: 12.5px; }
+.ph-level strong { color: var(--ink); font-size: 13px; font-weight: 650; }
+.ph-bar { width: min(260px, 32vw); height: 8px; overflow: hidden; border-radius: 99px; background: var(--surface-strong); }
+.ph-bar i { display: block; height: 100%; border-radius: inherit; background: var(--fill); }
+.ph-level small { font-size: 12.5px; }
+.ph-level small b { color: var(--ink-soft); font-weight: 650; }
+.ph-stats { display: grid; grid-template-columns: repeat(4, auto); margin: 0; }
+.ph-stats > div { padding: 2px 22px; }
+.ph-stats > div + div { border-left: 1px solid var(--line); }
+.ph-stats dt { color: var(--ink-faint); font-size: 12px; white-space: nowrap; }
+.ph-stats dd { margin: 6px 0 0; color: var(--ink); font-size: 21px; font-weight: 700; letter-spacing: -.02em; line-height: 1.1; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.ph-stats dd small { margin-left: 3px; color: var(--ink-faint); font-size: 11.5px; font-weight: 500; letter-spacing: 0; }
+@media (max-width: 760px) {
+  .ph-stats { width: 100%; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .ph-stats > div { padding: 10px 14px; }
+  .ph-stats > div:nth-child(odd) { border-left: 0; padding-left: 0; }
+}
+
+/* ---------- Learn to type: tidy-ups ---------- */
+/* "Lessons" has a text label, so it can't take the 36px square of the other top-bar icon buttons (it ran into the page title). */
+#root .topbar .icon-button.mobile-menu-button { display: inline-flex; width: auto; flex: 0 0 auto; gap: 6px; padding: 0 10px; white-space: nowrap; }
+/* The lesson list is always open beside the page on wider screens; the button is only needed where the list is a drawer. */
+@media (min-width: 781px) { #root .topbar .icon-button.mobile-menu-button { display: none; } }
+
+
+/* A thin strip at the foot of the card: the keys this lesson adds, your best, one tip. */
+
+/* "Sign in" stays on one line in a crowded phone top bar */
+#root .topbar-signin { flex: none; white-space: nowrap; }
+
+/* ---------- Learn to type: lesson heading ---------- */
+/* Stage, a segment per lesson in the stage, and the place in it; shown at every screen height. */
+#root .studio-content .practice-heading .ln-eyebrow { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin: 0 0 8px; color: var(--ink-faint); }
+#root .studio-content:has(.ln-eyebrow) .practice-heading h1 { margin: 0; letter-spacing: -.03em; line-height: 1.1; }
+#root .studio-content:has(.ln-eyebrow) .practice-heading { align-items: flex-end; }
+#root .ln-settings summary svg:first-child { color: var(--ink-faint); }
+
+/* ---------- Race lobby: record + how races work (two colours) ---------- */
+/* the ring is gold on a grey track, nothing else */
+
+/* ---------- small phones: nothing may push the page wider than the screen ---------- */
+@media (max-width: 480px) {
+  #root .topbar { gap: 8px; padding-inline: 12px; }
+  #root .topbar-left { min-width: 0; flex: 1 1 auto; }
+  #root .topbar-right { flex: none; }
+  #root .topbar .tb-title { min-width: 0; }
+  #root .topbar .tb-title > span { display: none; }
+  #root .topbar .tb-title strong { font-size: 16px; }
+  /* "Lessons" keeps its icon and its accessible name; the word goes */
+  #root .topbar .icon-button.mobile-menu-button { gap: 0; padding: 0 9px; font-size: 0; }
+  #root .topbar-signin { padding: 6px 12px; }
+}
+/* Learn to type on phones: start panel stacks, text is phone-sized, nothing wraps awkwardly */
+@media (max-width: 700px) {
+  /* on a phone the panel sits under the text instead of covering it */
+  #root .ln-settings summary { white-space: nowrap; }
+  #root .ln-tools { flex-wrap: nowrap; }
+}

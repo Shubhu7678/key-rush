@@ -1,0 +1,122 @@
+/* ---------- header ---------- */
+.tb-title { display: inline-flex; min-width: 0; align-items: center; gap: 10px; }
+.tb-title > span { display: grid; width: 30px; height: 30px; flex: none; place-items: center; border-radius: 9px; background: color-mix(in srgb, var(--tint), transparent 86%); color: var(--tint); }
+.tb-title strong { overflow: hidden; color: var(--ink); font-size: 15px; font-weight: 650; text-overflow: ellipsis; white-space: nowrap; }
+.tb-today { display: inline-flex; height: 34px; align-items: center; border: 1px solid var(--line); border-radius: 99px; background: var(--surface); color: var(--ink-faint); font-size: 12.5px; text-decoration: none; white-space: nowrap; }
+.tb-today:hover { border-color: var(--line-strong); color: var(--ink-soft); }
+.tb-today > span { display: inline-flex; align-items: center; gap: 5px; padding: 0 12px; }
+.tb-today > span + span { border-left: 1px solid var(--line); }
+.tb-today b { color: var(--ink); font-variant-numeric: tabular-nums; }
+.tb-today .tb-hot svg { color: var(--tint-daily); }
+
+#root .topbar .online-count { border: 0; background: none; color: var(--ink-faint); font-weight: 500; }
+@media (max-width: 700px) { #root .topbar .on-menu { display: none; } }
+
+/* Your path: each stage is a bar split into its lessons, the current one open */
+#root .lesson-panel:not(.lesson-panel-modes) .lesson-panel-heading { display: flex; align-items: center; justify-content: space-between; }
+.np-count { color: var(--ink-faint); font-size: 13px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.np-count b { color: var(--ink); font-weight: 600; }
+.np-stages > .np-stage:first-child { margin-top: 8px; }
+.np-stage { padding: 4px 0; border-bottom: 1px solid var(--line); }
+.np-stage:last-child { border-bottom: 0; }
+#root .np-row { display: grid; width: 100%; grid-template-columns: 1fr auto; align-items: center; gap: 10px 8px; padding: 12px 8px; border: 0; border-radius: 9px; background: none; color: var(--ink-faint); text-align: left; }
+.np-row > span:first-child { overflow: hidden; color: var(--ink-soft); font-size: 14px; font-weight: 550; text-overflow: ellipsis; white-space: nowrap; transition: color .15s ease; }
+.np-stage-lit .np-row > span:first-child, .np-row:hover > span:first-child { color: var(--ink); }
+.np-row > small { font-size: 12.5px; font-variant-numeric: tabular-nums; }
+.np-bars { display: flex; grid-column: 1 / -1; gap: 4px; }
+.np-bars i { height: 5px; flex: 1; border-radius: 3px; background: var(--surface-strong); }
+.np-bars .np-bar-done { background: var(--fill); }
+.np-bars .np-bar-next { background: color-mix(in srgb, var(--fill) 45%, var(--surface-strong)); }
+.np-lessons { padding-bottom: 8px; animation: np-open .2s var(--ease); }
+#root .np-lesson { display: flex; width: 100%; min-height: 34px; align-items: center; gap: 6px; padding: 6px 8px; border: 0; border-radius: 9px; background: none; color: var(--ink-faint); font-size: 13px; text-align: left; }
+#root .np-lesson:hover { color: var(--ink); }
+#root .np-lesson-active { background: var(--surface-strong); color: var(--ink); font-weight: 600; }
+.np-lesson > span { flex: 1; min-width: 0; }
+.np-lesson small { color: var(--ink-faint); font-size: 11.5px; font-weight: 450; white-space: nowrap; }
+.np-lesson > svg { width: 14px; flex: none; color: var(--ink-faint); }
+.np-lesson > .lucide-play { color: var(--teal); }
+@keyframes np-open { from { opacity: 0; translate: 0 -4px; } }
+@media (prefers-reduced-motion: reduce) { .np-lessons { animation: none; } }
+
+/* Guest games: five short columns, so on a phone they are tightened to fit rather than scrolled. */
+.ad-guest-table td { white-space: nowrap; }
+@media (max-width: 600px) {
+  #root .ad-guest-table { min-width: 0; font-size: 12px; }
+  #root .ad-guest-table th, #root .ad-guest-table td { padding-inline: 4px; }
+  #root .ad-guest-table th:nth-child(4), #root .ad-guest-table td:nth-child(4) { display: none; }
+}
+
+.ad-from { display: block; margin-top: 3px; color: var(--ink-faint); font-size: 11.5px; }
+.ad-live-row { display: inline-block; }
+
+/* light theme: untyped text and locked leagues must stay readable */
+:root:not([data-theme='dark']) .character:not(.character-correct, .character-wrong) { color: color-mix(in srgb, var(--ink), transparent 42%); }
+
+
+#root .topbar .mobile-menu-button { grid-auto-flow: column; align-items: center; width: auto; gap: 6px; padding: 0 10px; font-size: 13px; font-weight: 600; }
+@media (max-width: 600px) {
+  .lobby-record-empty { flex-wrap: wrap; }
+  #root .lobby-record-empty .secondary-button { width: 100%; justify-content: center; }
+}
+
+/* ---------- sidebar: goal card on top, one-colour icons, gold bar on the current page ---------- */
+#root .sidebar .primary-nav-link > svg, #root .sidebar .primary-nav-link-active > svg { width: 20px; height: 20px; flex-basis: 20px; margin-inline: 4px; padding: 0; border-radius: 0; background: none; color: var(--ink-faint); transition: color .15s ease; }
+#root .sidebar .primary-nav-link:hover > svg { color: var(--ink); }
+#root .sidebar .primary-nav-link-active > svg { color: var(--fill); }
+#root .sidebar .primary-nav-link-active::before { position: absolute; top: 9px; bottom: 9px; left: -10px; width: 3px; border-radius: 0 3px 3px 0; background: var(--fill); content: ''; }
+
+/* ---------- header: quiet. Plain title, plain streak, icon actions, one filled Sign in ---------- */
+@media (min-width: 701px) { #root .topbar .tb-title > span { display: none; } }
+#root .topbar .tb-title strong { font-size: 17px; font-weight: 650; }
+#root .topbar .online-count > span { box-shadow: none; }
+#root .topbar .tb-today { height: 36px; border: 0; background: none; color: var(--ink); font-size: 13px; }
+#root .topbar .tb-today > span { padding: 0 8px; }
+#root .topbar .tb-today:hover { background: var(--surface-muted); border-radius: 10px; }
+#root .topbar .icon-button { display: grid; width: 36px; height: 36px; place-items: center; border: 0; border-radius: 10px; background: none; color: var(--ink-soft); }
+#root .topbar .icon-button:hover { background: var(--surface-muted); color: var(--ink); }
+#root .topbar .topbar-signin { display: inline-flex; align-items: center; padding: 0 16px; border: 0; background: var(--fill); color: var(--on-fill); font-weight: 700; }
+#root .topbar .topbar-signin:hover { background: var(--fill); color: var(--on-fill); opacity: .9; }
+#root .topbar .topbar-signin svg { display: none; }
+
+/* header profile menu: initial in a gold circle, opens a small menu */
+#root .topbar .tb-profile { position: relative; margin-left: 4px; }
+#root .topbar .tb-avatar { display: grid; width: 34px; height: 34px; place-items: center; border-radius: 50%; background: var(--fill); color: var(--on-fill); font-size: 14px; font-weight: 700; cursor: pointer; list-style: none; user-select: none; }
+#root .topbar .tb-avatar::-webkit-details-marker { display: none; }
+#root .topbar .tb-avatar:focus-visible { outline: 2px solid var(--fill); outline-offset: 3px; }
+#root .topbar .tb-profile-pop { position: absolute; z-index: 50; top: calc(100% + 10px); right: 0; display: flex; min-width: 220px; flex-direction: column; padding: 6px; border: 1px solid var(--line-strong); border-radius: 14px; background: var(--surface); box-shadow: 0 12px 32px rgba(0,0,0,.35); }
+#root .topbar .tb-profile-who { display: flex; flex-direction: column; gap: 2px; margin-bottom: 6px; padding: 8px 10px 12px; border-bottom: 1px solid var(--line); }
+#root .topbar .tb-profile-who strong { overflow: hidden; color: var(--ink); font-size: 14px; font-weight: 650; text-overflow: ellipsis; white-space: nowrap; }
+#root .topbar .tb-profile-who span { color: var(--ink-faint); font-size: 12px; }
+#root .topbar .tb-profile-pop a, #root .topbar .tb-profile-pop button { display: flex; width: 100%; min-height: 40px; align-items: center; gap: 11px; padding: 0 10px; border: 0; border-radius: 9px; background: none; color: var(--ink); font: inherit; font-size: 13.5px; text-align: left; text-decoration: none; cursor: pointer; }
+#root .topbar .tb-profile-pop svg { color: var(--ink-faint); }
+#root .topbar .tb-profile-pop a:hover, #root .topbar .tb-profile-pop button:hover { background: var(--surface-muted); }
+#root .topbar .tb-profile-pop .tb-signout:hover, #root .topbar .tb-profile-pop .tb-signout:hover svg { color: #dc2626; }
+
+/* ---------- sidebar icons: KeyRush's own duotone set (NavIcons.tsx) ---------- */
+/* Line in the text colour; one accent detail that turns gold only on the page you are on. */
+#root .sidebar .primary-nav-link > svg.nav-icon { width: 20px; height: 20px; flex: 0 0 20px; margin-inline: 4px; padding: 0; border: 0; border-radius: 0; background: none; color: var(--ink-soft); --nav-accent: var(--ink-faint); transition: color .15s ease; }
+#root .sidebar .primary-nav-link:hover > svg.nav-icon { color: var(--ink); --nav-accent: var(--ink-soft); }
+#root .sidebar .primary-nav-link-active > svg.nav-icon, #root .sidebar .primary-nav-link-active:hover > svg.nav-icon { color: var(--ink); --nav-accent: var(--fill); }
+/* plain gold is too faint against the light sidebar */
+:root:not([data-theme='dark']) #root .sidebar .primary-nav-link-active > svg.nav-icon { --nav-accent: #c99a00; }
+.nav-icon * { transition: stroke .15s ease, fill .15s ease; }
+/* level progress under the name in the profile card */
+.player-xp { display: block; width: 100%; max-width: 150px; height: 3px; margin-top: 5px; overflow: hidden; border-radius: 3px; background: var(--surface-strong); }
+.player-xp > i { display: block; height: 100%; border-radius: 3px; background: var(--ink-soft); }
+
+/* ---------- wider sidebar on desktop + profile card that never overlaps ---------- */
+@media (min-width: 1101px) {
+  #root .app-shell:not(.nav-collapsed) .sidebar { width: 256px; }
+  #root .app-shell:not(.nav-collapsed) .lesson-panel { left: 256px; }
+  #root .app-shell:not(.nav-collapsed) .studio-main { margin-left: 506px; }
+  #root .app-shell:not(.nav-collapsed) :is(.studio-main-stats, .studio-main-modes) { margin-left: 256px; }
+}
+/* Name on top, level under it, a level bar below. Every line is cut with an ellipsis, so the arrow keeps its own space. */
+#root .player-top { gap: 12px; padding: 11px 10px 11px 12px; }
+#root .player-avatar { width: 36px; height: 36px; flex-basis: 36px; font-size: 15px; }
+#root .player-who { min-width: 0; flex: 1 1 auto; gap: 2px; overflow: hidden; }
+#root .player-who strong { display: block; overflow: hidden; font-size: 14px; text-overflow: ellipsis; white-space: nowrap; }
+#root .player-who .player-sub { display: block; overflow: hidden; color: var(--ink-faint); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+#root .player-who .player-xp { max-width: none; margin-top: 6px; }
+#root .player-chevron { flex: 0 0 16px; margin-left: 2px; color: var(--ink-faint); }
+#root .player-card[open] .player-chevron { transform: none; color: var(--ink); }

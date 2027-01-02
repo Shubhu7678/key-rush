@@ -1,0 +1,99 @@
+/* ---------- daily challenge: the passage is the page ---------- */
+#root .dr-page { display: block; width: 100%; max-width: 1000px; margin-inline: auto; }
+.dr-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 24px; color: var(--ink-faint); font-size: 13.5px; }
+#root .dr-head h1 { margin: 0 auto 0 0; color: var(--ink); font-size: 24px; }
+.dr-head span { display: inline-flex; align-items: center; gap: 6px; }
+.dr-head span:first-of-type svg { color: var(--teal); }
+.dr-head .dc-clock { color: var(--ink); font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+.dr-run { margin-top: 44px; }
+.dr-intro { display: flex; min-height: 62px; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 8px 24px; }
+#root .dr-intro p { margin: 0; color: var(--ink-faint); font-size: 13.5px; }
+.dr-intro strong { margin-right: 10px; color: var(--teal); font: 700 34px/1 var(--font-mono); }
+.dr-intro b { color: var(--ink); }
+.dr-live { display: flex; min-height: 62px; flex-wrap: wrap; align-items: flex-end; gap: 12px 36px; margin: 0; animation: kr-fade .3s var(--ease) both; }
+.dr-live dd { margin: 0; color: var(--ink); font: 700 26px/1.1 var(--font-mono); font-variant-numeric: tabular-nums; }
+.dr-live dt { color: var(--ink-faint); font-size: 12px; }
+.dr-live .dr-count dd { color: var(--teal); font-size: 48px; line-height: 1; }
+.dr-live .dr-ahead dd { color: #4ade80; }
+.dr-live .dr-behind dd { color: #f87171; }
+.dr-text { position: relative; margin-top: 26px; color: var(--ink-faint); font: 400 calc(clamp(19px, 2.4vw, 27px) * var(--type, 1))/2 var(--font-mono); white-space: pre-wrap; overflow-wrap: break-word; cursor: text; }
+.dr-text:not(.dr-focused) .fx-caret { animation: none; opacity: .45; }
+.dr-running .dr-text .fx-caret { animation: none; }
+.dr-text .dr-ok { color: var(--ink); }
+.dr-text .dr-bad { border-radius: 4px; background: rgb(248 113 113 / 18%); color: #f87171; }
+#root .fx-hint .dr-touch-start { display: none; }
+@media (pointer: coarse) { #root .fx-hint .dr-touch-start { display: inline-flex; width: 100%; min-height: 50px; justify-content: center; } }
+.dr-link { display: block; margin: 20px auto 0; border: 0; background: none; color: var(--ink-faint); font: inherit; font-size: 13px; cursor: pointer; }
+.dr-ready .dr-room, .dr-ready .dr-board, .dr-head { transition: opacity .4s ease; }
+.dr-ready:has(.dr-running) :is(.dr-room, .dr-board, .dr-link) { opacity: 0; pointer-events: none; }
+.dr-page:has(.dr-running) .dr-head { opacity: .12; }
+#root .app-shell:has(.dr-running) :is(.sidebar, .topbar) { opacity: .12; }
+#root .app-shell:has(.dr-running) :is(.sidebar, .topbar):is(:hover, :focus-within) { opacity: 1; }
+#root:has(.dr-running) .tabbar { opacity: .12; }
+.dr-results { display: flex; flex-direction: column; gap: 36px; margin-top: 38px; animation: kr-slide .4s var(--ease) both; }
+/* score (or the facts, before playing) beside the week; one above the other when there is no room */
+.dr-room { container-type: inline-size; }
+.dr-top { display: grid; grid-template-columns: 320px minmax(0, 1fr); align-items: end; gap: 36px 64px; }
+/* nobody's week to show yet: the facts take the whole row */
+.dr-top:has(> .dr-strip:only-child) { grid-template-columns: minmax(0, 1fr); }
+.dr-strip:only-child { grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); }
+.dr-title { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; color: var(--ink-faint); font-size: 13.5px; }
+#root .dr-title h2 { margin: 0; color: var(--ink); font-size: 16px; font-weight: 650; }
+.dr-score { display: flex; flex-direction: column; gap: 22px; }
+#root .dr-score p { margin: 0; }
+#root .dr-score .dr-done-tag { display: flex; align-items: center; gap: 8px; color: var(--dr-good); font-size: 14px; font-weight: 600; }
+#root .dr-score .dr-wpm { display: flex; align-items: baseline; gap: 10px; color: var(--ink-faint); font-size: 16px; }
+.dr-wpm strong { color: var(--teal); font-size: 104px; font-weight: 700; line-height: .86; letter-spacing: -.045em; font-variant-numeric: tabular-nums; }
+.dr-facts { display: flex; flex-wrap: wrap; gap: 6px 22px; color: var(--ink-faint); font-size: 14px; }
+.dr-facts b { color: var(--ink); font-weight: 600; }
+.dr-facts .dr-gain { color: var(--dr-good); }
+.dr-page { --dr-good: #6fd08c; }
+:root[data-theme='light'] .dr-page { --dr-good: #15803d; }
+.dr-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+#root .dr-actions > * { display: inline-flex; min-height: 44px; align-items: center; gap: 9px; padding: 0 18px; border-radius: 11px; font-size: 14px; text-decoration: none; white-space: nowrap; }
+#root .dr-saved { color: var(--ink-faint); font-size: 13.5px; }
+
+@keyframes dr-rise { from { transform: scaleY(0); } }
+.dr-week ol { display: flex; height: 214px; gap: 12px; margin: 14px 0 0; padding: 0; list-style: none; }
+.dr-week li { display: flex; min-width: 0; flex: 1; flex-direction: column; align-items: center; justify-content: flex-end; gap: 9px; }
+.dr-week b { color: var(--ink); font: 700 15px/1.2 var(--font-mono); animation: kr-fade .4s var(--ease) calc(.3s + var(--order) * 70ms) backwards; }
+.dr-week i { width: 100%; height: calc(152px * var(--share)); border-radius: 7px; background: var(--surface-strong); transform-origin: bottom; animation: dr-rise .7s var(--ease) calc(var(--order) * 70ms) backwards; }
+.dr-week small { color: var(--ink-faint); font-size: 13px; }
+.dr-week .dr-day-today b { color: var(--teal); }
+.dr-week .dr-day-today i { background: var(--fill); }
+.dr-week .dr-day-today small { color: var(--ink); }
+/* a missed day is a flat line; today, before you play, is a space to fill */
+.dr-week .dr-day-empty i { height: 3px; border-radius: 2px; }
+.dr-week .dr-day-today.dr-day-empty i { height: 84px; box-sizing: border-box; border: 1.5px dashed color-mix(in srgb, var(--fill), transparent 35%); border-radius: 7px; background: none; }
+
+.dr-strip { display: grid; grid-template-columns: 1fr 1fr; gap: 34px 24px; margin: 0; }
+.dr-strip dt { color: var(--ink-faint); font-size: 14px; }
+.dr-strip dd { display: flex; min-height: 34px; align-items: baseline; gap: 6px; margin: 8px 0 0; color: var(--ink); font-size: 28px; font-weight: 600; line-height: 1.2; }
+.dr-strip dd svg { align-self: center; color: var(--dr-good); }
+.dr-strip small { color: var(--ink-faint); font-size: 14px; font-weight: 500; }
+.dr-ready .dr-room { margin-top: 48px; padding-top: 32px; border-top: 1px solid var(--line); }
+.dr-run .fx-hint { justify-content: flex-start; }
+#root .dr-run .fx-hint button:not(.dr-touch-start) { padding: 0; }
+
+.dr-results .fx-graph.dr-graph, .dr-board { padding: 32px 0 0; border-top: 1px solid var(--line); }
+.dr-ready .dr-board { margin-top: 36px; }
+.dr-graph svg { height: 170px; }
+.dr-graph line { stroke: var(--ink-faint); stroke-width: 2; stroke-dasharray: 5 6; vector-effect: non-scaling-stroke; }
+.dr-board .lbt-rows { padding: 6px 0 0; border: 0; }
+.dr-board .lbt-rows li { grid-template-columns: 28px 215px minmax(0, 1fr) 44px; }
+#root .dr-note { margin: 10px 0 0; color: var(--ink-faint); font-size: 14px; }
+.dr-note strong { color: var(--ink); }
+.dr-note button, .dr-note a { padding: 0; border: 0; background: none; color: var(--teal); font: inherit; font-weight: 600; cursor: pointer; }
+@container (max-width: 720px) {
+  .dr-top { grid-template-columns: minmax(0, 1fr); }
+  .dr-strip { grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 20px 16px; }
+}
+@container (max-width: 480px) { .dr-week ol { height: 184px; gap: 7px; } .dr-week i { height: calc(122px * var(--share)); } .dr-wpm strong { font-size: 88px; } }
+@media (prefers-reduced-motion: reduce) { .dr-week b, .dr-week i { animation: none; } }
+@media (max-width: 720px) { .dr-board .lbt-rows li { grid-template-columns: 22px minmax(0, 1fr) auto; } }
+@media (max-width: 700px) {
+  .dr-run { margin-top: 26px; }
+  .dr-actions > * { flex: 1 1 auto; justify-content: center; }
+}
+#root .dr-actions .primary-button, #root .fx-hint .dr-touch-start { border: 0; background: var(--fill); color: var(--on-fill); font-weight: 700; }
+#root .fx-hint .dr-touch-start { border-radius: 99px; }

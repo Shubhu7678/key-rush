@@ -1,29 +1,26 @@
 import { randomUUID } from 'node:crypto';
-import type { NextFunction, Response } from 'express';
 import mongoose from 'mongoose';
 import { AWAY_AFTER_MS, ONLINE_WINDOW_MS } from '../lib/activity.js';
 import { busyWith } from '../lib/busy.js';
+import { isId } from '../lib/code.js';
+import { createDuel, serializeRace } from '../lib/race.js';
 import { authenticate, type AuthRequest } from '../middleware/authenticate.js';
 import { Presence } from '../models/Presence.js';
 import { RaceInvite, type InviteData } from '../models/RaceInvite.js';
 import { RaceModel, type RaceData } from '../models/Race.js';
 import { Totals } from '../models/Totals.js';
 import { User } from '../models/User.js';
-import { createDuel, serializeRace } from './races.js';
 import { Router } from '../lib/router.js';
 
 const router = Router();
 router.use(authenticate);
 
 /** How long an invite waits for an answer: long enough for the other person to finish a two minute test. */
-export const INVITE_MS = 3 * 60_000;
+const INVITE_MS = 3 * 60_000;
 /** The sender's page asks every 2 seconds. This long without asking means they have left. */
 const SENDER_GONE_MS = 12_000;
 /** After a "not now", the same person cannot be asked again straight away. */
 const DECLINE_REST_MS = 60_000;
-
-const route = (handler: (request: AuthRequest, response: Response) => Promise<unknown>) =>
-  (request: AuthRequest, response: Response, next: NextFunction) => { handler(request, response).catch(next); };
 
 const live = (now: number) => ({ status: 'pending' as const, createdAt: { $gt: now - INVITE_MS }, seenAt: { $gt: now - SENDER_GONE_MS } });
 
@@ -68,13 +65,13 @@ async function rivalFrom(raceId: string, racerId: string, me: string) {
 }
 
 /** Asks someone who is online to race: a person from the online list, or the rival from the race just finished. */
-router.post('/', route(async (request, response) => {
+router.post('/', async (request: AuthRequest, response) => {
   const now = Date.now();
   const me = request.userId!;
   const { raceId, racerId } = request.body ?? {};
   const rematch = typeof raceId === 'string' && typeof racerId === 'string';
   const to = rematch ? await rivalFrom(raceId, racerId, me)
-    : typeof request.body?.to === 'string' && /^[a-f0-9]{24}$/.test(request.body.to) ? request.body.to : '';
+    : isId(request.body?.to) ? request.body.to : '';
   if (rematch && !to) return response.status(410).json({ message: 'That race is over. Start a new one.' });
   if (!to || to === me) return response.status(400).json({ message: 'Pick someone else to race.' });
 
@@ -103,41 +100,41 @@ router.post('/', route(async (request, response) => {
   };
   await RaceInvite.create({ ...invite, expiresAt: new Date(now + 2 * INVITE_MS) });
   return response.status(201).json({ invite: await forSender(invite, now) });
-}));
+});
 
 /** The invite waiting for this player, if there is one. The person who asked first comes first. */
-router.get('/incoming', route(async (request, response) => {
+router.get('/incoming', async (request: AuthRequest, response) => {
   const now = Date.now();
   const invite = await RaceInvite.findOne({ to: request.userId, ...live(now) }).sort({ createdAt: 1 }).lean<InviteData>();
   return response.json({ invite: invite ? { id: invite._id, name: invite.fromName, wpm: invite.fromWpm, rematch: Boolean(invite.rematch), leftMs: leftMs(invite, now) } : null });
-}));
+});
 
 /** The sender waiting for an answer. Asking also shows that they are still there. */
-router.get('/:id', route(async (request, response) => {
+router.get('/:id', async (request: AuthRequest, response) => {
   const now = Date.now();
   const invite = await RaceInvite.findOneAndUpdate({ _id: request.params.id, from: request.userId }, { $set: { seenAt: now } }, { returnDocument: 'after' }).lean<InviteData>();
   if (!invite) return response.status(404).json({ message: 'Invite not found.' });
   return response.json({ invite: await forSender(invite, now) });
-}));
+});
 
-router.post('/:id/accept', route(async (request, response) => {
+router.post('/:id/accept', async (request: AuthRequest, response) => {
   const joined = await accept(String(request.params.id), request.userId!, Date.now());
   if (!joined) return response.status(410).json({ message: 'That invite is over.' });
   return response.json({ joined });
-}));
+});
 
-router.post('/:id/decline', route(async (request, response) => {
+router.post('/:id/decline', async (request: AuthRequest, response) => {
   await RaceInvite.updateOne({ _id: request.params.id, to: request.userId, status: 'pending' }, { $set: { status: 'declined', answeredAt: Date.now() } });
   return response.status(204).end();
-}));
+});
 
 /** Takes an invite back. If the yes came first, the answer carries the race, so nobody is left alone in it. */
-router.post('/:id/cancel', route(async (request, response) => {
+router.post('/:id/cancel', async (request: AuthRequest, response) => {
   const mine = { _id: request.params.id, from: request.userId };
   await RaceInvite.updateOne({ ...mine, status: 'pending' }, { $set: { status: 'cancelled' } });
   const invite = await RaceInvite.findOne(mine).lean<InviteData>();
   if (!invite) return response.status(404).json({ message: 'Invite not found.' });
   return response.json({ invite: await forSender(invite, Date.now()) });
-}));
+});
 
 export default router;

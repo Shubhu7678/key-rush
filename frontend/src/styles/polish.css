@@ -1,0 +1,113 @@
+/* ================= Polish pass 2 ================= */
+/* typing board: clear focused vs idle state */
+.typing-stage .typing-copy { opacity: .8; }
+.typing-stage-focused .typing-copy { opacity: 1; }
+.practice-board { transition: border-color .25s ease, box-shadow .25s ease; }
+.practice-board:has(.typing-stage-focused) { border-color: color-mix(in srgb, var(--ink), transparent 65%); box-shadow: 0 0 0 4px color-mix(in srgb, var(--ink), transparent 94%), var(--shadow-md); }
+
+.topbar-signin { padding: 7px 14px; border: 1px solid var(--line-strong); border-radius: 99px; color: var(--ink); font-size: 13px; font-weight: 500; transition: background .15s ease; }
+.topbar-signin:hover { background: var(--surface-muted); color: var(--ink); }
+
+/* ---------- Game Zone: same neutral language ---------- */
+.game-zone { width: min(100%, 1040px); }
+
+.race-back { font-size: 13px; color: var(--ink-soft); }
+.race-back:hover { color: var(--ink); }
+.race-board { border-radius: var(--radius-lg); }
+.race-prompt { font-size: calc(22px * var(--type, 1)); line-height: 1.9; }
+
+/* ================= Premium typing board ================= */
+.practice-board { border-radius: 22px; }
+
+.typing-stage { min-height: 300px; padding: 48px 44px 52px; background: var(--surface); }
+.typing-window, .typing-copy { font-size: 27px; line-height: 1.85; }
+.typing-window { height: calc(5 * 1.85em); -webkit-mask-image: linear-gradient(to bottom, #000 0, #000 58%, transparent 100%); mask-image: linear-gradient(to bottom, #000 0, #000 58%, transparent 100%); transition: filter .3s ease, opacity .3s ease; }
+.typing-copy { letter-spacing: .005em; }
+.character-correct { color: var(--ink); }
+
+.board-progress { height: 3px; background: transparent; }
+.board-progress span { background: var(--teal); box-shadow: 0 0 10px color-mix(in srgb, var(--teal), transparent 55%); }
+.stage-prompt { bottom: 18px; }
+@media (max-width: 780px) {
+  .typing-stage { padding: 28px 20px 40px; min-height: 240px; }
+  .typing-window, .typing-copy { font-size: 20px; }
+}
+
+.practice-board-learning .typing-stage { min-height: 0; }
+
+
+
+@media (max-height: 1000px) and (min-width: 901px) {
+  .studio-content:has(.practice-board-learning) .practice-heading { margin-bottom: 10px; }
+  .studio-content:has(.practice-board-learning) .practice-heading .eyebrow { display: none; }
+  .studio-content:has(.practice-board-learning) .practice-heading h1 { font-size: 28px; }
+  .studio-content:has(.practice-board-learning) .lesson-badge { display: none; }
+}
+
+/* ================= Sidebar: labelled links + account card ================= */
+.sidebar .nav-copy { display: flex; flex-direction: column; gap: 2px; line-height: 1.25; }
+.account-card { display: flex; flex-direction: column; gap: 10px; padding: 10px; border: 1px solid var(--line); border-radius: 16px; background: var(--surface); }
+
+.account-signin { display: flex; min-height: 38px; align-items: center; justify-content: center; gap: 6px; border-radius: 10px; background: var(--btn-bg); color: var(--btn-ink); font-size: 13px; font-weight: 600; }
+.account-signin:hover { opacity: .88; }
+@media (max-width: 900px) {
+  .sidebar .nav-copy, .account-signin span { display: none; }
+  .account-card { align-items: center; padding: 6px; }
+}
+@media (max-width: 900px) { .account-signin { width: 34px; min-height: 34px; } }
+
+/* ================= Lesson path: readable and quiet ================= */
+.lesson-panel .lesson-panel-kicker { display: none; }
+.lesson-panel .lesson-link-title { text-align: left; }
+
+/* ================= Lesson path: connected journey ================= */
+/* rail joining one stage ring to the next */
+
+#root .lesson-panel .lesson-link { width: 100%; }
+
+/* ================= Learning workspace ================= */
+#root .studio-content:has(.practice-board-learning) { padding-top: 24px; }
+#root .practice-heading:has(.beginner-run-controls) { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 12px 24px; margin: 0 0 16px; }
+#root .practice-heading:has(.beginner-run-controls) .eyebrow { display: flex; margin: 0 0 6px; color: var(--ink-faint); font-size: 12px; letter-spacing: .04em; text-transform: none; }
+#root .practice-heading:has(.beginner-run-controls) h1 { margin: 0; font-size: 30px; }
+#root .practice-heading .lesson-badge { display: none; }
+#root .practice-heading .beginner-run-controls { margin: 0; padding: 4px; border-radius: 14px; }
+#root .practice-heading .beginner-run-mode { min-height: 34px; }
+
+#root .practice-board-learning { overflow: hidden; border-radius: 24px; background: var(--surface); box-shadow: 0 24px 60px rgba(0, 0, 0, .22), inset 0 1px 0 color-mix(in srgb, var(--ink), transparent 93%); }
+
+#root .practice-board-learning .typing-stage { background: transparent; }
+#root .practice-board-learning .typing-window, #root .practice-board-learning .typing-copy { font-size: 27px; line-height: 1.75; }
+#root .practice-board-learning .typing-window { height: calc(3 * 1.75em); }
+#root .practice-board-learning .board-progress span { display: block; height: 100%; }
+
+
+@media (max-height: 1000px) and (min-width: 901px) {
+  #root .studio-content:has(.practice-board-learning) { padding-top: 14px; }
+  #root .practice-heading:has(.beginner-run-controls) { margin-bottom: 10px; }
+  #root .practice-heading:has(.beginner-run-controls) .eyebrow { margin-bottom: 2px; }
+  #root .practice-heading:has(.beginner-run-controls) h1 { font-size: 24px; }
+  #root .practice-board-learning .typing-window, #root .practice-board-learning .typing-copy { font-size: 24px; line-height: 1.65; }
+  #root .practice-board-learning .typing-window { height: calc(3 * 1.65em); }
+  .finger { height: 22px; }
+}
+
+/* ================= Typing test (modes page) ================= */
+#root .practice-heading-modes:has(.beginner-run-controls) { padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; }
+#root .practice-board-modes .typing-window { -webkit-mask-image: none; }
+#root .practice-heading-modes:has(.beginner-run-controls) .eyebrow { padding: 0; border: 0; background: none; }
+
+/* ================= Run results, inside the typing box ================= */
+.run-results { display: flex; flex-direction: column; align-items: center; gap: 12px; text-align: center; }
+.run-results-foot a { color: var(--teal); }
+
+/* ================= Accent: yellow (the variable keeps its old name) ================= */
+:root { --teal: #8a6100; }
+:root[data-theme='dark'] { --teal: #f5c542; }
+/* light theme: solid fills stay bright yellow with dark text; the darker --teal is only for text */
+:root:not([data-theme='dark']) { --fill: #f5b800; --on-fill: #1c1c20; }
+:root[data-theme='dark'] { --fill: #f5c542; --on-fill: #121214; }
+#root .practice-board-learning .board-progress span { background: var(--fill); }
+/* path panel text was hard-coded for dark and vanished in light */
+:root:not([data-theme='dark']) .lesson-panel .lesson-panel-heading strong,
+:root:not([data-theme='dark']) .lesson-panel .lesson-link:not(.lesson-link-active) .lesson-link-title { color: var(--ink); }

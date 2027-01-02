@@ -1,0 +1,255 @@
+/* ================= polish pass: calmer layout, better UX ================= */
+/* page transitions */
+.studio-content { animation: kr-fade .35s var(--ease) both; }
+@keyframes kr-fade { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+
+/* topbar */
+.topbar { height: 64px; }
+
+/* heading: cleaner hero without stray key art */
+
+.practice-heading .eyebrow { color: var(--ink-faint); }
+.lesson-badge { border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--surface); padding: 10px 16px; text-align: center; }
+
+/* mode tabs row */
+.beginner-run-controls { border-radius: var(--radius-md); }
+
+/* typing board: clean, focused, no dot noise */
+.typing-stage { transition: background-color .25s ease; }
+.typing-stage:not(.typing-stage-focused) .typing-copy { opacity: .9; }
+.typing-stage-focused { background-color: color-mix(in srgb, var(--surface), var(--ink) 2%); }
+.character { color: color-mix(in srgb, var(--ink), transparent 58%); }
+
+.stage-prompt { right: 22px; padding: 6px 12px; border: 1px solid var(--line); border-radius: 99px; background: var(--surface-muted); font-size: 12px; }
+.stage-prompt .prompt-key { width: 20px; height: 20px; }
+
+.metric { min-height: 92px; padding: 18px 22px; }
+
+/* signed-out stats: a proper empty state */
+.stats-signin { max-width: 640px; margin: 8vh auto 0; padding: 36px; flex-direction: column; align-items: center; gap: 14px; text-align: center; border-radius: var(--radius-lg); }
+.stats-signin > svg { width: 44px; height: 44px; padding: 10px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface-muted); color: var(--ink); }
+.stats-signin h2 { font-size: 22px; letter-spacing: -.03em; }
+.stats-signin p { font-size: 14.5px; max-width: 420px; margin-inline: auto; }
+
+/* auth */
+
+.auth-art .eyebrow { font-size: 13px; }
+.google-signin { min-height: 48px; }
+.auth-art-copy > svg { width: 40px; height: 40px; padding: 9px; border-radius: 12px; }
+
+/* hover feedback on all interactive cards */
+.lesson-link, .primary-nav-link, .icon-button { transition: background .15s ease, color .15s ease, border-color .15s ease, transform .15s var(--ease); }
+ 
+
+/* Geist tuning */
+body { letter-spacing: 0; }
+
+/* softer dark-mode text: easier on the eyes, less glare */
+:root[data-theme='dark'] {
+  --ink: #dcdce0;
+  --ink-soft: #a3a3ad;
+  --ink-faint: #70707b;
+  --btn-bg: #e4e4e8;
+}
+:root[data-theme='dark'] .practice-heading h1, :root[data-theme='dark'] .auth-art h1 { font-weight: 600; }
+:root[data-theme='dark'] .auth-art { color: #d4d4d9; }
+
+/* lighter dark mode: charcoal instead of near-black */
+:root[data-theme='dark'] {
+  --page: #17171a;
+  --surface: #1f1f23;
+  --surface-muted: #28282d;
+  --surface-strong: #34343a;
+  --line: #2f2f35;
+  --line-strong: #42424a;
+  --sidebar: #131316;
+  --sidebar-active: #2a2a2f;
+  --stage: #1b1b1f;
+  --coral-wash: #2a2a2f;
+  --ink: #e2e2e6;
+  --ink-soft: #b0b0ba;
+  --ink-faint: #82828d;
+  --shadow-md: 0 10px 34px rgba(0, 0, 0, .3);
+}
+
+/* ================= mono UI + charcoal dark theme (reference style) ================= */
+:root { --font-ui: 'JetBrains Mono', ui-monospace, 'SF Mono', Menlo, monospace; --font-mono: 'JetBrains Mono', ui-monospace, 'SF Mono', Menlo, monospace; }
+h1, h2, h3, strong, .primary-nav-link, .brand-name { letter-spacing: -.01em; }
+:root[data-theme='dark'] strong, strong { font-weight: 600; }
+
+/* section labels: small, uppercase, tracked, faint */
+.lesson-panel-kicker, .eyebrow, .setting-label, .lesson-badge > span { font-weight: 500; text-transform: uppercase; color: var(--ink-faint);
+}
+
+/* charcoal dark theme */
+:root[data-theme='dark'] {
+  --page: #111113;
+  --surface: #161619;
+  --surface-muted: #1b1b1f;
+  --surface-strong: #26262b;
+  --line: #232328;
+  --line-strong: #323238;
+  --sidebar: #131316;
+  --sidebar-active: #e8e8ec;
+  --stage: #141417;
+  --coral-wash: #1d1d21;
+  --ink: #d2d2d8;
+  --ink-soft: #9d9da7;
+  --ink-faint: #686872;
+  --btn-bg: #ececf0;
+  --btn-ink: #121214;
+  --shadow-md: 0 10px 30px rgba(0, 0, 0, .35);
+}
+
+/* active nav = solid light pill with dark text (like the reference) */
+
+:root[data-theme='dark'] .sidebar, :root[data-theme='dark'] .lesson-panel { border-right-color: var(--line); }
+:root[data-theme='dark'] .topbar { background: color-mix(in srgb, var(--page), transparent 15%); }
+:root[data-theme='dark'] .practice-board { box-shadow: none; }
+:root[data-theme='dark'] .auth-art { background-color: #111113; }
+
+/* mono needs a touch more room */
+
+.auth-subtitle { font-size: 13.5px; line-height: 1.7; }
+
+/* mono fit fixes */
+.lesson-badge strong, .lesson-badge { white-space: nowrap; }
+.lesson-badge strong { font-size: 20px; }
+
+/* ================= sans UI (Geist) + subtle dark active states ================= */
+:root { --font-sans: 'Geist', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif; --font-ui: var(--font-sans); --font-mono: 'JetBrains Mono', ui-monospace, 'SF Mono', Menlo, monospace; }
+:root, body, button, input, textarea, select { font-family: var(--font-sans); }
+:root, .lesson-group-label, .eyebrow,
+.lesson-panel-kicker, .lesson-panel-total,
+.lesson-best,
+.lesson-panel-foot,
+.lesson-number,
+.lesson-badge > span,
+.lesson-badge strong,
+.setting-label,
+.typing-copy,
+.prompt-key,
+.activity-week-labels > span,
+.activity-day-labels,
+.activity-legend,
+.race-wpm,
+.race-wpm small,
+.race-prompt,
+.race-type-hint,
+.auth-divider { font-family: var(--font-sans); }
+/* mono only where it matters */
+.typing-window, .typing-copy, .race-prompt,
+.lesson-badge strong, .race-wpm, .lesson-best, .prompt-key { font-family: var(--font-mono); }
+body { font-size: 15px; line-height: 1.55; }
+h1, h2, h3 { font-weight: 600; }
+.practice-heading h1, .practice-heading-modes h1, .auth-art h1, .auth-form-wrap h2 { font-weight: 650; }
+.primary-nav-link, .lesson-link-title, .primary-button, .secondary-button { font-weight: 500; }
+
+/* labels back to friendly sans, sentence case */
+.lesson-panel-kicker { font-weight: 600; }
+.eyebrow, .setting-label, .lesson-badge > span { letter-spacing: .04em; font-size: 12px; }
+
+/* sidebar: pure black, quiet rows, subtle grey active (no white fill) */
+:root[data-theme='dark'] { --sidebar: #000000; --sidebar-active: #1c1c1f; }
+:root[data-theme='dark'] .sidebar, :root[data-theme='dark'] .lesson-panel { background: #000; }
+.sidebar-top { padding: 20px 16px 12px; }
+.brand-name { font-size: 18px; font-weight: 650; letter-spacing: -.02em; }
+.primary-nav { padding: 8px 16px 12px; gap: 4px; }
+
+.primary-nav-link { min-height: 46px; border-radius: 14px; color: var(--ink); }
+.primary-nav-link > svg { color: var(--ink-soft); }
+.primary-nav-link:hover { background: #121214; }
+:root[data-theme='dark'] .primary-nav-link-active, :root[data-theme='dark'] .primary-nav-link-active:hover { background: #1c1c1f; color: #f2f2f4; font-weight: 600; }
+:root[data-theme='dark'] .primary-nav-link-active > svg { color: #f2f2f4; }
+:root[data-theme='dark'] .lesson-link-active, :root[data-theme='dark'] .lesson-link-active:hover { background: #1c1c1f; }
+:root[data-theme='dark'] .lesson-link-active .lesson-link-title { color: #f2f2f4; }
+:root[data-theme='dark'] .lesson-link-active .lesson-number, :root[data-theme='dark'] .lesson-link-active .lesson-chevron { color: var(--ink-soft); }
+:root[data-theme='dark'] .lesson-link-active .lesson-best { color: var(--teal); }
+
+:root[data-theme='dark'] .beginner-run-mode-active { background: #26262a; color: #f2f2f4; }
+.sidebar-bottom { padding: 10px 16px 16px; }
+
+.lesson-link-title { font-size: 13.5px; }
+
+.primary-button, .secondary-button { font-size: 13.5px; }
+.primary-nav { padding-inline: 12px; }
+.primary-nav-link { gap: 12px; padding: 0 12px; font-size: 14.5px; white-space: nowrap; }
+.primary-nav-link > svg { width: 19px; height: 19px; flex-basis: 19px; }
+.lesson-panel-kicker { text-transform: uppercase; }
+
+:root[data-theme='dark'] .lesson-panel { background: #0b0b0d; border-right: 1px solid var(--line); }
+.practice-heading h1 { font-size: clamp(30px, 3.2vw, 40px); }
+
+/* mode tabs as a tidy segmented bar */
+.beginner-run-controls { min-height: 0; margin-bottom: 14px; padding: 6px; gap: 4px; background: var(--surface); }
+.beginner-run-modes { gap: 4px; }
+.beginner-run-mode { min-height: 38px; padding: 0 16px; border-radius: 10px; font-size: 13.5px; color: var(--ink-soft); }
+.beginner-run-mode:hover { background: var(--surface-muted); color: var(--ink); }
+:root .beginner-run-mode-active { background: var(--surface-strong); color: var(--ink); border-color: transparent; }
+
+/* the typing board */
+.typing-stage .stage-prompt { bottom: 16px; right: 24px; }
+
+/* lesson panel polish */
+.lesson-panel-total { background: var(--surface-muted); }
+.lesson-link-active { font-weight: 600; }
+.lesson-panel-foot { background: transparent; }
+
+/* stray divider under the card */
+
+/* ================= Inter + balanced contrast ================= */
+:root { --font-sans: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif; font-feature-settings: 'cv11', 'ss03'; }
+body { font-weight: 450; -webkit-font-smoothing: antialiased; }
+h1, h2, h3 { letter-spacing: -.025em; }
+.practice-heading h1, .practice-heading-modes h1, .auth-art h1, .auth-form-wrap h2 { letter-spacing: -.035em; }
+
+:root[data-theme='dark'] {
+  --ink: #e4e4e8;
+  --ink-soft: #b8b8c2;
+  --ink-faint: #8d8d98;
+  --line: #2a2a30;
+  --line-strong: #3a3a42;
+}
+:root[data-theme='dark'] h1, :root[data-theme='dark'] h2, :root[data-theme='dark'] h3 { color: #ededf0; }
+:root[data-theme='dark'] .character { color: #6e6e7a; }
+:root[data-theme='dark'] .character-correct { color: #e4e4e8; }
+
+:root[data-theme='dark'] .primary-nav-link { color: #dcdce1; }
+:root[data-theme='dark'] .primary-nav-link > svg { color: var(--ink-soft); }
+:root[data-theme='dark'] .lesson-link { color: var(--ink-soft); }
+:root[data-theme='dark'] .lesson-link-title { color: #d0d0d6; }
+:root[data-theme='dark'] .lesson-panel-kicker { color: var(--ink-faint); }
+.eyebrow, .setting-label { color: var(--ink-faint); }
+.primary-nav-link, .lesson-link-title { font-weight: 500; }
+strong { font-weight: 600; }
+
+/* ================= Lesson path panel v3: compact, calm, no wrapping ================= */
+.lesson-panel { font-weight: 400; }
+.lesson-panel-heading { padding: 18px 18px 16px; min-height: 0; }
+.lesson-panel-heading strong { font-size: 17px; font-weight: 600; color: #e4e4e8; }
+.lesson-panel-kicker { font-size: 11px; color: var(--ink-faint); letter-spacing: .08em; }
+.lesson-panel-total { padding: 4px 10px; font-size: 12px; font-weight: 500; color: var(--ink-soft); }
+.lesson-panel .lesson-link-title { overflow: hidden; color: #bdbdc6; text-overflow: ellipsis; }
+.lesson-panel .lesson-link:hover .lesson-link-title { color: #e4e4e8; }
+.lesson-panel .lesson-best { gap: 2px; }
+.lesson-panel .lesson-best small { font-size: 9.5px; color: var(--ink-faint); letter-spacing: .04em; }
+:root[data-theme='dark'] .lesson-panel .lesson-link-active, :root[data-theme='dark'] .lesson-panel .lesson-link-active:hover { background: #1b1b1f; box-shadow: inset 2px 0 0 var(--teal); }
+:root[data-theme='dark'] .lesson-panel .lesson-link-active .lesson-link-title { color: #f0f0f3; font-weight: 500; }
+.lesson-panel .lesson-chevron { color: var(--ink-faint); }
+.lesson-panel-foot { min-height: 46px; padding: 0 18px; font-size: 12.5px; color: var(--ink-faint); }
+
+/* ================= Stats page: same language as the rest of the app ================= */
+/* numbers: Inter with tabular figures instead of wide mono */
+ .lesson-badge strong {
+  font-family: var(--font-sans); font-variant-numeric: tabular-nums; font-feature-settings: 'tnum', 'cv11';
+}
+
+/* ---------- logo ---------- */
+.brand-mark { width: auto; height: auto; background: none; border-radius: 0; box-shadow: none; color: inherit; padding: 0; flex: 0 0 auto; }
+.brand-mark .kr-logo { display: block; border-radius: 12px; filter: drop-shadow(0 0 12px rgba(255, 255, 255, .06)); }
+.brand-period { color: var(--ink-faint); }
+
+/* ================= Typing Modes: sleek, compact ================= */
+.practice-heading-modes { border: 0; background: none; box-shadow: none; align-items: center; }
+.practice-heading-modes .eyebrow { display: none; }
+.practice-heading-modes h1 { margin: 0; font-size: 22px; font-weight: 600; letter-spacing: -.03em; line-height: 1.2; }

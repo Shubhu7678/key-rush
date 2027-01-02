@@ -1,0 +1,79 @@
+/* ---------- calm sidebar: plain rows, week strip above the account ---------- */
+#root .sidebar .sidebar-top { padding: 14px 12px 12px 14px; }
+#root .sidebar .nav-toggle { width: 34px; height: 34px; min-height: 0; flex-basis: 34px; padding: 0; border-radius: 9px; }
+.nav-toggle:focus-visible, .side-week:focus-visible { outline: 2px solid var(--fill); outline-offset: 2px; }
+#root .sidebar .primary-nav { gap: 2px; }
+#root .sidebar .primary-nav-link { min-height: 40px; border-radius: 10px; }
+#root .sidebar .primary-nav-link-active, #root .sidebar .primary-nav-link-active:hover { background: var(--sidebar-active); }
+#root .sidebar .primary-nav-link-active::before { display: none; }
+#root .sidebar .nav-meta, #root .sidebar .primary-nav-link-active .nav-meta { padding: 0 4px; background: none; color: var(--ink-faint); font-size: 12px; }
+#root .sidebar .primary-nav-link > svg.nav-done { width: 16px; height: 16px; flex: 0 0 16px; color: var(--teal); }
+#root .sidebar .nav-group-title { margin: 0; padding: 18px 14px 7px; font-size: 12.5px; font-weight: 500; letter-spacing: 0; }
+#root .sidebar .nav-group-title:first-child { padding-top: 4px; }
+/* Today's challenge is waiting: one small gold dot. */
+.nav-wait { width: 7px; height: 7px; flex: none; margin-right: 8px; border-radius: 50%; background: var(--fill); }
+#root .nav-collapsed .sidebar .nav-wait { position: absolute; top: 7px; right: 9px; margin: 0; }
+#root .sidebar .player-card { border: 0; background: none; }
+#root .sidebar .player-top { padding: 10px; }
+@media (min-width: 901px) {
+  /* Streak and name start where the group titles start. */
+  #root .app-shell:not(.nav-collapsed) .sidebar .sidebar-bottom { border-top: 0; }
+  #root .app-shell:not(.nav-collapsed) .sidebar :is(.side-week, .player-top) { padding-inline: 14px; }
+}
+.side-week { display: flex; flex-direction: column; gap: 10px; margin-bottom: 4px; padding: 10px; border-radius: 12px; color: var(--ink); text-decoration: none; }
+.side-week:hover { background: var(--surface-muted); }
+.side-week-head { display: flex; align-items: center; gap: 7px; font-size: 13px; }
+.side-week-head svg { flex: none; color: var(--teal); }
+.side-week-head b { flex: 1; font-weight: 600; white-space: nowrap; }
+.side-week-head small { color: var(--ink-faint); font-size: 12px; white-space: nowrap; }
+.side-week-days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
+.side-week-days > span { display: flex; flex-direction: column; align-items: center; gap: 5px; color: var(--ink-faint); font-size: 11px; line-height: 1; }
+.side-week-days > span > i { display: block; width: 100%; height: 5px; overflow: hidden; border-radius: 3px; background: var(--surface-strong); }
+.side-week-days i i { display: block; height: 100%; border-radius: 3px; background: color-mix(in srgb, var(--fill), var(--sidebar) 45%); }
+.side-week-days .side-week-today { color: var(--ink); font-weight: 600; }
+.side-week-days .side-week-today i i { background: var(--fill); }
+#root .nav-collapsed .sidebar .nav-done { display: none; }
+#root .nav-collapsed .side-week { align-items: center; padding: 8px 0; }
+#root .nav-collapsed .side-week-head { gap: 4px; }
+#root .nav-collapsed :is(.side-week-days, .side-week-head small, .side-week-head b span) { display: none; }
+#root .nav-collapsed .side-week-head b { flex: none; }
+@media (max-width: 900px) {
+  #root .sidebar .nav-toggle, #root .sidebar .nav-done, .side-week-days, .side-week-head small, .side-week-head b span { display: none; }
+  /* On the icon strip the second title becomes a thin line. */
+  #root .sidebar .nav-group-title:not(:first-child) { display: block; height: 1px; margin: 8px 12px; padding: 0; overflow: hidden; background: var(--line); color: transparent; }
+  #root .sidebar .primary-nav-link > .nav-wait { display: block; position: absolute; top: 7px; right: 14px; margin: 0; }
+  .side-week { align-items: center; padding: 8px 0; }
+  .side-week-head { gap: 4px; }
+  .side-week-head b { flex: none; }
+}
+@media (max-height: 760px) {
+  #root .sidebar .primary-nav-link { min-height: 35px; }
+  #root .sidebar .nav-group-title { padding-block: 10px 4px; }
+}
+
+/* ---------- header: page and one fact on the left, one next step on the right ---------- */
+/* The same side space as My progress, so both edges line up. */
+@media (min-width: 781px) { #root .topbar { padding-inline: clamp(24px, 4.5vw, 72px); } }
+#root .topbar-left { gap: 10px; }
+#root .topbar-right { gap: 8px; }
+#root .topbar .online-count { padding-inline: 8px; }
+#root .topbar .online-count > span { animation: none; }
+#root .topbar .tb-next { --nav-accent: var(--teal); display: inline-flex; height: 40px; align-items: center; gap: 9px; padding: 0 12px; border-radius: 10px; color: var(--ink); font-size: 14px; font-weight: 600; text-decoration: none; white-space: nowrap; transition: background .15s ease; }
+#root .topbar .tb-next:hover { background: var(--surface-muted); }
+#root .topbar .tb-next > i { width: 7px; height: 7px; border-radius: 50%; background: var(--fill); }
+#root .topbar :is(.tb-next, .icon-button, .topbar-signin, .tb-today):focus-visible { outline: 2px solid var(--fill); outline-offset: 2px; }
+#root .topbar .icon-button.theme-switch { width: 38px; height: 38px; }
+/* The player's own circle opens My progress. Phones have the account menu here instead. */
+#root .topbar .tb-me { position: relative; display: grid; width: 34px; height: 34px; flex: none; margin-left: 17px; place-items: center; border-radius: 50%; background: var(--fill); color: var(--on-fill); font-size: 14px; font-weight: 700; text-decoration: none; transition: opacity .15s ease; }
+#root .topbar .tb-me::before { position: absolute; top: 6px; left: -13px; width: 1px; height: 22px; background: var(--line-strong); content: ''; }
+#root .topbar .tb-me:hover { opacity: .88; }
+#root .topbar .tb-me:focus-visible { outline: 2px solid var(--fill); outline-offset: 2px; }
+#root .topbar .topbar-signin { height: 38px; margin-left: 0; border-radius: 10px; }
+#root .topbar .tb-today .tb-hot svg { color: var(--teal); }
+/* The sidebar already shows the streak and the account; phones have no sidebar. */
+@media (min-width: 781px) { #root .topbar :is(.tb-today, .tb-profile) { display: none; } }
+@media (max-width: 780px) { #root .topbar :is(.tb-next, .tb-me) { display: none; } }
+
+/* ---------- below the test: last test on the left, recent runs on the right ---------- */
+.rp-peak-label { position: absolute; z-index: 1; margin-left: 9px; color: var(--ink); font-size: 12px; font-weight: 600; line-height: 1; pointer-events: none; translate: 0 -135%; white-space: nowrap; }
+.rp-peak-left { margin-left: -9px; translate: -100% -135%; }

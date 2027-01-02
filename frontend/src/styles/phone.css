@@ -1,0 +1,36 @@
+/* ---------- phone app shell: compact title bar, bottom tabs, sheet ---------- */
+.tabbar, .sheet, .sheet-backdrop { display: none; }
+@media (max-width: 780px) {
+  .tabbar { position: fixed; z-index: 60; inset: auto 0 0; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); padding: 6px 6px calc(6px + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); background: var(--surface); }
+  .tabbar > a, .tabbar > button { display: flex; min-height: 48px; flex-direction: column; align-items: center; justify-content: center; gap: 2px; padding: 0; border: 0; background: none; color: var(--ink-faint); font: inherit; font-size: 11px; font-weight: 500; -webkit-tap-highlight-color: transparent; }
+  .tabbar span { position: relative; display: grid; width: 52px; height: 28px; place-items: center; border-radius: 99px; }
+  .tabbar span i { position: absolute; top: 2px; right: 13px; width: 7px; height: 7px; border-radius: 50%; background: var(--fill); }
+  .tabbar > [aria-current='page'], .tabbar > .tab-on { color: var(--ink); font-weight: 600; }
+  .tabbar > [aria-current='page'] span, .tabbar > .tab-on span { background: color-mix(in srgb, var(--fill), transparent 82%); color: var(--teal); }
+
+  .sheet-backdrop { position: fixed; z-index: 55; inset: 0; display: block; border: 0; background: rgba(0, 0, 0, .55); }
+  .sheet { position: fixed; z-index: 56; inset: auto 0 calc(61px + env(safe-area-inset-bottom)); display: block; max-height: 75dvh; overflow-y: auto; padding: 18px 14px 14px; border-top: 1px solid var(--line); border-radius: 20px 20px 0 0; background: var(--surface); }
+  .sheet-who { display: flex; flex-direction: column; gap: 2px; margin: 0 8px 10px; }
+  .sheet-who span { color: var(--ink-faint); font-size: 12.5px; }
+  .sheet nav { display: flex; flex-direction: column; gap: 2px; }
+  .sheet nav > a, .sheet nav > button { display: flex; min-height: 50px; flex: none; align-items: center; gap: 12px; padding: 0 10px; border: 0; border-radius: 12px; background: none; color: var(--ink); font: inherit; font-size: 15px; text-align: left; text-decoration: none; }
+  .sheet nav > a > svg:last-child:not(:first-child) { margin-left: auto; color: var(--ink-faint); }
+  .sheet nav > [aria-current='page'] { background: var(--surface-muted); }
+  .sheet nav > .sheet-primary { justify-content: center; margin-top: 8px; background: var(--fill); color: var(--on-fill); font-weight: 600; }
+  .sheet nav > .sheet-secondary { justify-content: center; border: 1px solid var(--line); }
+
+  /* the tabs replace the old drawer links */
+  #root .mobile-primary-links, #root .mobile-nav-panel, #root .lesson-panel-modes { display: none; }
+  #root .app-shell { padding-bottom: calc(62px + env(safe-area-inset-bottom)); }
+  #root .lesson-panel { bottom: calc(61px + env(safe-area-inset-bottom)); }
+
+  /* title bar */
+  #root .topbar { height: calc(54px + env(safe-area-inset-top)); padding: env(safe-area-inset-top) 14px 0; }
+
+  #root .topbar .on-menu, #root .topbar .topbar-signin { display: none; }
+
+  #root .studio-content { min-width: 0; padding: 14px 12px 20px; }
+
+  /* get out of the way of the on-screen keyboard */
+  .app-shell:has(textarea:focus, input[type='text']:focus) .tabbar { display: none; }
+}

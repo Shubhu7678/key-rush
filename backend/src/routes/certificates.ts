@@ -1,5 +1,4 @@
-import type { NextFunction, Response } from 'express';
-import { newCode } from '../lib/code.js';
+import { isId, newCode } from '../lib/code.js';
 import { authenticate, type AuthRequest } from '../middleware/authenticate.js';
 import { Certificate } from '../models/Certificate.js';
 import { PracticeSession } from '../models/PracticeSession.js';
@@ -11,19 +10,17 @@ const router = Router();
 const SHORTEST = 60;
 const LEAST_ACCURACY = 90;
 
-const route = (handler: (request: AuthRequest, response: Response) => Promise<unknown>) =>
-  (request: AuthRequest, response: Response, next: NextFunction) => { handler(request, response).catch(next); };
 type Row = { _id: string; name: string; lessonId: string; seconds: number; wpm: number; accuracy: number; playedAt: Date };
 const view = ({ _id, name, lessonId, seconds, wpm, accuracy, playedAt }: Row) => ({ code: _id, name, lessonId, seconds, wpm, accuracy, playedAt });
 
-router.get('/', authenticate, route(async (request, response) => {
+router.get('/', authenticate, async (request: AuthRequest, response) => {
   const rows = await Certificate.find({ userId: request.userId }).sort({ playedAt: -1 }).limit(20).lean<Row[]>();
   return response.json({ certificates: rows.map(view) });
-}));
+});
 
 /** Made from a saved run, never from numbers in the request. Asking twice gives the same one. */
-router.post('/', authenticate, route(async (request, response) => {
-  const sessionId = typeof request.body?.sessionId === 'string' && /^[a-f0-9]{24}$/.test(request.body.sessionId) ? request.body.sessionId : null;
+router.post('/', authenticate, async (request: AuthRequest, response) => {
+  const sessionId = isId(request.body?.sessionId) ? request.body.sessionId : null;
   const [run, owner] = await Promise.all([
     sessionId ? PracticeSession.findOne({ _id: sessionId, userId: request.userId }).lean() : null,
     User.findById(request.userId).select('name').lean(),
@@ -34,13 +31,13 @@ router.post('/', authenticate, route(async (request, response) => {
   const made = { _id: newCode(10), userId: run.userId, sessionId: run._id, name: owner.name, lessonId: run.lessonId, seconds: run.timeLimitSeconds, wpm: run.wpm, accuracy: run.accuracy, playedAt: run.createdAt };
   const row = await Certificate.findOneAndUpdate({ sessionId: run._id }, { $setOnInsert: made }, { returnDocument: 'after', upsert: true }).lean<Row>();
   return response.status(201).json({ certificate: view(row!) });
-}));
+});
 
 /** Anyone with the link can check it. */
-router.get('/:code', route(async (request, response) => {
+router.get('/:code', async (request: AuthRequest, response) => {
   const row = await Certificate.findById(String(request.params.code).toLowerCase().slice(0, 20)).lean<Row>();
   if (!row) return response.status(404).json({ message: 'There is no certificate with this code.' });
   return response.json({ certificate: view(row) });
-}));
+});
 
 export default router;

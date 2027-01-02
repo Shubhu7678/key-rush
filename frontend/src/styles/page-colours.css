@@ -1,0 +1,15 @@
+/* ---------- sidebar: every page has its own colour ---------- */
+#root .sidebar .primary-nav-link { gap: 11px; padding: 0 8px; --tint: #94a3b8; }
+#root .sidebar .primary-nav-link > svg, #root .sidebar .primary-nav-link-active > svg { box-sizing: border-box; flex: 0 0 29px; border: 0; }
+#root .sidebar .primary-nav-link-active, #root .sidebar .primary-nav-link-active:hover { color: var(--ink); font-weight: 650; }
+.player-card .player-who span { white-space: nowrap; }
+
+:root { --tint-daily: #fb923c; --tint-race: #a78bfa; --tint-test: #f5c542; --tint-league: #d08a55; --tint-board: #38bdf8; --tint-learn: #4ade80; --tint-stats: #f472b6; --tint-other: #94a3b8; }
+:root:not([data-theme='dark']) { --tint-daily: #c2540c; --tint-race: #6d4bd8; --tint-test: #92700a; --tint-league: #9a5a2a; --tint-board: #0673a8; --tint-learn: #15803d; --tint-stats: #be2a72; --tint-other: #475569; }
+#root .sidebar .primary-nav-link[href="/daily"] { --tint: var(--tint-daily); }
+#root .sidebar .primary-nav-link[href="/game-zone"] { --tint: var(--tint-race); }
+#root .sidebar .primary-nav-link[href="/"] { --tint: var(--tint-test); }
+#root .sidebar .primary-nav-link[href="/league"] { --tint: var(--tint-league); }
+#root .sidebar .primary-nav-link[href="/leaderboard"] { --tint: var(--tint-board); }
+#root .sidebar .primary-nav-link[href="/learn"] { --tint: var(--tint-learn); }
+#root .sidebar .primary-nav-link[href="/stats"] { --tint: var(--tint-stats); }

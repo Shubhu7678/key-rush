@@ -8,6 +8,9 @@ import { countCalls } from './lib/usage.js';
 import { byEmail, byPerson, memoryLimit, rateLimit } from './middleware/rateLimit.js';
 
 import authRoutes from './routes/auth.js';
+import signupRoutes from './routes/signup.js';
+import passwordResetRoutes from './routes/passwordReset.js';
+import accountRoutes from './routes/account.js';
 import raceRoutes from './routes/races.js';
 import sessionRoutes from './routes/sessions.js';
 import challengeRoutes from './routes/challenges.js';
@@ -118,7 +121,7 @@ app.delete('/api/auth/me', rateLimit('delete', 10, 15, byPerson));
 app.post('/api/errors', rateLimit('errors', 20, 10, byPerson));
 
 app.use('/api/errors', errorRoutes);
-app.use('/api/auth', authRoutes);
+app.use('/api/auth', authRoutes, signupRoutes, passwordResetRoutes, accountRoutes);
 app.use('/api/races', raceRoutes);
 app.use('/api/sessions', sessionRoutes);
 app.use('/api/challenges', challengeRoutes);

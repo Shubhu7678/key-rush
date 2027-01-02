@@ -6,7 +6,7 @@ import { ErrorReport } from '../models/ErrorReport.js';
 const MOST = 100;
 
 /** Error texts can quote what someone typed or a link they opened, so anything that could name a person is taken out. */
-export function withoutPersonal(text: string) {
+function withoutPersonal(text: string) {
   return text
     .replace(/[\w.+-]+@[\w-]+(\.[\w-]+)+/g, '[email]')
     .replace(/mongodb(\+srv)?:\/\/\S+/gi, '[database]')
@@ -50,3 +50,6 @@ export function reportError(what: string, error: unknown) {
   const reason = error instanceof Error ? error : new Error(String(error));
   return keepError({ source: 'server', message: `${what}: ${reason.message}`, stack: reason.stack });
 }
+
+/** MongoDB refused a second row with the same unique value. */
+export const isDuplicate = (error: unknown) => (error as { code?: number }).code === 11000;

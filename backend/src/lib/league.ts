@@ -1,10 +1,11 @@
 import mongoose from 'mongoose';
 import { LeagueMember } from '../models/LeagueMember.js';
 import { Totals } from '../models/Totals.js';
+import { isDuplicate } from './errors.js';
 import { totalsFor } from './totalsStore.js';
 
 export const TIERS = ['Bronze', 'Silver', 'Gold', 'Sapphire', 'Diamond'];
-export const GROUP_SIZE = 20;
+const GROUP_SIZE = 20;
 const DAY = 86400000;
 const WEEK = 7 * DAY;
 
@@ -85,7 +86,7 @@ export async function joinLeague(userId: string | mongoose.Types.ObjectId) {
     return (await LeagueMember.create({ userId: id, week, tier, group })).toObject();
   } catch (error) {
     // Two runs finishing together: the other request created it first.
-    if ((error as { code?: number }).code !== 11000) throw error;
+    if (!isDuplicate(error)) throw error;
     return LeagueMember.findOne({ userId: id, week }).lean();
   }
 }

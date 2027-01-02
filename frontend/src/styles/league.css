@@ -1,0 +1,72 @@
+/* ---------- Weekly league: XP lanes ---------- */
+#root .wl.game-zone { display: flex; width: 100%; max-width: 1000px; flex-direction: column; gap: 32px; margin-inline: auto; padding-top: 0; }
+.wl p { margin: 0; }
+.wl-news { display: flex; align-items: center; gap: 10px; margin-bottom: -8px !important; color: var(--ink-faint); font-size: 14px; }
+.wl-news b { color: var(--ink); font-weight: 600; }
+.wl-news svg { flex: none; }
+.wl-news-up svg { color: #3fb950; }
+.wl-head { display: flex; align-items: center; gap: 20px; }
+.wl-head > svg { flex: none; }
+.wl-head > div { min-width: 0; flex: 1; }
+#root .wl-head h1 { margin: 0 0 6px; color: var(--ink); font-size: 32px; font-weight: 700; letter-spacing: -.03em; line-height: 1.1; }
+.wl-head p { color: var(--ink-faint); font-size: 15px; line-height: 1.5; }
+.wl-head p b { color: var(--ink); font-weight: 600; }
+#root .wl-go { flex: none; min-height: 46px; padding-inline: 22px; border-color: transparent; border-radius: 12px; background: var(--fill); color: var(--on-fill); }
+#root .wl-go:hover { filter: brightness(1.06); }
+.wl-ladder, .wl-rows, .wl-how { margin: 0; padding: 0; list-style: none; }
+.wl-ladder { display: flex; gap: 6px; }
+.wl-ladder li { display: flex; min-width: 0; flex: 1; align-items: center; gap: 7px; padding-top: 11px; color: var(--ink-faint); font-size: 13.5px; font-weight: 500; position: relative; }
+.wl-ladder li::before { position: absolute; top: 0; right: 0; left: 0; height: 4px; border-radius: 2px; background: var(--surface-strong); content: ''; }
+.wl-ladder .wl-past::before { background: color-mix(in srgb, var(--now), transparent 55%); }
+.wl-ladder .wl-now::before { background: var(--now); }
+.wl-ladder .wl-now { color: var(--ink); font-weight: 600; }
+.wl-ladder svg { flex: none; opacity: .6; }
+.wl-ladder :is(.wl-now, .wl-past) svg { color: var(--tier); fill: color-mix(in srgb, var(--tier), transparent 75%); opacity: 1; }
+.wl-title { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 16px; margin-bottom: 10px; }
+#root .wl-title h2 { margin: 0; color: var(--ink); font-size: 16px; font-weight: 650; }
+.wl-title > span { color: var(--ink-faint); font-size: 13.5px; }
+.wl-title b { color: var(--ink); font-weight: 600; }
+.wl-lane { display: grid; min-height: 42px; grid-template-columns: 24px 190px minmax(0, 1fr) 96px; align-items: center; gap: 16px; }
+.wl-rank { color: var(--ink-faint); font: 600 14px var(--font-mono); }
+.wl-up .wl-rank, .wl-mine .wl-rank { color: var(--ink); }
+.wl-name { display: flex; min-width: 0; align-items: baseline; gap: 8px; color: var(--ink); font-size: 14.5px; font-weight: 600; }
+.wl-name > :is(a, .wl-text) { overflow: hidden; color: inherit; text-decoration: none; text-overflow: ellipsis; white-space: nowrap; }
+.wl-name > a:hover { text-decoration: underline; }
+.wl-name small { flex: none; color: var(--teal); font-size: 12.5px; font-weight: 600; }
+.wl-track i { display: block; width: max(6px, calc(100% * var(--share))); height: 12px; border-radius: 6px; background: var(--surface-strong); transform-origin: left; animation: lbt-grow .8s var(--ease) calc(var(--order) * 50ms) backwards; }
+.wl-up .wl-track i { background: color-mix(in srgb, var(--ink), transparent 68%); }
+.wl-mine .wl-track i { background: var(--fill); }
+.wl-xp { color: var(--ink-faint); font-size: 13px; text-align: right; white-space: nowrap; }
+.wl-xp b { color: var(--ink); font: 700 15px/1 var(--font-mono); }
+.wl-mine .wl-xp b { color: var(--teal); }
+.wl-line { display: flex; height: 34px; align-items: center; gap: 14px; color: var(--ink-faint); font-size: 13px; white-space: nowrap; }
+.wl-line::before, .wl-line::after { height: 0; border-top: 1.5px dashed var(--line-strong); content: ''; }
+.wl-line::before { flex: 1; }
+.wl-line::after { width: 24px; }
+.wl-room { display: flex; min-height: 60px; align-items: center; color: var(--ink-faint); font-size: 14px; line-height: 1.45; }
+.wl-room i { width: 28px; height: 28px; flex: none; border: 1.5px dashed color-mix(in srgb, var(--ink), transparent 65%); border-radius: 50%; background: var(--page); }
+.wl-room i + i { margin: 0 14px 0 -7px; }
+.wl-empty { padding: 14px 0 6px; color: var(--ink-faint); font-size: 14.5px; }
+.wl-earn { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 24px; padding-top: 20px; border-top: 1px solid var(--line); color: var(--ink-faint); font-size: 14px; }
+.wl-earn nav { display: flex; flex-wrap: wrap; gap: 10px 28px; }
+.wl-earn a { display: inline-flex; align-items: center; gap: 7px; color: var(--ink-soft); font-weight: 600; text-decoration: none; }
+.wl-earn a:hover { color: var(--ink); }
+.wl-earn a svg { color: var(--ink-faint); }
+.wl-how { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px 40px; padding-top: 10px; }
+.wl-how span { display: block; margin-bottom: 8px; color: var(--teal); font: 700 18px/1 var(--font-mono); }
+.wl-how b { color: var(--ink); font-size: 15px; font-weight: 600; }
+.wl-how p { margin-top: 6px; color: var(--ink-faint); font-size: 14px; line-height: 1.55; }
+@media (max-width: 720px) {
+  #root .wl.game-zone { gap: 26px; }
+  .wl-head { flex-wrap: wrap; align-items: flex-start; gap: 14px; }
+  .wl-head > svg { width: 40px; height: 40px; }
+  #root .wl-head h1 { font-size: 25px; }
+  #root .wl-go { width: 100%; justify-content: center; }
+  .wl-ladder li { justify-content: center; font-size: 12px; }
+  .wl-ladder svg { display: none; }
+  .wl-lane { grid-template-columns: 22px minmax(0, 1fr) auto; gap: 7px 10px; padding: 9px 0; }
+  .wl-track { grid-area: 2 / 2 / auto / -1; }
+  .wl-track i { height: 7px; }
+  .wl-how { grid-template-columns: minmax(0, 1fr); }
+}
+@media (prefers-reduced-motion: reduce) { .wl-track i { animation: none; } }

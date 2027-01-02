@@ -33,7 +33,7 @@ export async function typingDays(userId: Id, data: TotalsData) {
 }
 
 /** Builds totals for anyone who has runs but none yet, so shared tables never leave a player out. */
-export async function ensureAllTotals() {
+async function ensureAllTotals() {
   const [players, done] = await Promise.all([PracticeSession.distinct('userId'), Totals.distinct('userId')]);
   const have = new Set(done.map(String));
   for (const userId of players) if (!have.has(String(userId))) await totalsFor(userId as mongoose.Types.ObjectId);
@@ -43,7 +43,7 @@ export async function ensureAllTotals() {
 const complete = shared(5 * 60_000, ensureAllTotals);
 
 /** What the admin figures need from each player, up to 15 seconds old. */
-export type PlayerFigures = Pick<TotalsData, 'runs' | 'durationSeconds' | 'wpmSum' | 'bestWpm' | 'accuracySum' | 'lastAt' | 'kinds' | 'days'> & { race: { races: number } };
+type PlayerFigures = Pick<TotalsData, 'runs' | 'durationSeconds' | 'wpmSum' | 'bestWpm' | 'accuracySum' | 'lastAt' | 'kinds' | 'days'> & { race: { races: number } };
 const figures = shared(15_000, async () => {
   await complete.get();
   const fields = ['runs', 'durationSeconds', 'wpmSum', 'bestWpm', 'accuracySum', 'lastAt', 'kinds', 'days.date', 'days.runs', 'race.races'];

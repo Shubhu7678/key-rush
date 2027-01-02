@@ -1,0 +1,213 @@
+/* KeyRush modern visual layer — neutral, near-black, quiet UI (loaded after styles.css).
+   Only touches colour, type scale, radius, shadow and motion; layout stays in styles.css. */
+
+:root {
+  --radius-sm: 10px;
+  --radius-md: 14px;
+  --radius-lg: 20px;
+  --page: #f6f6f7;
+  --surface: #ffffff;
+  --surface-muted: #f0f0f2;
+  --surface-strong: #e4e4e8;
+  --ink: #0e0e10;
+  --ink-soft: #55555e;
+  --ink-faint: #6b6b75;
+  --line: #e6e6ea;
+  --line-strong: #d4d4da;
+  --sidebar: #fbfbfc;
+  --sidebar-active: #ececef;
+  --stage: #fafafb;
+  --teal: #168a6e;
+  --btn-bg: #0e0e10;
+  --btn-ink: #ffffff;
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, .05);
+  --shadow-md: 0 8px 30px rgba(0, 0, 0, .07);
+  --glass: color-mix(in srgb, var(--page), transparent 12%);
+}
+
+:root[data-theme='dark'] {
+  --page: #09090a;
+  --surface: #131315;
+  --surface-muted: #1a1a1d;
+  --surface-strong: #26262a;
+  --ink: #f5f5f6;
+  --ink-soft: #b9b9c0;
+  --ink-faint: #7f7f89;
+  --line: #222226;
+  --line-strong: #323238;
+  --sidebar: #050506;
+  --sidebar-active: #1c1c1f;
+  --stage: #0d0d0f;
+  --teal: #4fd1a5;
+  --btn-bg: #ffffff;
+  --btn-ink: #0b0b0c;
+  --shadow-sm: none;
+  --shadow-md: 0 10px 40px rgba(0, 0, 0, .5);
+}
+
+/* accent washes derive from the chosen palette, kept subtle */
+:root { --coral-wash: color-mix(in srgb, var(--coral), white 91%); }
+:root[data-theme='dark'] { --coral-wash: color-mix(in srgb, var(--coral), #09090a 88%); }
+
+html { scroll-behavior: smooth; }
+body { background: var(--page); }
+.lesson-best { font-size: 12px; }
+.lesson-number { font-size: 12.5px; }
+.lesson-badge i { font-size: 12.5px; }
+.prompt-key { font-size: 12px; }
+.activity-week-labels > span { font-size: 12px; }
+.activity-day-labels { font-size: 11.5px; }
+.activity-legend { font-size: 11.5px; }
+
+.arena-error { font-size: 12px; }
+
+.race-type-hint { font-size: 11.5px; }
+.form-error { font-size: 12.5px; }
+
+.auth-back { font-size: 12.5px; }
+
+/* ---------- type scale ---------- */
+.lesson-panel-kicker, .lesson-panel-total,
+.lesson-best small, .setting-label, .lesson-badge > span, .eyebrow { font-size: 12px; }
+.lesson-link-title,
+.beginner-run-mode, .beginner-run-options button, .stats-signin p, .topbar-signin, .primary-button, .secondary-button { font-size: 13.5px; }
+.eyebrow-bar { width: 6px; height: 6px; border-radius: 50%; }
+.field-label input { font-size: 14.5px; }
+
+/* ---------- surfaces ---------- */
+.topbar { background: var(--glass); backdrop-filter: blur(16px); border-bottom: 1px solid var(--line); }
+.sidebar-top, .sidebar-bottom { border-color: var(--line); }
+
+.practice-board, .beginner-run-controls, .stats-signin, .race-board {
+  border: 1px solid var(--line);
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+}
+.practice-board { box-shadow: var(--shadow-md); }
+.practice-board:focus-within { border-color: var(--line-strong); }
+
+/* hero banners: flat with a single dotted texture, no glows or rings */
+.practice-heading-modes { border-radius: var(--radius-lg);
+}
+.practice-heading-modes::after { display: none; }
+.practice-heading-modes .eyebrow { background: var(--surface-muted); }
+
+/* ---------- navigation ---------- */
+.brand { font-size: 20px; letter-spacing: -.02em; }
+.primary-nav-link:hover { transform: none; }
+.primary-nav-link-active, .primary-nav-link-active:hover { border-color: transparent; box-shadow: none;
+}
+.primary-nav-link-active::before { display: none; }
+.lesson-link { border-radius: 10px; }
+.lesson-link-active, .lesson-link-active:hover { background: var(--sidebar-active); box-shadow: none; }
+.beginner-run-mode-active { border-color: transparent; box-shadow: none;
+}
+.beginner-run-options button.segment-active { background: var(--surface-strong); color: var(--ink); }
+.icon-button { border-radius: 10px; }
+
+/* ---------- buttons: solid, high-contrast (white on dark / black on light) ---------- */
+.primary-button, .secondary-button {
+  border-radius: 999px; min-height: 42px; padding-inline: 20px;
+  transition: transform .18s var(--ease), background .18s ease, border-color .18s ease, opacity .18s ease;
+}
+.compact-button { min-height: 36px; padding-inline: 16px; }
+.primary-button { background: var(--btn-bg); color: var(--btn-ink); box-shadow: none; }
+.primary-button:hover { background: var(--btn-bg); color: var(--btn-ink); opacity: .88; transform: translateY(-1px); }
+.primary-button:active, .secondary-button:active { transform: scale(.98); }
+.secondary-button { background: transparent; color: var(--ink); border-color: var(--line-strong); box-shadow: none; }
+.secondary-button:hover { background: var(--surface-muted); color: var(--ink); border-color: var(--line-strong); transform: translateY(-1px); }
+
+/* ---------- typing stage ---------- */
+.typing-stage-focused { box-shadow: none; }
+.character-wrong { text-decoration-color: var(--red); }
+
+.prompt-key { border-radius: 6px; background: var(--surface-muted); color: var(--ink); box-shadow: 0 2px 0 var(--line-strong); }
+
+.metric { transition: background .18s ease; }
+.metric:hover { background: var(--surface-muted); }
+
+/* ---------- auth: flat black art panel, no gradients ---------- */
+.auth-art h1 span { color: #fff; opacity: .55; }
+.field-label input { height: 48px; border-radius: 12px; padding-inline: 14px; background: var(--surface-muted); border: 1px solid var(--line); }
+.field-label input:hover { border-color: var(--line-strong); }
+.field-label input:focus { background: var(--surface); border-color: var(--ink-faint); box-shadow: 0 0 0 4px color-mix(in srgb, var(--ink), transparent 90%); }
+
+/* ---------- arena / race ---------- */
+
+/* ---------- focus + motion ---------- */
+button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--ink), transparent 50%); outline-offset: 3px; border-radius: 10px;
+}
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-thumb { background: var(--line-strong); border-radius: 99px; border: 2px solid transparent; background-clip: padding-box; }
+::-webkit-scrollbar-thumb:hover { background: var(--ink-faint); background-clip: padding-box; }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }
+}
+
+/* ---------- flatten: no gradients, no purple, anywhere ---------- */
+.eyebrow-bar { background: var(--ink-faint); }
+.lesson-link-active .lesson-number, .lesson-number { color: var(--ink-faint); }
+
+/* ---------- typography polish ---------- */
+:root {
+  --font-ui: 'Geist', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, 'SF Mono', monospace;
+}
+
+/* labels, captions and chrome use the UI font; mono stays for typing text and numbers */
+.lesson-group-label { font-size: 12.5px; font-weight: 600; color: var(--ink-faint); }
+
+/* numbers: crisp tabular mono */
+.lesson-badge strong,
+.race-wpm, .lesson-best { font-variant-numeric: tabular-nums; letter-spacing: -.03em;
+}
+
+/* typing text: the star of the app */
+.typing-window, .typing-copy { font-weight: 400; letter-spacing: 0;
+}
+
+/* headings & body copy */
+.practice-heading h1, .practice-heading-modes h1 { line-height: 1.1; }
+.stats-signin p { color: var(--ink-soft); line-height: 1.6; }
+.primary-button, .secondary-button, .beginner-run-mode { font-weight: 600; letter-spacing: -.005em; }
+
+.auth-form-wrap h2 { font-size: 30px; }
+.field-label { font-size: 13px; font-weight: 500; }
+
+/* ---------- lesson path panel ---------- */
+.lesson-panel { background: var(--sidebar); }
+.lesson-panel-heading strong { letter-spacing: -.03em; }
+.lesson-panel-total { border: 1px solid var(--line-strong); border-radius: 99px; font-variant-numeric: tabular-nums; }
+.lesson-panel .lesson-number { font-weight: 500; }
+.lesson-link-active .lesson-link-title { font-weight: 600; color: var(--ink); }
+.lesson-panel-foot svg { color: var(--ink-faint); }
+
+/* ---------- main sidebar: quiet, pure-black, pill navigation ---------- */
+:root[data-theme='dark'] { --sidebar: #000000; --sidebar-active: #18181b; }
+.sidebar { background: var(--sidebar); border-right: 1px solid var(--line); }
+.sidebar-top { gap: 0; border-bottom: 0; }
+.brand { width: 100%; gap: 11px; padding: 2px 4px; }
+.brand-text { display: flex; min-width: 0; flex-direction: column; gap: 2px; }
+.brand-name { line-height: 1.1; }
+.primary-nav-link > svg { flex: 0 0 19px; transition: color .15s ease; }
+.primary-nav-link:hover { color: var(--ink); }
+.primary-nav-link:hover > svg { color: var(--ink); }
+.primary-nav-link-active, .primary-nav-link-active:hover { background: var(--sidebar-active); color: var(--ink); font-weight: 600; }
+.primary-nav-link-active > svg { color: var(--ink); }
+.sidebar-bottom { border-top: 0; }
+
+@media (max-width: 900px) {
+  .brand-text { display: none; }
+}
+
+/* ---------- neutral accent: no violet / periwinkle anywhere ---------- */
+:root {
+  --coral: #1c1c20; --coral-deep: #000; --coral-wash: #eeeef0;
+}
+:root[data-theme='dark'] {
+  --coral: #e9e9ec; --coral-deep: #ffffff; --coral-wash: #1d1d21;
+}
+::selection { background: #4f8cff; color: #fff; }
+
+.beginner-run-mode-active { background: var(--btn-bg); color: var(--btn-ink); }

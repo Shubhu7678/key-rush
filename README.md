@@ -1,10 +1,10 @@
 # KeyRush
 
-KeyRush is a MERN typing-practice app with 25 guided lessons, timed/word-count/quote modes, difficulty levels, optional punctuation and numbers, live typing metrics, account authentication, and per-task practice history.
+KeyRush is a typing-practice app (MongoDB, Express, React, Node) with guided lessons, speed tests, a daily challenge, live races, leaderboards and progress tracking. Everything except saving results works without an account.
 
 ## Requirements
 
-- Node.js 20 or newer
+- Node.js 20.19 or newer
 - MongoDB running locally or a MongoDB Atlas connection string
 
 ## Setup
@@ -15,11 +15,7 @@ KeyRush is a MERN typing-practice app with 25 guided lessons, timed/word-count/q
    npm install
    ```
 
-2. Create the backend environment file from the example:
-
-   ```sh
-   cp .env.example backend/.env
-   ```
+2. Create a file named `backend/.env`. The next steps say what goes in it. Git ignores this file, so its secrets stay on your computer.
 
 3. Set `MONGODB_URI` to your MongoDB connection string and set `JWT_SECRET` to a private random value. For example, run `openssl rand -hex 32` and put its output in `backend/.env`. Keep that secret private. The backend exits at startup if the secret is missing.
 
@@ -35,32 +31,49 @@ KeyRush is a MERN typing-practice app with 25 guided lessons, timed/word-count/q
 
 6. Optional: to offer the streak reminder email, also set `CRON_SECRET` in the backend environment to a private random value (`openssl rand -hex 32`). On Vercel the timer in `backend/vercel.json` then runs once a day, shortly after 14:00 UTC. Without the secret the switch stays hidden in Settings. If you change the hour, change `REMINDER_HOUR_UTC` in `backend/src/lib/reminders.ts` too.
 
-6. Start the API and Vite app together:
+7. Start the API and Vite app together:
 
    ```sh
    npm run dev
    ```
 
-7. Open [http://localhost:5173](http://localhost:5173). The API runs at [http://localhost:4000](http://localhost:4000).
-
-Guest practice works without signing in. The studio keeps Beginner Learning, Typing Modes, and Total Stats in the primary navigation. Beginner Learning uses its own fixed curriculum. Typing Modes uses an independent random sentence bank; choose 15/30/60/120-second sessions, 10/25/50/100/custom word counts, or short/medium/long quotes. Change the sentence at any time, and optionally include punctuation or numbers. Create an account to save the exact sentence, complete mode configuration, duration, WPM, accuracy, and mistakes. Total Stats displays the saved sentence alongside its run results. The theme toggle is available in the studio and on both authentication pages.
+8. Open [http://localhost:5173](http://localhost:5173). The API runs at [http://localhost:4000](http://localhost:4000).
 
 ## Scripts
 
 - `npm run dev` starts the frontend and backend in parallel.
 - `npm run build` type-checks and production-builds both workspaces.
-- `npm test` runs the frontend typing-metric tests.
+- `npm test` runs the frontend tests.
+- `npm run trim -w backend` runs the clean-up in `backend/src/scripts/trim.ts` on the database named in `backend/.env`.
 
-## API
+## Where things are
 
-- `POST /api/auth/signup` creates an account and returns a JWT.
-- `POST /api/auth/login` authenticates an account and returns a JWT.
-- `POST /api/auth/google` verifies a Google ID token, links a verified matching email or creates an account, and returns a KeyRush JWT.
-- `GET /api/auth/me` returns the signed-in account.
-- `POST /api/sessions` saves an authenticated practice result.
-- `GET /api/sessions` returns recent practice results for the practice page.
-- `GET /api/sessions/stats` returns all-time totals, compact time/word challenge records, lesson progress, activity, and key stats.
-- `POST /api/races/join` joins the typing queue; `GET /api/races/:raceId` polls a shared race and `POST /api/races/:raceId/progress` submits typing progress.
-- `GET /api/health` checks API availability.
+```text
+frontend/src
+  main.tsx      starts the app
+  app/          the frame around every page: routes, sidebar, top bar, phone menu, error catching
+  features/     one folder per part of the app, with its pages, hooks and logic
+                account, admin, daily, exam, lessons, own-text, practice, progress, race, rankings, settings, speed-test
+  components/   pieces that several features share, such as the typing input and the passage
+  hooks/        shared React hooks
+  lib/          shared logic without any interface: metrics, formatting, saved runs, sounds
+  api/          every call to the server, one file per subject; import from `api`
+  text/         the sentences people type
+  styles/       index.css lists the files in order; a later file wins over an earlier one
 
-Game Zone pairs users waiting in the same API process. If no opponent arrives within seven seconds, the race starts with guest bots. Race rooms are held in memory for this MVP, so run one backend process for local play; a multi-instance deployment should move matchmaking state to Redis or another shared store.
+backend/src
+  server.ts     starts the API on your computer
+  app.ts        security headers, limits and the list of routes
+  routes/       one file per subject; reads the request and sends the answer
+  lib/          the logic behind the routes: races, totals, leagues, mail, tokens
+  models/       the MongoDB collections
+  middleware/   sign-in checks and rate limits
+```
+
+Tests sit next to the file they check, as `name.test.ts`.
+
+## Good to know
+
+- All API routes start with `/api`. `GET /api/health` answers when the server is up.
+- Races are kept in MongoDB, so several server instances can share them. If nobody joins within seven seconds, bots fill the empty lanes.
+- Routes use `Router` from `backend/src/lib/router.ts`. It passes errors from async handlers to the error handler in `app.ts`, so a handler needs no wrapper of its own.

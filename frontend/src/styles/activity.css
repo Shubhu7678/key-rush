@@ -1,0 +1,23 @@
+/* Activity: every day, month and shade can be pointed at and picked */
+.pg-activity { position: relative; }
+/* Room for the ring around a day in the last week */
+#root .pg-activity .activity-scroll { width: auto; margin-right: -4px; }
+.pg-activity :is(.activity-months, .activity-body) { box-sizing: border-box; padding-right: 4px; }
+#root .am-say { display: inline-flex; align-items: baseline; gap: 12px; font-variant-numeric: tabular-nums; text-align: right; }
+#root :is(.am-all, .am-month, .am-shade, .am-day) { min-width: 0; min-height: 0; margin: 0; padding: 0; border: 0; box-shadow: none; cursor: pointer; transform: none; }
+#root .am-all { background: none; color: var(--teal); font: inherit; font-weight: 600; white-space: nowrap; }
+#root .am-month { justify-self: start; overflow: visible; background: none; color: var(--ink-faint); font: inherit; font-size: 12px; white-space: nowrap; }
+#root .am-month:is(:hover, [aria-pressed='true']) { color: var(--ink); }
+#root .am-day { transition: opacity .15s ease; }
+#root .am-day:is(:hover, :focus-visible) { outline: 1.5px solid var(--ink-soft); outline-offset: 1px; }
+#root .am-day[aria-pressed='true'] { outline: 2px solid var(--ink); outline-offset: 1px; }
+#root .am-off { opacity: .22; }
+#root .am-shade { display: grid; padding: 5px 2.5px; margin: -5px -2.5px; background: none; }
+#root .am-shade:is(:hover, :focus-visible, [aria-pressed='true']) .activity-cell { outline: 1.5px solid var(--ink-soft); outline-offset: 1px; }
+.am-tip { position: absolute; z-index: 3; display: flex; flex-direction: column; align-items: center; padding: 9px 13px; border-radius: 9px; background: var(--surface-strong); color: var(--ink-soft); font-size: 13px; line-height: 1.5; pointer-events: none; transform: translate(-50%, calc(-100% - 8px)); white-space: nowrap; }
+.am-tip strong { color: var(--ink); font-size: 14px; font-weight: 600; }
+.am-tip small { color: var(--ink-faint); font-size: 12.5px; }
+@container (max-width: 800px) {
+  #root .pg-activity .pg-card-head { flex-direction: column; align-items: flex-start; gap: 4px; }
+  #root .am-say { min-height: 42px; text-align: left; }
+}
